@@ -20,7 +20,7 @@
 
 #define LABLEN 4
 #define MAXDESCLEN MAXSTRINGLENGTH
-#define AMBER_VERSION  "3.0"
+#define AMBER_VERSION   "3.0"
 
 /* NC_RESTRAINTLOOP: NetCDF equivalent of RESTRAINTLOOP.
    Collects values into buf[] at offset, preserves iParmIndex

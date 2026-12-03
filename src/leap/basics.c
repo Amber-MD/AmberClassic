@@ -275,8 +275,13 @@ StringRTrim(char *sStr)
 
 void
 PrintMemoryStats(void) {
-#ifdef __GLIBC__
+
+#if defined(__GLIBC__)
+# if (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
+    struct mallinfo2 mi = mallinfo2();
+# else
     struct mallinfo mi = mallinfo();
+# endif
     VP0("Current memory usage:%9ld KB\n", mi.uordblks / 1024 );
 #endif
     struct rusage usage;
@@ -1033,7 +1038,11 @@ myPrintString(const char *cPString, int iVerbosity)
 double
 dUniformRandom( void )
 {
+#ifdef _XOPEN_SOURCE
     return drand48();
+#else
+    return (double)rand()/(double)RAND_MAX;
+#endif
 }
 
 int
@@ -1045,7 +1054,9 @@ iUniformRandom( int iRange )
     return (int)( dUniformRandom() * (double)iRange );
 }
 
+#if _POSIX_C_SOURCE >= 199309L
 static struct timespec StsElapsedStart;
+#endif
 static clock_t SctCPUStart;
 /*
  *	BasicsInitialize
@@ -1057,7 +1068,9 @@ static clock_t SctCPUStart;
 void	
 BasicsInitialize(void)
 {
+#if _POSIX_C_SOURCE >= 199309L
         clock_gettime(CLOCK_MONOTONIC, &StsElapsedStart);
+#endif
         SctCPUStart=clock();
 	(void)zMatrixInit();
         InitializeDefaults();
@@ -1076,18 +1089,22 @@ BasicsFinalize(void)
 {
     if (iVerbosity()>0) PrintMemoryStats();
     if (!GDefaults.bTiming) return;
-    struct timespec tsElapsedEnd;
     clock_t ctCPUEnd = clock();
+    double dCPU = ((double) (ctCPUEnd - SctCPUStart)) / (double)CLOCKS_PER_SEC;
+    int cpu_m   = (int)(dCPU / 60.0);
+    double cpu_s = fmod(dCPU, 60.0);
+#if _POSIX_C_SOURCE >= 199309L
+    struct timespec tsElapsedEnd;
     clock_gettime(CLOCK_MONOTONIC, &tsElapsedEnd);
     double dt = (double)(tsElapsedEnd.tv_sec - StsElapsedStart.tv_sec)
               + (double)(tsElapsedEnd.tv_nsec - StsElapsedStart.tv_nsec) / 1e9;
-    double dCPU = ((double) (ctCPUEnd - SctCPUStart)) / (double)CLOCKS_PER_SEC;
     int elapsed_m   = (int)(dt / 60.0);
     double elapsed_s = fmod(dt, 60.0);
-    int cpu_m   = (int)(dCPU / 60.0);
-    double cpu_s = fmod(dCPU, 60.0);
     VP0("Elapsed time: %d:%05.2fs   CPU time: %d:%05.2fs\n",
            elapsed_m, elapsed_s, cpu_m, cpu_s);
+#else
+    VP0("CPU time: %d:%05.2fs\n", cpu_m, cpu_s);
+#endif
 }
 
 

@@ -8,6 +8,7 @@
 #include "avl.h"
 
 #include <stdlib.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdint.h>
@@ -159,8 +160,6 @@ way3ix(way3 x) /* assume x!=0 */
 /******************************************************************************
 								TREE
  ******************************************************************************/
-
-typedef int bool;
 
 static node **t;
 static node *r,*s;

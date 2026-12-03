@@ -2281,7 +2281,7 @@ zProcessPatches2(PDBREADt *prPPdb,
     STRING sFilename;
     int i;
     for (i = 0; i < iNumPatchNames; i++) {
-        sprintf(sFilename, "%s.patch", sPatchName[i]);
+        sprintf(sFilename, "%.1024s.patch", sPatchName[i]);
         VP2("Search for patch file: %s\n", sFilename);
         if (zbFileReadable(sFilename)) break;
     }
@@ -2734,7 +2734,7 @@ zMatchResidueCandidate(PDBREADt *prPPdb, int iResIndex,
             bool bHydrogen = aAtom->iAtomicNumber == HYDROGEN || aAtom->iAtomicNumber == LONEPAIR;
             if (bHydrogen && !num_h_matched) continue;
             bool bFound = false;
-            for (int i = iFirstAtom, n = 0; i <= iLastAtom; i++, n++) {
+            for (int i = iFirstAtom; i <= iLastAtom; i++) {
                 if (!strcmp(anPAtoms[i].sName,sContainerName(aAtom))) {
                     bFound = true;
                     break;

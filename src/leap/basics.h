@@ -59,9 +59,6 @@
 
 # define strcasecmp _stricmp
 # define strncasecmp _strnicmp
-#else
-# include <unistd.h>
-# include <strings.h>
 #endif
 
 
@@ -139,6 +136,7 @@ typedef unsigned char   bool;
 
 #if (defined(__unix__) || defined(unix)) && !defined(USG)
 # include <sys/param.h>
+# include <unistd.h>
 #endif
 
 #if (defined WIN32)

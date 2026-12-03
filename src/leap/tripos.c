@@ -355,6 +355,7 @@ see below for usage examples.
         if ( strcmp(sMol3,TRIPOS_RESIDUECONNECT) == 0 ){
             STRING ConnectName[6];
             int j,AtomNumber,ResNumber,ResSequenceNumber;
+            for (j=0;j<6;j++) ConnectName[j][0]=0;
 
             /* Set residues connects */
             for (i=0; i < iVarArrayElementCount(vaResidues); i++){
@@ -362,7 +363,7 @@ see below for usage examples.
                     ConnectName[2], ConnectName[3], ConnectName[4], ConnectName[5]);
                 RESIDUE rRes = *PVAI(vaResidues, RESIDUE, i);
                 for (j=0; j<=5; j++){
-                    if(ConnectName[j]!=0){
+                    if(ConnectName[j][0]!=0){
                         for (AtomNumber=0; AtomNumber < iVarArrayElementCount(vaAtoms); AtomNumber++){
                             ATOM aShortLived = *PVAI(vaAtoms, ATOM, AtomNumber);
                             ResSequenceNumber = iContainerSequence(cContainerWithin(aShortLived));

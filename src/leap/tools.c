@@ -1396,7 +1396,7 @@ ToolInitSolventPotential( UNIT uUnit, VARARRAY vaSolvent,
 {
 int             i, iSolvRes;
 RESIDUE         rRes, *PrSolvRes;
-double          dMinPot, dMaxPot;
+double          dMinPot=0, dMaxPot=0;
 
         iSolvRes = iVarArrayElementCount( vaSolvent );
         PrSolvRes = PVAI( vaSolvent, RESIDUE, 0);

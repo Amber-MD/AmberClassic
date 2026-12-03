@@ -1740,7 +1740,7 @@ QUIT:
 int
 iParmSetAddAtom( PARMSET psLib, const typeStr sType, double dMass, double dPolar,
         double dEpsilon, double dR, double dEpsilon14, double dR14,
-        double dScreenF, int iElement, int iHybridization, char *sDesc )
+        double dScreenF, int iElement, int iHybridization, const char *sDesc )
 {
 ATOMPARMt        apAtom;
 
@@ -1772,7 +1772,7 @@ ATOMPARMt        apAtom;
 //---------------------------------------------------------------------------------------------
 int iParmSetAddBond(PARMSET psLib, const typeStr sType1, const typeStr sType2, double dKb, double dR0,
                     double dKpull, double dRpull0, double dKpress, double dRpress0,
-                    char *sDesc)
+                    const char *sDesc )
 {
   BONDPARMt bpBond;
 
@@ -1805,7 +1805,7 @@ int iParmSetAddBond(PARMSET psLib, const typeStr sType1, const typeStr sType2, d
  */
 int
 iParmSetAddAngle( PARMSET psLib, const typeStr sType1, const typeStr sType2, const typeStr sType3,
-        double dKt, double dT0, double dTkub, double dRkub, char *sDesc )
+        double dKt, double dT0, double dTkub, double dRkub, const char *sDesc )
 {
 ANGLEPARMt      apAngle;
 
@@ -1840,7 +1840,7 @@ int
 iParmSetAddProperTerm( PARMSET psLib,
         const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4,
         int iN, double dKp, double dP0, double dScEE, double dScNB,
-        char *sDesc )
+        const char *sDesc )
 {
 TORSIONPARMt    tpTorsion={0};
     strcpy( tpTorsion.sType1, sType1 );
@@ -1879,7 +1879,7 @@ TORSIONPARMt    tpTorsion={0};
 int
 iParmSetAddImproperTerm( PARMSET psLib,
         const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4,
-        int iN, double dKp, double dP0, double dScEE, double dScNB, char *sDesc )
+        int iN, double dKp, double dP0, double dScEE, double dScNB, const char *sDesc )
 {
 TORSIONPARMt    tpImproper={0};
 orderStr        sOrder="0123";
@@ -1923,7 +1923,7 @@ orderStr        sOrder="0123";
  */
 int
 iParmSetAddHBond( PARMSET psLib, const typeStr sType1, const typeStr sType2,
-        double dA, double dB, char *sDesc )
+        double dA, double dB, const char *sDesc )
 {
 HBONDPARMt      hpHBond;
 
@@ -1952,7 +1952,7 @@ HBONDPARMt      hpHBond;
  */
 int
 iParmSetAddNBEdit( PARMSET psLib, const typeStr sType1, const typeStr sType2, double dEI,
-                   double dEJ, double dRI, double dRJ, char *sDesc )
+                   double dEJ, double dRI, double dRJ, const char *sDesc )
 {
   int i;
   double       dA, dB;
@@ -2363,7 +2363,7 @@ void
 ParmSetTORSIONTerm( TORSION tTorsion, int iTorsionIndex, int *iPParmSetIndex,
                    typeStr sType1, typeStr sType2, typeStr sType3, typeStr sType4,
                    int *iPN, double *dPKp, double *dPP0, double *dPScEE,
-                   double *dPScNB, char *sDesc )
+                   double *dPScNB, DESCRIPTION sDesc )
 {
 TORSION_MATCHt        *tmPCur;
 
@@ -2394,7 +2394,7 @@ bool
 bParmSetTORSIONAddProperTerm( TORSION tTorsion,
         const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4,
         int iN, double dKp, double dP0, double dScEE, double dScNB,
-        char *sDesc )
+        const char *sDesc )
 {
 TORSIONPARMt        tpTorsion;
 
@@ -2433,7 +2433,7 @@ TORSIONPARMt        tpTorsion;
 bool
 bParmSetTORSIONAddImproperTerm( TORSION tTorsion,
         const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4,
-        int iN, double dKp, double dP0, double dScEE, double dScNB, char *sDesc )
+        int iN, double dKp, double dP0, double dScEE, double dScNB, const char *sDesc )
 {
 TORSIONPARMt        tpTorsion;
 orderStr        sOrder="0123";
@@ -2741,7 +2741,7 @@ void
 ParmSetAtom( PARMSET psLib, int i, typeStr sType, double *dPMass,
         double *dPPolar, double *dPEpsilon, double *dPR, double *dPEpsilon14,
     double *dPR14, double *dPScreenF, int *iPElement, int *iPHybridization,
-    char *sDesc )
+    DESCRIPTION sDesc )
 {
 ATOMPARMt      *apPAtom;
 
@@ -2798,7 +2798,7 @@ ATOMPARMt      *apPAtom;
 //---------------------------------------------------------------------------------------------
 void ParmSetBond(PARMSET psLib, int i, typeStr sType1, typeStr sType2, double *dPKb, double *dPR0,
                  double *dPKpull, double *dPRpull0, double *dPKpress, double *dPRpress0,
-                 STRING sDesc)
+                 DESCRIPTION sDesc)
 {
   BONDPARMt *bpPBond;
 
@@ -2840,7 +2840,7 @@ void ParmSetBond(PARMSET psLib, int i, typeStr sType1, typeStr sType2, double *d
  */
 void
 ParmSetAngle( PARMSET psLib, int i, typeStr sType1, typeStr sType2, typeStr sType3,
-        double *dPKt, double *dPT0, double *dPTkub, double *dPRkub, char *sDesc )
+        double *dPKt, double *dPT0, double *dPTkub, double *dPRkub, DESCRIPTION sDesc )
 {
 ANGLEPARMt     *apPAngle;
 
@@ -2880,7 +2880,7 @@ void
 ParmSetTorsion( PARMSET psLib, int i,
         typeStr sType1, typeStr sType2, typeStr sType3, typeStr sType4,
         int *iPN, double *dPKp, double *dPP0, double *dPScEE,
-        double *dPScNB, char *sDesc)
+        double *dPScNB, DESCRIPTION sDesc )
 {
 TORSIONPARMt   *tpPTorsion;
 
@@ -2923,7 +2923,7 @@ TORSIONPARMt   *tpPTorsion;
 void
 ParmSetImproper( PARMSET psLib, int i,
         typeStr sType1, typeStr sType2, typeStr sType3, typeStr sType4,
-        int *iPN, double *dPKp, double *dPP0, char *sDesc)
+        int *iPN, double *dPKp, double *dPP0, DESCRIPTION sDesc )
 {
 TORSIONPARMt   *tpPImproper;
 
@@ -2964,7 +2964,7 @@ TORSIONPARMt   *tpPImproper;
  */
 void
 ParmSetHBond( PARMSET psLib, int i, typeStr sType1, typeStr sType2,
-        double *dPA, double *dPB, char *sDesc )
+        double *dPA, double *dPB, DESCRIPTION sDesc )
 {
 HBONDPARMt     *hpPHBond;
 
@@ -3000,7 +3000,7 @@ HBONDPARMt     *hpPHBond;
 void
 ParmSetNBEdit( PARMSET psLib, int i, typeStr sType1, typeStr sType2,
                double *dPEI, double *dPEJ, double *dPRI, double *dPRJ,
-               char *sDesc )
+               DESCRIPTION sDesc )
 {
 NBEDITt     *hpPNBEdit;
 
@@ -3054,7 +3054,7 @@ void
 ParmSetUpdateAtom( PARMSET psLib, int i, const typeStr sType,
         double *dPMass, double *dPPolar, double *dPEpsilon, double *dPR,
         double *dPScreenF,
-        int *iPElement, int *iPHybrid, char *sDescription )
+        int *iPElement, int *iPHybrid, const char *sDescription )
 {
 ATOMPARMt        *apPAtom;
 
@@ -3093,41 +3093,21 @@ ATOMPARMt        *apPAtom;
 //---------------------------------------------------------------------------------------------
 void ParmSetUpdateBond(PARMSET psLib, int i, const typeStr sType1, const typeStr sType2,
                        double *dPKb, double *dPR0, double *dPKpull, double *dPRpull0,
-                       double *dPKpress, double *dPRpress0, char *sDescription)
+                       double *dPKpress, double *dPRpress0, const char *sDescription)
 {
   BONDPARMt *bpPBond;
 
   bpPBond = PVAI( psLib->vaBonds, BONDPARMt, i );
-  if (sType1) {
-    strcpy(bpPBond->sType1, sType1);
-  }
-  if (sType2) {
-    strcpy(bpPBond->sType2, sType2);
-  }
-  if (dPKb) {
-    bpPBond->dKb = *dPKb;
-  }
-  if (dPR0) {
-    bpPBond->dR0 = *dPR0;
-  }
-  if (dPKpull) {
-    bpPBond->dKpull = *dPKpull;
-  }
-  if (dPRpull0) {
-    bpPBond->dRpull0 = *dPRpull0;
-  }
-  if (dPKpress) {
-    bpPBond->dKpress = *dPKpress;
-  }
-  if (dPRpress0) {
-    bpPBond->dRpress0 = *dPRpress0;
-  }
-  if (sDescription) {
-    StringCopyMax(bpPBond->sDesc, sDescription, sizeof(bpPBond->sDesc));
-  }
-  if (sType1 || sType2) {
-    zParmSetOrderBondAtoms(bpPBond->sType1, bpPBond->sType2);
-  }
+  if (sType1) strcpy(bpPBond->sType1, sType1);
+  if (sType2) strcpy(bpPBond->sType2, sType2);
+  if (dPKb) bpPBond->dKb = *dPKb;
+  if (dPR0) bpPBond->dR0 = *dPR0;
+  if (dPKpull) bpPBond->dKpull = *dPKpull;
+  if (dPRpull0) bpPBond->dRpull0 = *dPRpull0;
+  if (dPKpress) bpPBond->dKpress = *dPKpress;
+  if (dPRpress0) bpPBond->dRpress0 = *dPRpress0;
+  if (sDescription) StringCopyMax(bpPBond->sDesc, sDescription, sizeof(bpPBond->sDesc));
+  if (sType1 || sType2) zParmSetOrderBondAtoms(bpPBond->sType1, bpPBond->sType2);
 }
 
 
@@ -3143,7 +3123,7 @@ void ParmSetUpdateBond(PARMSET psLib, int i, const typeStr sType1, const typeStr
 void
 ParmSetUpdateAngle( PARMSET psLib, int i,
         const typeStr sType1, const typeStr sType2, const typeStr sType3,
-        double *dPKt, double *dPT0, char *sDescription )
+        double *dPKt, double *dPT0, const char *sDescription )
 {
 ANGLEPARMt     *apPAngle;
 
@@ -3179,7 +3159,7 @@ void
 ParmSetUpdateTorsion( PARMSET psLib, int i,
         const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4,
         int *iPN, double *dPKp, double *dPP0, double *dPScEE,
-        double *dPScNB, char *sDescription)
+        double *dPScNB, const char *sDescription)
 {
 TORSIONPARMt        *tpPTorsion;
 
@@ -3216,7 +3196,7 @@ TORSIONPARMt        *tpPTorsion;
 void
 ParmSetUpdateImproper( PARMSET psLib, int i,
         const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4,
-        int *iPN, double *dPKp, double *dPP0, double *dScEE, double *dScNB, char *sDescription)
+        int *iPN, double *dPKp, double *dPP0, double *dScEE, double *dScNB, const char *sDescription)
 {
 TORSIONPARMt   *tpPTorsion;
 orderStr        sOrder="0123"; // only valid if given all atoms at the same time
@@ -3252,7 +3232,7 @@ orderStr        sOrder="0123"; // only valid if given all atoms at the same time
  */
 void
 ParmSetUpdateHBond( PARMSET psLib, int i, const typeStr sType1, const typeStr sType2,
-        double *dPA, double *dPB, char *sDescription )
+        double *dPA, double *dPB, const char *sDescription )
 {
 HBONDPARMt     *hpPHBond;
 

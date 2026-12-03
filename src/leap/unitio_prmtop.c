@@ -29,7 +29,7 @@
 #define LBLFORMAT_C     "%-4s"
 #define LBLFORMAT_F     "20A4"
 #define LBLCOUNT        20
-#define AMBER_VERSION  "3.0"
+#define AMBER_VERSION   "3.0"
 
 /* COMMENT_DIM: annotate a FLAG section with its dimension name and size.
    For 2D/strided arrays, add STRIDE=n manually after the macro.          */
