@@ -12,8 +12,10 @@
 #include        <assert.h>
 #include        <netcdf.h>
 #include        <stdarg.h>
-#if __has_feature(memory_sanitizer)
-# include <sanitizer/msan_interface.h>
+#if defined(__has_feature)
+# if __has_feature(memory_sanitizer)
+#  include <sanitizer/msan_interface.h>
+# endif
 #endif
 
 #define LABLEN 4
@@ -134,8 +136,10 @@ NC_DEFVAR(int ncid, int *pvid, const char *name, nc_type type,
         NC_PARAM(ncid, (dimname), (amber_name), (len));         \
     } while(0)
 
-#if __has_feature(memory_sanitizer)
+#if defined __has_feature
+# if __has_feature(memory_sanitizer)
 __attribute__((no_sanitize("memory")))
+# endif
 #endif
 void
 UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
@@ -1630,8 +1634,10 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
    Author: Robin Betz (2013)
    Writes coordinates in UNIT to a NetCDF coordinate file.
    ================================================================ */
-#if __has_feature(memory_sanitizer)
+#ifdef __has_feature
+# if __has_feature(memory_sanitizer)
 __attribute__((no_sanitize("memory")))
+# endif
 #endif
 void
 UnitIOSaveAmberCoordNetcdf(UNIT uUnit, char *filename)

@@ -101,16 +101,27 @@ typedef struct {
 	char	sName4[ATOMNAMELEN];
 } IMPROPERt;
 
+#define VSF_MAX_ATOM 7
+#define VSF_MAX_PARAM 6
+typedef struct {
+	char	sType[ATOMNAMELEN];
+	char	sEPName[ATOMNAMELEN];
+        int     iAtomCount, iParamCount;
+	char	sAtomName[VSF_MAX_ATOM][ATOMNAMELEN];
+	double	dParam[VSF_MAX_PARAM];
+} VIRTUAL_SITE_FRAMEt;
+
 typedef struct RESIDUESTRUCT {
 	CONTAINERt      cHeader;
 	FLAGS           fFlags;
 	char		cResType;
-	OBJEKT          aaConnect[MAXCONNECT];
+	OBJEKT          aaConnect[MAXCONNECT];  /* ATOM */
 	OBJEKT		aSolventImagingAtom;	/* ATOM */
 	int		iPdbResSeq;
 	char		sChainId[3]; // 0-2 char NUL terminated
 	char		cICode;      // alphabetic or blank=' '
-	VARARRAY	vaImpropers;
+	VARARRAY	vaImpropers; /* IMPROPERt */
+	VARARRAY	vaVirtualSiteFrames; /* VIRTUAL_SITE_FRAMEt */
 	double		dTemp;
 	int		iTemp;
 	int		iMolecule;

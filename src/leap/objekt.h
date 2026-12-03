@@ -129,10 +129,10 @@ static inline bool bIsObjekt(void *p) {
     OBJEKT o = (OBJEKT)p;
     return (o->PKlass == (GENP)&GkTObjekt);
 }
-static inline uint32_t iGetObjektType( void *o ) {
+static inline int iGetObjektType( void *o ) {
     if (!o) return NULLid;
     assert(bIsObjekt(o));
-    return ((OBJEKT)o)->cObjType;
+    return (int)((OBJEKT)o)->cObjType;
 }
 static inline OBJEKT objekt_from_objekt(OBJEKT o) { return o; }
 static inline OBJEKT objekt_from_genp(GENP p) { return p ? (assert(bIsObjekt(p)), (OBJEKT)p) : NULL; }

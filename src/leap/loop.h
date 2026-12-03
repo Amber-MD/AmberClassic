@@ -116,8 +116,8 @@ typedef struct  LOOPSTRUCT{
 	OBJEKT          aCurSpan;
 	OBJEKT          aLastSpan;
 	int             iSeenId;
-	int             fVisibleFlagsOn;
-	int             fVisibleFlagsOff;
+	FLAGS           fVisibleFlagsOn;
+	FLAGS           fVisibleFlagsOff;
 	int		iMaxDistanceFromRoot;
 	OBJEKT		aInvisibleAtom;
 	int             iInvisibleCollisions;

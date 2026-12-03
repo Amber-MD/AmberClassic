@@ -287,7 +287,7 @@ STRING          sNeed;
     } else {
         iMinNeeded = -1;
         iMaxNeeded = 1;
-        for ( i=0; i<strlen(sTypes); i++ ) {
+        for ( i=0; i<(int)strlen(sTypes); i++ ) {
             if ( sTypes[i] == ' ' )
                 iMaxNeeded++;
             if ( sTypes[i] == ',' )
@@ -2625,9 +2625,9 @@ char            sBuf[65536];
 size_t          nRead;
 
     if ( stat( sLogPath, &statBuf ) != 0 ) return;      /* doesn't exist yet */
-    if ( statBuf.st_size <= iMax ) return;       /* under threshold */
+    if ( statBuf.st_size <= (off_t)iMax ) return;       /* under threshold */
 
-    lSkip = statBuf.st_size - (iMax / 2);
+    lSkip = statBuf.st_size - ((off_t)iMax / 2);
 
     fpIn = fopen( sLogPath, "r" );
     if ( fpIn == NULL ) return;
@@ -5761,7 +5761,7 @@ double          dmin2;
         const Pair *Pairs;
         size_t count;
         neighbor_grid_query_point(ngSolvent,PvIon->dX,PvIon->dY,PvIon->dZ,1,1,&Pairs,&count);
-        for (int i=0;i<count;i++) {
+        for (int i=0;i<(int)count;i++) {
             if (Pairs[i].d2 < dmin2) {
                 PrRes = PVAI( vaSolvent, RESIDUE, Pairs[i].to_group );
                 if ( *PrRes ) {
@@ -6775,7 +6775,7 @@ char            *sCmd = "addIonSolv";
         return NULL;
     }
 
-    if ( iIon1 + iIon2 > iVarArrayElementCount( vaSolvent ) ) {
+    if ( iIon1 + iIon2 > (int)iVarArrayElementCount( vaSolvent ) ) {
         VarArrayDestroy( &vaSolvent );
         VPFATALEXIT("Can't do it - more ions than solvent\n" );
         return NULL;

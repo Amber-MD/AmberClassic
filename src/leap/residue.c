@@ -142,6 +142,8 @@ ResidueDestroy( RESIDUE *rPResidue )
 {
     if ( (*rPResidue)->vaImpropers )
 	VarArrayDestroy( &(*rPResidue)->vaImpropers );
+    if ( (*rPResidue)->vaVirtualSiteFrames )
+	VarArrayDestroy( &(*rPResidue)->vaVirtualSiteFrames );
 
     FREE( *rPResidue );
     *rPResidue = NULL; 

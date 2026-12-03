@@ -505,9 +505,9 @@ extern int     GiVPnoteCount;    /* Count the number of Notes */
 #define VPERROR( fmt, ... ) do { \
         ++GiVPerrorCount; \
         if ( fINPUTFILE() == NULL ) { \
-            myPrintf(0, "\nError: " fmt, ##__VA_ARGS__); \
+            myPrintf(0, "\nError: " fmt __VA_OPT__(,) __VA_ARGS__); \
         } else { \
-            myPrintf(0, "\n%s: Error!\n" fmt, GsProgramName, ##__VA_ARGS__); \
+            myPrintf(0, "\n%s: Error!\n" fmt, GsProgramName __VA_OPT__(,) __VA_ARGS__); \
         } \
     } while (0)
 
@@ -520,14 +520,14 @@ extern int     GiVPnoteCount;    /* Count the number of Notes */
 #define VPFATAL( fmt, ... ) do { \
         ++GiVPerrorCount; \
         if ( fINPUTFILE() == NULL ) { \
-            myPrintf(0, "\nError: " fmt, ##__VA_ARGS__); \
+            myPrintf(0, "\nError: " fmt __VA_OPT__(,) __VA_ARGS__); \
         } else { \
-            myPrintf(0, "\n%s: Fatal Error!\n" fmt, GsProgramName, ##__VA_ARGS__); \
+            myPrintf(0, "\n%s: Fatal Error!\n" fmt, GsProgramName __VA_OPT__(,) __VA_ARGS__); \
         } \
     } while (0)
 
 #define VPFATALDELAYEDEXIT( fmt, ... ) do { \
-        myPrintf(0, fmt, ##__VA_ARGS__); \
+        myPrintf(0, fmt __VA_OPT__(,) __VA_ARGS__); \
         if ( fINPUTFILE() != NULL ) { \
             VPEPILOG(); \
             BasicsFinalize(); \
@@ -543,9 +543,9 @@ extern int     GiVPnoteCount;    /* Count the number of Notes */
 #define VPFATALEXIT( fmt, ... ) do { \
         ++GiVPerrorCount; \
         if ( fINPUTFILE() == NULL ) { \
-            myPrintf(0, "\nError: " fmt, ##__VA_ARGS__); \
+            myPrintf(0, "\nError: " fmt __VA_OPT__(,) __VA_ARGS__); \
         } else { \
-            myPrintf(0, "\n%s: Fatal Error!\n" fmt, GsProgramName, ##__VA_ARGS__); \
+            myPrintf(0, "\n%s: Fatal Error!\n" fmt, GsProgramName __VA_OPT__(,) __VA_ARGS__); \
             VPEPILOG(); \
             BasicsFinalize(); \
             exit(31); \
@@ -559,9 +559,9 @@ extern int     GiVPnoteCount;    /* Count the number of Notes */
 #define VPWARN( fmt, ... ) do { \
         ++GiVPwarningCount; \
         if ( fINPUTFILE() == NULL ) { \
-            myPrintf(0, "\nWarning: " fmt, ##__VA_ARGS__); \
+            myPrintf(0, "\nWarning: " fmt __VA_OPT__(,) __VA_ARGS__); \
         } else { \
-            myPrintf(0, "\n%s: Warning!\n" fmt, GsProgramName, ##__VA_ARGS__); \
+            myPrintf(0, "\n%s: Warning!\n" fmt, GsProgramName __VA_OPT__(,) __VA_ARGS__); \
         } \
     } while (0)
 
@@ -572,9 +572,9 @@ extern int     GiVPnoteCount;    /* Count the number of Notes */
 #define VPNOTE( fmt, ... ) do { \
         ++GiVPnoteCount; \
         if ( fINPUTFILE() == NULL ) { \
-            myPrintf(0, "\nNote: " fmt, ##__VA_ARGS__); \
+            myPrintf(0, "\nNote: " fmt __VA_OPT__(,) __VA_ARGS__); \
         } else { \
-            myPrintf(0, "\n%s: Note.\n" fmt, GsProgramName, ##__VA_ARGS__); \
+            myPrintf(0, "\n%s: Note.\n" fmt, GsProgramName __VA_OPT__(,) __VA_ARGS__); \
         } \
     } while (0)
 
@@ -613,7 +613,7 @@ extern void myPrintTrace(const char *prefix, int depth, const char *fmt, ...);
                 /* PRINTF is only to be used to dump messages */
                 /* to stdout, which might be picked up by xMessageFilter */
 
-#define PRINTF(fmt, ...)         printf( "+" fmt, ##__VA_ARGS__ )
+#define PRINTF(fmt, ...)         printf( "+" fmt __VA_OPT__(,) __VA_ARGS__ )
 #define PRINTF_NO_PREFIX(...)    printf( __VA_ARGS__ )
 
 /*
@@ -734,7 +734,7 @@ extern STRING   GsBasicsFullName;
 #define DFATAL(fmt, ...) do { \
     printf( "%cFATAL ERROR----------------------------------------\n", PRINT_ALWAYS ); \
     printf( "%cFATAL:    In file [%s], line %d\n", PRINT_ALWAYS, __FILE__, __LINE__ ); \
-    printf( "%cFATAL:    Message: " fmt "\n", PRINT_ALWAYS, ##__VA_ARGS__ ); \
+    printf( "%cFATAL:    Message: " fmt "\n", PRINT_ALWAYS __VA_OPT__(,) __VA_ARGS__ ); \
     printf( "%cABORTING.\n", PRINT_ALWAYS ); \
     exit(1); \
 } while(0)

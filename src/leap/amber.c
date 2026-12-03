@@ -259,6 +259,7 @@ double          dKt, dT0, dTkub, dRkub, zero;
     zero = 0.0;
     memset(saStr, 0, sizeof(saStr));                /* for Purify */
     MESSAGE("Reading ANGLEs.\n" );
+    iRead = 0;
     while (1) {
         FGETS( sLine, fIn );
         REPLACEDASHES(sLine);
@@ -1272,10 +1273,7 @@ bool            bUseFirstColumn;
 
                 /* Skip a line (this is the mainchain filename, if present) */
     FGETS( sLine, fIn );
-    if ( feof( fIn ) ) {
-        VPERROR("Unexpected EOF: discarding residue (%s)\n",  sDesc );
-        goto ERROR;
-    }
+    if ( feof( fIn ) ) goto EOFERROR;
 
                 /* Define an array to store the coordinates generated */
                 /* from the tree-matrix */
@@ -1285,10 +1283,7 @@ bool            bUseFirstColumn;
                 /* Read in the short name, INT/XYZ, 0/1 */
 
     FGETS( sLine, fIn );
-    if ( feof( fIn ) ) {
-        VPERROR("Unexpected EOF: discarding residue (%s)\n", sDesc );
-        goto ERROR;
-    }
+    if ( feof( fIn ) ) goto EOFERROR;
     sscanf( sLine, "%s %s %s", sResName, saStr[2], saStr[3] );
     ContainerSetName( uUnit, sResName );
     ContainerSetName( rRes, sResName );
@@ -1598,10 +1593,7 @@ MESSAGE("============\n" );
     while (1) {
         if ( bFirstTime ) bFirstTime = false;
         else            FGETS( sLine, fIn );
-        if ( feof( fIn ) ) {
-                VPERROR("Unexpected EOF: discarding residue (%s)\n", sResName );
-                return NULL;
-        }
+        if ( feof( fIn ) ) goto EOFERROR;
         iRead = sscanf( sLine, "%s", saStr[1] );
         if ( iRead <= 0 ) continue;
         MESSAGE("Parsed command: %s\n", saStr[1] );
@@ -1610,10 +1602,7 @@ MESSAGE("============\n" );
             int problem = 0;
             while (1) {
                 FGETS( sLine, fIn );
-                if ( feof( fIn ) ) {
-                        VPERROR("Unexpected EOF: discarding (%s)\n", sResName );
-                        goto ERROR;
-                }
+                if ( feof( fIn ) ) goto EOFERROR;
                 iRead = sscanf( sLine, "%s %s", saStr[1], saStr[2] );
                 if ( iRead <= 0 ) break;
                 if ( iRead != 2 ) {
@@ -1643,10 +1632,7 @@ MESSAGE("============\n" );
                 } else
                         AtomBondTo( aAtom, aAtom2 );
             }
-            if (problem) {
-                VPERROR("Discarding residue (%s) to EOF\n", sResName );
-                goto ERROR;
-            }
+            if (problem) goto ERROR;
         } else if ( strcmp( saStr[1], "CHARGE" )==0 ) {
             if ( iChgWarn ){
                 VPWARN("Per-line charges being overridden by CHARGE block in %s\n", sResName );
@@ -1654,10 +1640,7 @@ MESSAGE("============\n" );
             iCharge = 3;
             while (1) {
                 FGETS( sLine, fIn );
-                if ( feof( fIn ) ) {
-                        VPERROR("Unexpected EOF: discarding residue (%s)\n", sResName );
-                        goto ERROR;
-                }
+                if ( feof( fIn ) ) goto EOFERROR;
                 iRead = sscanf( sLine, "%lf %lf %lf %lf %lf",
                                 &da[0], &da[1], &da[2],
                                 &da[3], &da[4] );
@@ -1687,10 +1670,7 @@ MESSAGE("============\n" );
             rRes->vaImpropers = vaVarArrayCreate( sizeof(IMPROPERt) );
             while (1) {
                 FGETS( sLine, fIn );
-                if ( feof( fIn ) ) {
-                        VPERROR("Unexpected EOF: discarding residue (%s)\n", sResName );
-                        goto ERROR;
-                }
+                if ( feof( fIn ) ) goto EOFERROR;
                 iRead = sscanf( sLine, "%s %s %s %s",
                                 saStr[1], saStr[2], saStr[3], saStr[4] );
                 if ( iRead <= 0 ) break;
@@ -1717,10 +1697,48 @@ MESSAGE("============\n" );
                     VarArrayAdd( rRes->vaImpropers, (GENP)&Imp );
                 }
             }
-            if (problem && 0) {
-                VPERROR("Discarding residue (%s) to EOF\n", sResName );
-                goto ERROR;
+            if (problem && 0) goto ERROR;
+        } else if (strcmp( saStr[1], "VIRTUAL_SITE_FRAME" )==0 ) {
+            int problem = 0;
+            VIRTUAL_SITE_FRAMEt vsFrame;
+            rRes->vaVirtualSiteFrames = vaVarArrayCreate( sizeof(VIRTUAL_SITE_FRAMEt) );
+            while (1) {
+                memset(&vsFrame,0,sizeof(vsFrame));
+                FGETS( sLine, fIn );
+                if ( feof( fIn ) ) goto EOFERROR;
+                iRead = sscanf( sLine, "%8s %8s %8s %8s %8s %8s %8s %8s %8s",
+                        vsFrame.sType, vsFrame.sEPName, vsFrame.sAtomName[0],
+                        vsFrame.sAtomName[1], vsFrame.sAtomName[2], vsFrame.sAtomName[3],
+                        vsFrame.sAtomName[4], vsFrame.sAtomName[5], vsFrame.sAtomName[6]);
+                if ( iRead <= 0 ) break;
+                if ( iRead <= 3 ) {
+                    VPNOTE("** Incomplete VIRTUAL_SITE_FRAME line: %s\n", sLine);
+                    problem++;
+                    continue;
+                }
+                vsFrame.iAtomCount = iRead - 2;
+                iRead = sscanf( sLine, "%lf %lf %lf %lf %lf %lf",
+                        &vsFrame.dParam[0], &vsFrame.dParam[1], &vsFrame.dParam[2],
+                        &vsFrame.dParam[3], &vsFrame.dParam[4], &vsFrame.dParam[5]);
+                vsFrame.iParamCount = iRead;
+                aAtom = (ATOM)cContainerFindName( (CONTAINER)rRes, ATOMid, vsFrame.sEPName );
+                if ( !aAtom || strcmp(sContainerName(aAtom),"EP") ) {
+                    VPNOTE("** %s: 'VIRTUAL_SITE_FRAME' extra point %s not found\n",  sResName, vsFrame.sEPName);
+                    problem++;
+                    continue;
+                }
+                for ( i=0; i<vsFrame.iAtomCount; i++ ) {
+                    if ( strcmp(vsFrame.sAtomName[i], "-M") && strcmp(vsFrame.sAtomName[i], "+M") &&
+                             !cContainerFindName( (CONTAINER)rRes, ATOMid, vsFrame.sAtomName[i] ) ) {
+                        VPNOTE("** %s: 'VIRTUAL_SITE_FRAME' atom %s not found\n",  sResName, vsFrame.sAtomName[i] );
+                        problem++;
+                    }
+                }
+                if ( !problem ) VarArrayAdd( rRes->vaVirtualSiteFrames, (GENP)&vsFrame );
             }
+            if (problem && 0) goto ERROR;
+        } else  {
+            VPNOTE("** %s: Unrecognized directive: %s\n", sResName, sLine );
         }
     }
 
