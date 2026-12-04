@@ -19,7 +19,7 @@ program add_pdb
 
 !  %FLAG RESIDUE_NUMBER
 !  %COMMENT Residue number (resSeq) read from PDB file; DIMENSION(NRES)
-!  %FORMAT(20I4)
+!  %FORMAT(20A4)
 !
 !  %FLAG RESIDUE_CHAINID
 !  %COMMENT Residue chain ID (chainId) read from PDB file; DIMENSION(NRES)
@@ -86,7 +86,7 @@ program add_pdb
    character(len=4) :: element
    character(len=1) :: altLoc,chainID,iCode,prev_chainID,prev_iCode,prev_altLoc
    character(len=5) :: serial
-   integer :: resSeq,prev_resSeq
+   character(len=4) :: resSeq,prev_resSeq
    real :: xyz(3),occupancy,tempFactor
    real, allocatable :: coor(:,:)
    real :: d
@@ -101,7 +101,7 @@ program add_pdb
                                     atom_altloc(:)
    character(len=4), allocatable :: atom_element(:)
    character(len=5), allocatable :: atom_number(:)
-   integer, allocatable :: residue_number(:)
+   character(len=4), allocatable :: residue_number(:)
    real, allocatable :: atom_bfactor(:), atom_occupancy(:)
    integer :: pdb_nres, pdb_natom
    logical :: guess_all
@@ -186,7 +186,7 @@ program add_pdb
    
    residue_chainid(:) = ' '
    residue_icode(:) = ' '
-   residue_number(:) = 0
+   residue_number(:) = '    '
    atom_element(:) = '????'
    atom_bfactor(:) = 15.0
    atom_occupancy(:) = 1.0
@@ -194,7 +194,7 @@ program add_pdb
    atom_altloc(:) = ' '
    
    prev_iCode='*'
-   prev_resSeq=HUGE(prev_resSeq)
+   prev_resSeq='    '
    prev_chainID='*'
    prev_resName='***'
    pdb_nres=0
@@ -205,7 +205,7 @@ program add_pdb
       if (buf(1:6)=='END   ') exit
       if (buf(1:6)=='ATOM  ' .or. buf(1:6)=='HETATM') then
          !  write(0,*) buf(1:70)
-         read(buf,'(6X,A5,1X,A4,A1,A3,1X,A1,I4,A1,3X,3F8.3,2F6.2,6X,2A4)') &
+         read(buf,'(6X,A5,1X,A4,A1,A3,1X,A1,A4,A1,3X,3F8.3,2F6.2,6X,2A4)') &
                serial,name,altLoc,resName,chainID,resSeq,iCode, &
                xyz,occupancy,tempFactor,segID,element
          pdb_natom=pdb_natom+1
@@ -308,7 +308,7 @@ program add_pdb
    !---------------------------------------------------------------------------
    ! Append new data to outfile
    
-   fmt='(15I5)'
+   fmt='(20A4)'
    write(out_lun,'(A)') &
          '%FLAG RESIDUE_NUMBER', &
          '%COMMENT Residue number (resSeq) read from PDB file; DIMENSION(NRES)'
