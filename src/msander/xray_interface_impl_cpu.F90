@@ -399,14 +399,26 @@ contains
    use xray_target_module, only : target_function_id
    implicit none
    character(len=*), intent(in) :: filename
-   integer rfree(num_hkl)
+   ! integer rfree(num_hkl)
    real(real_kind) :: phicalc, zero=0.0
    complex(real_kind) :: Fcalcav
    integer :: i
 
-   rfree = test_flag(new_order)
+   ! rfree = test_flag(new_order)
 
    open(20,file=trim(fmtz_outfile),action='write')
+#ifdef SFALL
+      write(20,'(9a)') 'h',achar(9),'k',achar(9),'l',achar(9), &
+         'fcalc',achar(9),'phicalc'
+      write(20,'(9a)') '4N',achar(9),'4N',achar(9),'4N',achar(9), &
+         '15N', achar(9), '15N'
+      do i=1,num_hkl
+         phicalc = atan2( aimag(Fcalc(i)), real(Fcalc(i)) ) * 57.2957795d0
+         write(20, '(i4,a,i4,a,i4,a,f8.3,a,f8.3)') &
+           hkl(1,i), achar(9),hkl(2,i), achar(9), hkl(3,i), achar(9), &
+           abs(Fcalc(i)), achar(9), phicalc 
+      end do
+#else
    if( target_function_id == 1 ) then
       write(20,'(15a)') 'h',achar(9),'k',achar(9),'l',achar(9), &
          'resolution', achar(9), 'fobsr',achar(9),'fobsi',achar(9), &
@@ -438,6 +450,7 @@ contains
           achar(9), real(Fcalc(i)),achar(9),aimag(Fcalc(i))
       end do
    end if
+#endif
    close(20)
    end subroutine xray_write_fmtz
   
@@ -464,7 +477,13 @@ contains
       real(real_kind) :: abs_Fuser, phase_Fuser
       integer :: has_Fuser, alloc_status
 
-      if (pdb_infile /= '') call xray_read_pdb(trim(pdb_infile))
+#define SFALL 1
+#ifdef SFALL
+      atom_occupancy(:) = 1.0_rk_
+      atom_bfactor(:) = 15.0_rk_
+#else
+      if(pdb_infile /= '') call xray_read_pdb(trim(pdb_infile))
+#endif
       if (reflection_infile == '') xray_active = .false.
 
       ! get the values for ucell:
@@ -514,7 +533,7 @@ contains
             test_flag(i) = min(test_flag(i),1)
          end do
       end if
-      write(6,'(a,i8,a,i2)') '| found ', num_hkl, &
+      write(6,'(a,i10,a,i2)') '| found ', num_hkl, &
          ' reflections, with has_Fuser = ', has_Fuser
       if( has_Fuser > 0 ) then
          bulk_solvent_model = 'afonine-2013'
@@ -527,7 +546,7 @@ contains
                lbres=ih(m02),crd=x(lcrd), &
                maskstr=atom_selection_mask,mask=atom_selection)
          NAT_for_mask1 = sum(atom_selection)
-         write(6,'(a,i6,a,a)') 'Found ',NAT_for_mask1, &
+         write(6,'(a,i8,a,a)') 'Found ',NAT_for_mask1, &
               ' atoms in ', atom_selection_mask
          !  also ignore any atoms with zero occupancy:
          do i=1,natom
@@ -535,7 +554,7 @@ contains
          end do
          NAT_for_mask = sum(atom_selection)
          if( NAT_for_mask1 /= NAT_for_mask ) &
-            write(6,'(a,i4,a)') 'Removing ',NAT_for_mask1 - NAT_for_mask, &
+            write(6,'(a,i8,a)') 'Removing ',NAT_for_mask1 - NAT_for_mask, &
               ' additional atoms with zero occupancy'
       end if
 

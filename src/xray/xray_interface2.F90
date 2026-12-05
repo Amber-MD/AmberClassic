@@ -130,6 +130,8 @@ contains
     Fcalc = get_f_non_bulk()
     call timer_stop(TIME_IHKL)
 
+#define SFALL 1
+#ifndef SFALL
     call add_bulk_contribution_and_rescale(&
         frac, &
         current_step, &
@@ -138,15 +140,15 @@ contains
     )
 
     abs_Fcalc(:) = abs(Fcalc(:))
-    
+    energy = xray_weight * energy
+
+    call timer_start(TIME_DHKL)
     allocate(d_target_d_absFcalc(size(Fcalc)))
     call calc_partial_d_target_d_absFcalc(current_step, &
             abs_Fobs, abs_Fcalc, &
             deriv=d_target_d_absFcalc, xray_energy=energy &
     )
 
-    energy = xray_weight * energy
-    call timer_start(TIME_DHKL)
     if( target_function_id == 1 ) then
        grad_xyz = xray_weight * unit_cell%to_orth_derivative( &
           calc_partial_d_vls_d_frac( frac, get_f_scale(size(abs_Fobs)) ) )
@@ -170,6 +172,7 @@ contains
 
     force(:,non_bulk_atom_indices) = force(:,non_bulk_atom_indices) - grad_xyz
     call timer_stop(TIME_DHKL)
+#endif
 
   end subroutine calc_force
   

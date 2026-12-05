@@ -295,6 +295,8 @@ subroutine force(xx, ix, ih, ipairs, x, f, ener, vir, fs, rborn, reff, &
   ! Calculate the non-bonded contributions
   call timer_start(TIME_NONBON)
 
+#define SFALL 1
+#ifndef SFALL
   if (igb == 0 .and. ipb == 0 .and. iyammp == 0) then
 
     ! (for GB: do all nonbondeds together below)
@@ -627,6 +629,7 @@ subroutine force(xx, ix, ih, ipairs, x, f, ener, vir, fs, rborn, reff, &
     if (iredir(9) /= 0) call csa1(natom,x,f)
     if (iredir(8) /= 0) call align1(natom,x,f,xx(lmass))
   end if
+#endif
 
   ! Built-in X-ray target function and gradient
   xray_energy = 0.d0
