@@ -37,9 +37,9 @@
 */
 
 
-typedef struct  {
+typedef struct COLLECTIONSTRUCT {
 	OBJEKTt         oObjectHeader;
-	int             iElementCount;
+	uint32_t        iElementCount;
 } COLLECTIONt;
 
 typedef COLLECTIONt     *COLLECTION;    

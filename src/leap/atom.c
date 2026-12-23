@@ -138,7 +138,9 @@ ATOM    a;
     a = (ATOM)CALLOC(sizeof(ATOMt) );
     a->iUniqueId = SiUniqueId++;
     a->iAtomicNumber = NOELEMENT;
+#ifdef ENABLE_PERT
     a->iPertAtomicNumber = NOELEMENT;
+#endif
     if ( GfAtomClassGraphicsCreator != NULL )
         GfAtomClassGraphicsCreator(a);
 
@@ -190,7 +192,7 @@ AtomDescribe( ATOM aAtom )
 {
 int             i;
 STRING          sTemp, sTemp1;
-
+#ifdef ENABLE_PERT
     if ( *sAtomPertType(aAtom) || *sAtomPertName(aAtom)) {
         VP0("ATOM\n" );
         VP0("             Normal      Perturbed\n" );
@@ -204,7 +206,9 @@ STRING          sTemp, sTemp1;
                 dAtomPolar(aAtom), dAtomPertPolar(aAtom) );
         VP0("Element: %-5s         (not affected by pert)\n",
                 sElementName( iAtomElement(aAtom), sTemp1 ) );
-    } else {    
+    } else
+#endif
+    {
         VP0("ATOM\n" );
         VP0("Name:         %-5s\n", sContainerName(aAtom) );
         VP0("Type:         %-5s\n", sAtomType(aAtom) );
@@ -237,10 +241,12 @@ STRING          sTemp, sTemp1;
                 dVX(&vAtomPosition(aAtom)),
                 dVY(&vAtomPosition(aAtom)),
                 dVZ(&vAtomPosition(aAtom)) );
+#ifdef ENABLE_VELOCITY
     VP0("Atom velocity: %lf, %lf, %lf\n", 
                 dVX(&vAtomVelocity(aAtom)),
                 dVY(&vAtomVelocity(aAtom)),
                 dVZ(&vAtomVelocity(aAtom)) );
+#endif
     if ( iAtomCoordination(aAtom) == 0 ) 
         VP0("  NO BONDS\n" );
     for ( i=0; i<iAtomCoordination(aAtom); i++ ) {
@@ -801,7 +807,7 @@ STRING          sTemp;
         (*iPErrors)++;
         iFatal++;
     }
-
+#ifdef ENABLE_PERT
     if ( bAtomPerturbed( aAtom ) ) {
 
         /* Warn if the atom has a perturbation type but no pert name */
@@ -823,6 +829,7 @@ STRING          sTemp;
                 (*iPWarnings)++;
         }
     }
+#endif
 
         /* Warn for each bond that was made through a distance search */
 
@@ -953,18 +960,22 @@ STRING          sTemp;
             AtomResetFlags( aAtom, ATOMPERTURB );
         } else
             VPFATALEXIT("pert: expected 'true' or 'false'\n" );
+#ifdef ENABLE_PERT
     } else if ( strcasecmp( sAttr, "pertCharge" ) == 0 ) {
         if ( bObjektWarnType( oAttr, ODOUBLEid ) )
             AtomSetPertCharge( aAtom, dODouble(oAttr) );
+#endif
     } else if ( strcasecmp( sAttr, "name" ) == 0 ) {
         if ( bObjektWarnType( oAttr, OSTRINGid ) )
             ContainerSetName( aAtom, sOString(oAttr) );
+#ifdef ENABLE_PERT
     } else if ( strcasecmp( sAttr, "pertName" ) == 0 ) {
         if ( iObjectType(oAttr) == NULLid ) {
             AtomSetPertName( aAtom, "" );
         } else if ( bObjektWarnType( oAttr, OSTRINGid ) ) {
             AtomSetPertName( aAtom, sOString(oAttr) );
         }
+#endif
     } else if ( strcasecmp( sAttr, "type" ) == 0 ) {
         if ( iObjectType(oAttr) == NULLid ) {
             AtomSetType( aAtom, "" );
@@ -984,6 +995,7 @@ STRING          sTemp;
                 AtomSetElement( aAtom, iElement );
             }
         }
+#ifdef ENABLE_PERT
     } else if ( strcasecmp( sAttr, "pertType" ) == 0 ) {
         if ( iObjectType(oAttr) == NULLid ) {
             AtomSetPertType( aAtom, "" );
@@ -996,6 +1008,7 @@ STRING          sTemp;
                         AtomResetFlags( aAtom, ATOMPERTURB );
                 }
         }
+#endif
     } else if ( strcasecmp( sAttr, "position" ) == 0 ) {
         if ( !bObjektWarnType( oAttr, LISTid ) ) return;
         if ( iListSize( oAttr ) != 3 ) {
@@ -1022,7 +1035,11 @@ STRING          sTemp;
     } else {
         VPFATALEXIT("%s: non-existent attribute for an atom.\n", sAttr );
         VP0("\tAtom attributes: charge, name, type, element, position\n");
-        VP0("\t\tpert, pertCharge, pertName, pertType, bfactor, occupancy\n" );
+#ifdef ENABLE_PERT
+        VP0("\t\tpert, pertCharge, pertName, pertType, bfactor, occupancy\n");
+#else
+        VP0("\t\tbfactor, occupancy\n");
+#endif
     }
 }
 
@@ -1042,27 +1059,29 @@ OBJEKT          oResult = NULL;
     if ( strcasecmp( sAttr, "charge" ) == 0 ) {
         oResult = oCreate(ODOUBLEid);
         ODoubleSet( oResult, dAtomCharge( aAtom ) );
-    } else if ( strcasecmp( sAttr, "pert" ) == 0 ) {
-        oResult = oCreate(ODOUBLEid);
-        ODoubleSet( oResult, bAtomFlagsSet( aAtom, ATOMPERTURB ) );
-    } else if ( strcasecmp( sAttr, "pertCharge" ) == 0 ) {
-        oResult = oCreate(ODOUBLEid);
-        ODoubleSet( oResult, dAtomPertCharge( aAtom ) );
     } else if ( strcasecmp( sAttr, "name" ) == 0 ) {
         oResult = oCreate(OSTRINGid);
         OStringDefine( (OSTRING)oResult, sContainerName( aAtom ) );
-    } else if ( strcasecmp( sAttr, "pertName" ) == 0 ) {
-        oResult = oCreate(OSTRINGid);
-        OStringDefine( (OSTRING)oResult, sAtomPertName( aAtom ) );
     } else if ( strcasecmp( sAttr, "type" ) == 0 ) {
         oResult = oCreate(OSTRINGid);
         OStringDefine( (OSTRING)oResult, sAtomType( aAtom ) );
     } else if ( strcasecmp( sAttr, "element" ) == 0 ) {
         oResult = oCreate(ODOUBLEid);
         ODoubleSet( oResult, iAtomElement( aAtom ) );
+#ifdef ENABLE_PERT
+    } else if ( strcasecmp( sAttr, "pert" ) == 0 ) {
+        oResult = oCreate(ODOUBLEid);
+        ODoubleSet( oResult, bAtomFlagsSet( aAtom, ATOMPERTURB ) );
+    } else if ( strcasecmp( sAttr, "pertCharge" ) == 0 ) {
+        oResult = oCreate(ODOUBLEid);
+        ODoubleSet( oResult, dAtomPertCharge( aAtom ) );
+    } else if ( strcasecmp( sAttr, "pertName" ) == 0 ) {
+        oResult = oCreate(OSTRINGid);
+        OStringDefine( (OSTRING)oResult, sAtomPertName( aAtom ) );
     } else if ( strcasecmp( sAttr, "pertType" ) == 0 ) {
         oResult = oCreate(OSTRINGid);
         OStringDefine( (OSTRING)oResult, sAtomPertType( aAtom ) );
+#endif
     } else if ( strcasecmp( sAttr, "position" ) == 0 ) {
         oResult = CreateAssocVector(vAtomPosition(aAtom));
     } else if ( strcasecmp( sAttr, "position.x" ) == 0 ) {
@@ -1092,7 +1111,11 @@ OBJEKT          oResult = NULL;
     } else {
         VPFATALEXIT("%s: non-existent attribute for an atom.\n", sAttr );
         VP0("\tAtom attributes: charge, name, type, element, position[.x|.y|.z]\n");
-        VP0("\t\tpert, pertCharge, pertName, pertType, bfactor, occupancy\n" );
+#ifdef ENABLE_PERT
+        VP0("\t\tpert, pertCharge, pertName, pertType, bfactor, occupancy\n");
+#else
+        VP0("\t\tbfactor, occupancy\n");
+#endif
         VP0("\t\thybridization, seq, parent\n" );
     }
     return oResult;

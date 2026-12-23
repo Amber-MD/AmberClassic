@@ -21,18 +21,17 @@
  */
 
 
+#include	<signal.h>
+#include	<stdarg.h>
 
 #include	"basics.h"
+#include	"varArray.h"
 #include	"defaults.h"
 #include	"zMatrix.h"
 #include        "cmap.h"
 
-#include	<signal.h>
-#include	<stdarg.h>
-#include	<stdlib.h>
-
-
 STRING	GsBasicsFullName;
+VARARRAY GvaFilesOpened;
 
 bool	GbInterrupt = false;
 
@@ -41,6 +40,8 @@ int	GiUnitEditors = 0;
 int     GiVPerrorCount = 0;   /* Count the number of Fatal errors */
 int     GiVPwarningCount = 0; /* Count the number of Warnings */
 int     GiVPnoteCount = 0;    /* Count the number of Notes */
+const char * GsAmberHome = NULL;
+static STRING  SsCWD;
 
 /*
  * ------------------------------------------------------------------
@@ -275,8 +276,13 @@ StringRTrim(char *sStr)
 
 void
 PrintMemoryStats(void) {
-#ifdef __GLIBC__
+
+#if defined(__GLIBC__)
+# if (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
+    struct mallinfo2 mi = mallinfo2();
+# else
     struct mallinfo mi = mallinfo();
+# endif
     VP0("Current memory usage:%9ld KB\n", mi.uordblks / 1024 );
 #endif
     struct rusage usage;
@@ -657,7 +663,8 @@ FILE *
 fBasicsMyFopen( char *sFilename, char *sAttributes, bool bComplain )
 {
 FILE		*fFile;
-int		i, iExistErr;
+int		i;
+bool            bExistErr=true;
 FILESTATUSt	fsStatus;
 STRING		sExpanded;
 int absolutePath;
@@ -682,7 +689,7 @@ int absolutePath;
     }
 
     #if (defined WIN32)
-    absolutePath = sExpanded[0] == 'C' && sExpanded[1] == ':' && sExpanded[2] == '\\';
+    absolutePath = !strncmp(sExpanded,"C:\\",3);
     #else
     absolutePath = sExpanded[0] == '/' || sExpanded[0] == '.';
     #endif
@@ -691,35 +698,37 @@ int absolutePath;
 	/* (this is where an sExpanded ~ dir would fall) */
         strcpy ( GsBasicsFullName, sExpanded );
         fFile = fopen( sExpanded, sAttributes );
-	if ( fFile == NULL  &&  bComplain ) {
-		VPFATALEXIT("Could not open file %s: %s\n", 
-						sExpanded, strerror(errno) );
-	}
-	return fFile;
+        goto DONE;
     }
-    int len = snprintf ( GsBasicsFullName, sizeof(GsBasicsFullName), "./%s", sExpanded );
-    if (len >= (int)sizeof(GsBasicsFullName) ) fFile = NULL;
-    else fFile = fopen( sExpanded, sAttributes );
-    if ( fFile != NULL ) 
-	return fFile;
-    iExistErr = 1;
+    int len = snprintf( GsBasicsFullName, sizeof(GsBasicsFullName), "%s/%s",
+            GDefaults.bTrackFiles ? SsCWD : ".", sExpanded );
+    if (len < (int)sizeof(GsBasicsFullName) ) {
+        fFile = fopen( sExpanded, sAttributes );
+        if ( fFile != NULL ) goto DONE;
+    }
     for ( i=0; i<SiCurDirectory; i++ ) {
 	strcpy( GsBasicsFullName, SsaDirectories[i] );
 	strcat( GsBasicsFullName, "/" );
 	strcat( GsBasicsFullName, sExpanded );
 	fFile = fopen( GsBasicsFullName, sAttributes );
-	if ( fFile != NULL ) 
-	    return fFile;
+	if ( fFile != NULL ) break;
 	if ( errno != ENOENT ) {
 	    VP0("Opening %s: %s\n", GsBasicsFullName, strerror(errno) );
-	    iExistErr = 0;
+	    bExistErr = false;
 	}
     }
-    if ( bComplain ) {
+DONE:
+    if (!fFile && bComplain ) {
 	VPFATALEXIT("Could not open file %s: %s\n", sExpanded,
-			( iExistErr ? "not found" : "system error" )  );
+			( bExistErr ? "not found" : "system error" )  );
     }
-    return NULL;
+    if (GDefaults.bTrackFiles && fFile &&
+             sAttributes[0] == 'r' &&
+             GsAmberHome &&
+             strncmp(GsBasicsFullName,GsAmberHome,strlen(GsAmberHome))) {
+         VarArrayAdd(GvaFilesOpened,&GsBasicsFullName);
+    }
+    return fFile;
 }
 
 
@@ -1033,7 +1042,11 @@ myPrintString(const char *cPString, int iVerbosity)
 double
 dUniformRandom( void )
 {
+#ifdef _XOPEN_SOURCE
     return drand48();
+#else
+    return (double)rand()/(double)RAND_MAX;
+#endif
 }
 
 int
@@ -1045,7 +1058,9 @@ iUniformRandom( int iRange )
     return (int)( dUniformRandom() * (double)iRange );
 }
 
+#if _POSIX_C_SOURCE >= 199309L
 static struct timespec StsElapsedStart;
+#endif
 static clock_t SctCPUStart;
 /*
  *	BasicsInitialize
@@ -1057,7 +1072,9 @@ static clock_t SctCPUStart;
 void	
 BasicsInitialize(void)
 {
+#if _POSIX_C_SOURCE >= 199309L
         clock_gettime(CLOCK_MONOTONIC, &StsElapsedStart);
+#endif
         SctCPUStart=clock();
 	(void)zMatrixInit();
         InitializeDefaults();
@@ -1068,26 +1085,40 @@ BasicsInitialize(void)
 #ifdef	DEBUG
     MessageInitialize();
 #endif
-
+    GvaFilesOpened = vaVarArrayCreate(sizeof(STRING));
+    GsAmberHome = getenv("AMBERHOME");
+    getcwd(SsCWD,sizeof(SsCWD));
 } 
 
 void	
 BasicsFinalize(void)
 {
+    if (iVerbosity()>1 && GDefaults.bTrackFiles) {
+        VP0("Files accessed outside of $AMBERHOME:\n");
+        for (int i=0;i<iVarArrayElementCount(GvaFilesOpened);i++) {
+            char *s = *PVAI(GvaFilesOpened, STRING, i);
+            VP0("FILE:%s\n",s);
+        }
+    }
+    VarArrayDestroy(&GvaFilesOpened);
     if (iVerbosity()>0) PrintMemoryStats();
     if (!GDefaults.bTiming) return;
-    struct timespec tsElapsedEnd;
     clock_t ctCPUEnd = clock();
+    double dCPU = ((double) (ctCPUEnd - SctCPUStart)) / (double)CLOCKS_PER_SEC;
+    int cpu_m   = (int)(dCPU / 60.0);
+    double cpu_s = fmod(dCPU, 60.0);
+#if _POSIX_C_SOURCE >= 199309L
+    struct timespec tsElapsedEnd;
     clock_gettime(CLOCK_MONOTONIC, &tsElapsedEnd);
     double dt = (double)(tsElapsedEnd.tv_sec - StsElapsedStart.tv_sec)
               + (double)(tsElapsedEnd.tv_nsec - StsElapsedStart.tv_nsec) / 1e9;
-    double dCPU = ((double) (ctCPUEnd - SctCPUStart)) / (double)CLOCKS_PER_SEC;
     int elapsed_m   = (int)(dt / 60.0);
     double elapsed_s = fmod(dt, 60.0);
-    int cpu_m   = (int)(dCPU / 60.0);
-    double cpu_s = fmod(dCPU, 60.0);
     VP0("Elapsed time: %d:%05.2fs   CPU time: %d:%05.2fs\n",
            elapsed_m, elapsed_s, cpu_m, cpu_s);
+#else
+    VP0("CPU time: %d:%05.2fs\n", cpu_m, cpu_s);
+#endif
 }
 
 

@@ -24,6 +24,7 @@
 #ifndef DISPLAYER_H
 #define DISPLAYER_H
 
+#ifdef ENABLE_GUI
 #define	D_MODIFIED	0x01
 #define	D_SENSITIVE	0x02
 
@@ -71,6 +72,12 @@ extern void		TurnOnDisplayerUpdates(void);
 
 #define	DisplayerSetModified(d)	(d->cStatus|=D_MODIFIED)
 #define	bDisplayerModified(d)	(d->cStatus&D_MODIFIED)
+#else
+#define	DisplayerAccumulateUpdates()
+#define	DisplayerReleaseUpdates()
+#define	TurnOnDisplayerUpdates()
+#define	TurnOffDisplayerUpdates()
 
+#endif
 
 #endif /* DISPLAYER_H */

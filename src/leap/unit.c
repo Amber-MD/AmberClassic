@@ -112,7 +112,7 @@ int             iIndex;
                         sContainerName(rRes2),sResidueChainId(rRes2),iResiduePdbSequence(rRes2),sContainerName(aAtom2),
                         vPos2.dX, vPos2.dY, vPos2.dZ );
         }
-
+#ifdef ENABLE_PERT
         if ( bAtomFlagsSet( aAtom1, ATOMPERTURB ) ||
                 bAtomFlagsSet( aAtom2, ATOMPERTURB ) ) {
 
@@ -130,6 +130,7 @@ int             iIndex;
                     VPERROR("No bond parameter for: %s - %s\n", sAtom1, sAtom2 );
             }
         }
+#endif
     }
 
     VPTRACEEXIT("zbUnitCheckBondParameters" );
@@ -201,6 +202,7 @@ int             iTemp = PARM_NOT_FOUND;
 IGNORE1:
         ;
 
+#ifdef ENABLE_PERT
         if ( bAtomFlagsSet( aAtom1, ATOMPERTURB ) ||
                 bAtomFlagsSet( aAtom2, ATOMPERTURB ) ||
                 bAtomFlagsSet( aAtom3, ATOMPERTURB ) ) {
@@ -229,6 +231,7 @@ IGNORE1:
         }
 IGNORE2:
         ;
+#endif
     }
     return bFailedGeneratingParameters;
 }
@@ -253,9 +256,12 @@ zbUnitCheckTorsionParameters( PARMLIB plLib, UNIT uUnit)
 LOOP            lTemp;
 ATOM            aAtom1, aAtom2, aAtom3, aAtom4;
 STRING          sAtom1, sAtom2, sAtom3, sAtom4;
+TORSION         tTorsion;
+#ifdef ENABLE_PERT
 STRING          sPert1, sPert2, sPert3, sPert4;
-TORSION         tTorsion, tPertTorsion;
+TORSION         tPertTorsion;
 bool            bPerturbTorsion;
+#endif
 PARMSET         psTemp;
 
 #define         MAX_N           9999
@@ -283,6 +289,7 @@ PARMSET         psTemp;
             continue;
         }
 
+#ifdef ENABLE_PERT
                 /* Check if the torsion is to be perturbed, if it */
                 /* is then set flags saying so, and create a TORSION for */
                 /* the perturbation */
@@ -307,12 +314,15 @@ PARMSET         psTemp;
             else strcpy( sPert4, sAtom4 );
         }
         
+#endif
                 /* First search through the PARMSET for the */
                 /* torsion parameters that we need. */
         tTorsion = tParmSetTORSIONCreate();
+#ifdef ENABLE_PERT
         if ( bPerturbTorsion ) {
             tPertTorsion = tParmSetTORSIONCreate();
         }
+#endif
 
                 /* Now search through the PARMLIB for all other */
                 /* torsion terms that might not already be in */
@@ -323,15 +333,19 @@ PARMSET         psTemp;
                                         tTorsion, false,
                                         sAtom1, sAtom2,
                                         sAtom3, sAtom4 );
+#ifdef ENABLE_PERT
             if ( bPerturbTorsion ) {
                     iParmSetFindProperTerms( psTemp,
                                             tPertTorsion, false,
                                             sPert1, sPert2,
                                             sPert3, sPert4 );
             }
+#endif
         }
         ParmSetTORSIONDestroy( &tTorsion );
+#ifdef ENABLE_PERT
         if ( bPerturbTorsion ) ParmSetTORSIONDestroy( &tPertTorsion );
+#endif
     }
     return false;
 }
@@ -893,8 +907,9 @@ ATOM            aB;
         /* set up the new UNIT uA to have the same connect1 atom */
 
     UnitSetTail( uA, aB );
-
+#ifdef ENABLE_GUI
     DisplayerUpdate(dContainerDisplayer(uA));
+#endif
     Destroy( (OBJEKT *)&uB );
     CDU(uA);
 }

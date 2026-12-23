@@ -48,7 +48,7 @@ static inline size_t iVarArrayElementCount(VARARRAY header) {
     return header ? header->count : 0;
 }
 static inline void * PVarArrayIndex( VARARRAY header, size_t pos ) {
-    return header->data + pos*header->size;
+    return (void*)((unsigned char*)header->data + pos*header->size);
 }
 #endif
 

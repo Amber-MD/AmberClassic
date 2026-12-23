@@ -21,14 +21,6 @@
  *      C structure declarations
  */
 
-/*      Modifications induced by the implementation of the savemol2 command
- *      Christine Cezard (2007) 
- *      Universite de Picardie - Jules Verne, Amiens
- *      http://q4md-forcefieldtools.org
- *
- *      added # define        MOL2_ATOM       36
-*/
- 
 # ifndef PDB_H
 # define        PDB_H
 
@@ -91,11 +83,9 @@
 # define        PDB_SPLIT       46 //
 # define        PDB_TITLE       47
 
-# define        MOL2_ATOM       48
-# define        PDB_NUM_R       49
+# define        PDB_NUM_R       48
 
 
-typedef char    mol2_atom[3];
 typedef char    pdb_date[10];
 typedef char    pdb_aname[5];           /* atom name - NO2* */
 typedef char    pdb_rname[4];           /* residue name - ALA */
@@ -129,7 +119,6 @@ struct  pdb_atom                {
         pdb_aname       name;
         char            alt_loc;
         pdb_residue     residue;
-	mol2_atom       type_at;
         pdb_float       x, y, z;
         pdb_float       occupancy, temp_factor;
         char            element[3],fcharge[3];

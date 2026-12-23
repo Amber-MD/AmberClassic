@@ -178,76 +178,50 @@ bUnitIOLoadTables(UNIT uUnit, DATABASE db)
     bDBGetType(db, "atoms", &iType, &iAtomCount);
     VarArraySetSize((uUnit->vaAtoms), iAtomCount);
     saPAtom = PVAI(uUnit->vaAtoms, SAVEATOMt, 0);
+    memset(saPAtom,0,sizeof(SAVEATOMt)*iAtomCount);
     iSize = sizeof(SAVEATOMt);
     bDBGetTable(db, "atoms", &iAtomCount,
-                3, &(saPAtom->iTypeIndex), iSize,
-                4, &(saPAtom->iResidueIndex), iSize,
-                5, (int*)&(saPAtom->fFlags), iSize,
-                6, &(saPAtom->iSequence), iSize,
-                7, &(saPAtom->iElement), iSize,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                8, &(saPAtom->dCharge), iSize,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                1, saPAtom->sName, iSize,
-                2, saPAtom->sType, iSize,
-                0, NULL, 0, 0, NULL, 0, 0, NULL, 0);
+                (DB_ITEMt[]){
+                DB_ARG((char*)saPAtom->sName, iSize),
+                DB_ARG((char*)saPAtom->sType, iSize),
+                DB_ARG(&(saPAtom->iTypeIndex), iSize),
+                DB_ARG(&(saPAtom->iResidueIndex), iSize),
+                DB_ARG((int*)&(saPAtom->fFlags), iSize), // flags are unsigned int, cast to int*
+                DB_ARG(&(saPAtom->iSequence), iSize),
+                DB_ARG(&(saPAtom->iElement), iSize),
+                DB_ARG(&(saPAtom->dCharge), iSize),
+                DB_END() });
 
+#ifdef ENABLE_PERT
     bDBGetTable(db, "atomspertinfo", &iAtomCount,
-                3, &(saPAtom->iPertTypeIndex), iSize,
-                4, &(saPAtom->iPertElement), iSize,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                5, &(saPAtom->dPertCharge), iSize,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                1, saPAtom->sPertName, iSize,
-                2, saPAtom->sPertType, iSize,
-                0, NULL, 0, 0, NULL, 0, 0, NULL, 0);
+                (DB_ITEMt[]){
+                DB_ARG(saPAtom->sPertName, iSize),
+                DB_ARG(saPAtom->sPertType, iSize),
+                DB_ARG(&(saPAtom->iPertTypeIndex), iSize),
+                DB_ARG(&(saPAtom->iPertElement), iSize),
+                DB_ARG(&(saPAtom->dPertCharge), iSize),
+                DB_END() });
+#endif
 
     /* Get the atom positions */
 
     bDBGetTable(db, "positions", &iAtomCount,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                1, &dVX(&(saPAtom->vPos)), sizeof(SAVEATOMt),
-                2, &dVY(&(saPAtom->vPos)), sizeof(SAVEATOMt),
-                3, &dVZ(&(saPAtom->vPos)), sizeof(SAVEATOMt),
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, NULL, 0);
+                (DB_ITEMt[]){
+                DB_ARG(&dVX(&(saPAtom->vPos)), sizeof(SAVEATOMt)),
+                DB_ARG(&dVY(&(saPAtom->vPos)), sizeof(SAVEATOMt)),
+                DB_ARG(&dVZ(&(saPAtom->vPos)), sizeof(SAVEATOMt)),
+                DB_END() });
 
     /* Get the atoms velocities */
 
+#ifdef ENABLE_VELOCITY
     bDBGetTable(db, "velocities", &iAtomCount,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                1, &dVX(&(saPAtom->vVelocity)), sizeof(SAVEATOMt),
-                2, &dVY(&(saPAtom->vVelocity)), sizeof(SAVEATOMt),
-                3, &dVZ(&(saPAtom->vVelocity)), sizeof(SAVEATOMt),
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, NULL, 0);
+                (DB_ITEMt[]){
+                DB_ARG(&dVX(&(saPAtom->vVelocity)), sizeof(SAVEATOMt)),
+                DB_ARG(&dVY(&(saPAtom->vVelocity)), sizeof(SAVEATOMt)),
+                DB_ARG(&dVZ(&(saPAtom->vVelocity)), sizeof(SAVEATOMt)),
+                DB_END() });
+#endif
 
     /* Load the bounding box information */
 
@@ -280,20 +254,11 @@ bUnitIOLoadTables(UNIT uUnit, DATABASE db)
             PVAI(uUnit->vaConnectivity, SAVECONNECTIVITYt, 0);
         iSize = sizeof(SAVECONNECTIVITYt);
         bDBGetTable(db, "connectivity", &iBondCount,
-                    1, &(scPConnectivity->iAtom1), iSize,
-                    2, &(scPConnectivity->iAtom2), iSize,
-                    3, (int*)&(scPConnectivity->fFlags), iSize,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, NULL, 0);
+                (DB_ITEMt[]){
+                    DB_ARG(&(scPConnectivity->iAtom1), iSize),
+                    DB_ARG(&(scPConnectivity->iAtom2), iSize),
+                    DB_ARG((int*)&(scPConnectivity->fFlags), iSize),
+                DB_END() });
 
         /* Load the restraints information */
     }
@@ -304,20 +269,17 @@ bUnitIOLoadTables(UNIT uUnit, DATABASE db)
         srPRestraint = PVAI(uUnit->vaRestraints, SAVERESTRAINTt, 0);
         iSize = sizeof(SAVERESTRAINTt);
         bDBGetTable(db, "restraints", &iBondCount,
-                    1, &(srPRestraint->iType), iSize,
-                    2, (int*)&(srPRestraint->fFlags), iSize,
-                    3, &(srPRestraint->iAtom1), iSize,
-                    4, &(srPRestraint->iAtom2), iSize,
-                    5, &(srPRestraint->iAtom3), iSize,
-                    6, &(srPRestraint->iAtom4), iSize,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    7, &(srPRestraint->dKx), iSize,
-                    8, &(srPRestraint->dX0), iSize,
-                    9, &(srPRestraint->dN), iSize,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, NULL, 0);
+                (DB_ITEMt[]){
+                    DB_ARG(&(srPRestraint->iType), iSize),
+                    DB_ARG((int*)&(srPRestraint->fFlags), iSize),
+                    DB_ARG(&(srPRestraint->iAtom1), iSize),
+                    DB_ARG(&(srPRestraint->iAtom2), iSize),
+                    DB_ARG(&(srPRestraint->iAtom3), iSize),
+                    DB_ARG(&(srPRestraint->iAtom4), iSize),
+                    DB_ARG(&(srPRestraint->dKx), iSize),
+                    DB_ARG(&(srPRestraint->dX0), iSize),
+                    DB_ARG(&(srPRestraint->dN), iSize),
+                DB_END() });
     }
     /* Load the UNIT connect atoms */
 
@@ -336,21 +298,14 @@ bUnitIOLoadTables(UNIT uUnit, DATABASE db)
     if (MAXCONNECT != 6)
         DFATAL("MAXCONNECT has been changed, update UnitLoadTables");
     bDBGetTable(db, "residues", &iCount,
-                2, &(srPResidue->iSequenceNumber), iSize,
-                3, &(srPResidue->iNextChildSequence), iSize,
-                4, &(srPResidue->iAtomStartIndex), iSize,
-                6, &(srPResidue->iImagingAtomIndex), iSize,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                1, srPResidue->sName, iSize,
-                5, srPResidue->sResidueType, iSize,
-                0, NULL, 0, 0, NULL, 0, 0, NULL, 0);
+                (DB_ITEMt[]){
+                DB_ARG(srPResidue->sName, iSize),
+                DB_ARG(&(srPResidue->iSequenceNumber), iSize),
+                DB_ARG(&(srPResidue->iNextChildSequence), iSize),
+                DB_ARG(&(srPResidue->iAtomStartIndex), iSize),
+                DB_ARG(srPResidue->sResidueType, iSize),
+                DB_ARG(&(srPResidue->iImagingAtomIndex), iSize),
+                DB_END() });
 
     /* Load the RESIDUE PDB sequence numbers from an */
     /* extra table to remain compatible with old OFF files */
@@ -380,20 +335,14 @@ bUnitIOLoadTables(UNIT uUnit, DATABASE db)
     }
 
     bDBGetTable(db, "residueconnect", &iCount,
-                1, &(srPResidue->iaConnectIndex[0]), iSize,
-                2, &(srPResidue->iaConnectIndex[1]), iSize,
-                3, &(srPResidue->iaConnectIndex[2]), iSize,
-                4, &(srPResidue->iaConnectIndex[3]), iSize,
-                5, &(srPResidue->iaConnectIndex[4]), iSize,
-                6, &(srPResidue->iaConnectIndex[5]), iSize,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, NULL, 0);
+                (DB_ITEMt[]){
+                DB_ARG(&(srPResidue->iaConnectIndex[0]), iSize),
+                DB_ARG(&(srPResidue->iaConnectIndex[1]), iSize),
+                DB_ARG(&(srPResidue->iaConnectIndex[2]), iSize),
+                DB_ARG(&(srPResidue->iaConnectIndex[3]), iSize),
+                DB_ARG(&(srPResidue->iaConnectIndex[4]), iSize),
+                DB_ARG(&(srPResidue->iaConnectIndex[5]), iSize),
+                DB_END() });
 
     /* Construct an array of molecules */
 
@@ -404,20 +353,11 @@ bUnitIOLoadTables(UNIT uUnit, DATABASE db)
         smPMolecule = PVAI(uUnit->vaMolecules, SAVEMOLECULEt, 0);
         iSize = sizeof(SAVEMOLECULEt);
         bDBGetTable(db, "molecules", &iCount,
-                    2, &(smPMolecule->iSequenceNumber), iSize,
-                    3, &(smPMolecule->iNextChildSequence), iSize,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    1, smPMolecule->sName, iSize,
-                    0, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, NULL, 0);
+                (DB_ITEMt[]){
+                    DB_ARG(smPMolecule->sName, iSize),
+                    DB_ARG(&(smPMolecule->iSequenceNumber), iSize),
+                    DB_ARG(&(smPMolecule->iNextChildSequence), iSize),
+                DB_END() });
     }
     /* Construct an array which describes the hierarchy */
 
@@ -428,21 +368,12 @@ bUnitIOLoadTables(UNIT uUnit, DATABASE db)
         shPHierarchy = PVAI(uUnit->vaHierarchy, SAVEHIERARCHYt, 0);
         iSize = sizeof(SAVEHIERARCHYt);
         bDBGetTable(db, "hierarchy", &iCount,
-                    2, &(shPHierarchy->iAboveIndex), iSize,
-                    4, &(shPHierarchy->iBelowIndex), iSize,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    0, NULL, 0,
-                    1, shPHierarchy->sAboveType, iSize,
-                    3, shPHierarchy->sBelowType, iSize,
-                    0, NULL, 0, 0, NULL, 0, 0, NULL, 0);
+                (DB_ITEMt[]){
+                    DB_ARG(shPHierarchy->sAboveType, iSize),
+                    DB_ARG(&(shPHierarchy->iAboveIndex), iSize),
+                    DB_ARG(shPHierarchy->sBelowType, iSize),
+                    DB_ARG(&(shPHierarchy->iBelowIndex), iSize),
+                DB_END() });
     }
 
     /* Load the atom groups */
@@ -458,18 +389,13 @@ bUnitIOLoadTables(UNIT uUnit, DATABASE db)
             if (bDBGetType(db, "groupAtoms", &iType, &iCount)) {
                 VarArraySetSize(uUnit->vaGroupAtoms, iCount);
                 if (iCount) {
-                    sgPGroupAtom = PVAI(uUnit->vaGroupAtoms, SAVEGROUPSt,
-                                        0);
+                    sgPGroupAtom = PVAI(uUnit->vaGroupAtoms, SAVEGROUPSt, 0);
                     iSize = sizeof(SAVEGROUPSt);
                     bDBGetTable(db, "groupAtoms", &iCount,
-                                1, &(sgPGroupAtom->iGroupIndex),
-                                iSize, 2,
-                                &(sgPGroupAtom->iIndexAtom),
-                                iSize, 0, NULL, 0, 0, NULL, 0, 0, NULL, 0,
-                                0, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0,
-                                NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, NULL,
-                                0, 0, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0,
-                                NULL, 0, 0, NULL, 0);
+                            (DB_ITEMt[]){
+                                DB_ARG(&(sgPGroupAtom->iGroupIndex), iSize),
+                                DB_ARG( &(sgPGroupAtom->iIndexAtom), iSize),
+                            DB_END() });
                 }
             }
         }
@@ -536,76 +462,47 @@ UnitIOSaveTables(UNIT uUnit, DATABASE db)
     saPAtom = PVAI(uUnit->vaAtoms, SAVEATOMt, 0);
     iSize = sizeof(SAVEATOMt);
     DBPutTable(db, "atoms", iCount,
-               3, "typex", &(saPAtom->iTypeIndex), iSize,
-               4, "resx", &(saPAtom->iResidueIndex), iSize,
-               5, "flags", (int*)&(saPAtom->fFlags), iSize,
-               6, "seq", &(saPAtom->iSequence), iSize,
-               7, "elmnt", &(saPAtom->iElement), iSize,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               8, "chg", &(saPAtom->dCharge), iSize,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               1, "name", saPAtom->sName, iSize,
-               2, "type", saPAtom->sType, iSize,
-               0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0);
+                (DB_ITEMt[]){
+               DB_ARG_NAME("name", saPAtom->sName, iSize),
+               DB_ARG_NAME("type", saPAtom->sType, iSize),
+               DB_ARG_NAME("typex", &(saPAtom->iTypeIndex), iSize),
+               DB_ARG_NAME("resx", &(saPAtom->iResidueIndex), iSize),
+               DB_ARG_NAME("flags", (int*)&(saPAtom->fFlags), iSize),
+               DB_ARG_NAME("seq", &(saPAtom->iSequence), iSize),
+               DB_ARG_NAME("elmnt", &(saPAtom->iElement), iSize),
+               DB_ARG_NAME("chg", &(saPAtom->dCharge), iSize),
+               DB_END()});
 
+#ifdef ENABLE_PERT
     DBPutTable(db, "atomspertinfo", iCount,
-               3, "ptypex", &(saPAtom->iPertTypeIndex), iSize,
-               4, "pelmnt", &(saPAtom->iPertElement), iSize,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               5, "pchg", &(saPAtom->dPertCharge), iSize,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               1, "pname", saPAtom->sPertName, iSize,
-               2, "ptype", saPAtom->sPertType, iSize,
-               0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0);
+                (DB_ITEMt[]){
+               DB_ARG_NAME("pname", saPAtom->sPertName, iSize),
+               DB_ARG_NAME("ptype", saPAtom->sPertType, iSize),
+               DB_ARG_NAME("ptypex", &(saPAtom->iPertTypeIndex), iSize),
+               DB_ARG_NAME("pelmnt", &(saPAtom->iPertElement), iSize),
+               DB_ARG_NAME("pchg", &(saPAtom->dPertCharge), iSize),
+               DB_END()});
+#endif
 
     /* Get the atom positions */
 
     DBPutTable(db, "positions", iCount,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               1, "x", &dVX(&(saPAtom->vPos)), sizeof(SAVEATOMt),
-               2, "y", &dVY(&(saPAtom->vPos)), sizeof(SAVEATOMt),
-               3, "z", &dVZ(&(saPAtom->vPos)), sizeof(SAVEATOMt),
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0);
+                (DB_ITEMt[]){
+               DB_ARG_NAME("x", &dVX(&(saPAtom->vPos)), sizeof(SAVEATOMt)),
+               DB_ARG_NAME("y", &dVY(&(saPAtom->vPos)), sizeof(SAVEATOMt)),
+               DB_ARG_NAME("z", &dVZ(&(saPAtom->vPos)), sizeof(SAVEATOMt)),
+               DB_END()});
 
+#ifdef ENABLE_VELOCITY
     /* Get the atom velocities */
 
     DBPutTable(db, "velocities", iCount,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               1, "x", &dVX(&(saPAtom->vVelocity)), sizeof(SAVEATOMt),
-               2, "y", &dVY(&(saPAtom->vVelocity)), sizeof(SAVEATOMt),
-               3, "z", &dVZ(&(saPAtom->vVelocity)), sizeof(SAVEATOMt),
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0,
-               0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0);
+                (DB_ITEMt[]){
+               DB_ARG_NAME("x", &dVX(&(saPAtom->vVelocity)), sizeof(SAVEATOMt)),
+               DB_ARG_NAME("y", &dVY(&(saPAtom->vVelocity)), sizeof(SAVEATOMt)),
+               DB_ARG_NAME("z", &dVZ(&(saPAtom->vVelocity)), sizeof(SAVEATOMt)),
+               DB_END()});
+#endif
 
     /* Save the bounding box information */
 
@@ -640,21 +537,11 @@ UnitIOSaveTables(UNIT uUnit, DATABASE db)
             PVAI(uUnit->vaConnectivity, SAVECONNECTIVITYt, 0);
         iSize = sizeof(SAVECONNECTIVITYt);
         DBPutTable(db, "connectivity", iCount,
-                   1, "atom1x", &(scPConnectivity->iAtom1), iSize,
-                   2, "atom2x", &(scPConnectivity->iAtom2), iSize,
-                   3, "flags", (int*)&(scPConnectivity->fFlags), iSize,
-                   0, NULL, NULL, 0,
-                   0, NULL, NULL, 0,
-                   0, NULL, NULL, 0,
-                   0, NULL, NULL, 0,
-                   0, NULL, NULL, 0,
-                   0, NULL, NULL, 0,
-                   0, NULL, NULL, 0,
-                   0, NULL, NULL, 0,
-                   0, NULL, NULL, 0,
-                   0, NULL, NULL, 0,
-                   0, NULL, NULL, 0,
-                   0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0);
+                (DB_ITEMt[]){
+                   DB_ARG_NAME("atom1x", &(scPConnectivity->iAtom1), iSize),
+                   DB_ARG_NAME("atom2x", &(scPConnectivity->iAtom2), iSize),
+                   DB_ARG_NAME("flags", (int*)&(scPConnectivity->fFlags), iSize),
+               DB_END()});
     }
     /* Save the restraints information */
 
@@ -662,21 +549,17 @@ UnitIOSaveTables(UNIT uUnit, DATABASE db)
         srPRestraint = PVAI(uUnit->vaRestraints, SAVERESTRAINTt, 0);
         iSize = sizeof(SAVERESTRAINTt);
         DBPutTable(db, "restraints", iCount,
-                   1, "type", &(srPRestraint->iType), iSize,
-                   2, "flags", (int*)&(srPRestraint->fFlags), iSize,
-                   3, "atom1x", &(srPRestraint->iAtom1), iSize,
-                   4, "atom2x", &(srPRestraint->iAtom2), iSize,
-                   5, "atom3x", &(srPRestraint->iAtom3), iSize,
-                   6, "atom4x", &(srPRestraint->iAtom4), iSize,
-                   0, NULL, NULL, 0,
-                   0, NULL, NULL, 0,
-                   7, "kx", &(srPRestraint->dKx), iSize,
-                   8, "x0", &(srPRestraint->dX0), iSize,
-                   9, "n", &(srPRestraint->dN), iSize,
-                   0, NULL, NULL, 0,
-                   0, NULL, NULL, 0,
-                   0, NULL, NULL, 0,
-                   0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0);
+                (DB_ITEMt[]){
+                   DB_ARG_NAME("type", &(srPRestraint->iType), iSize),
+                   DB_ARG_NAME("flags", (int*)&(srPRestraint->fFlags), iSize),
+                   DB_ARG_NAME("atom1x", &(srPRestraint->iAtom1), iSize),
+                   DB_ARG_NAME("atom2x", &(srPRestraint->iAtom2), iSize),
+                   DB_ARG_NAME("atom3x", &(srPRestraint->iAtom3), iSize),
+                   DB_ARG_NAME("atom4x", &(srPRestraint->iAtom4), iSize),
+                   DB_ARG_NAME("kx", &(srPRestraint->dKx), iSize),
+                   DB_ARG_NAME("x0", &(srPRestraint->dX0), iSize),
+                   DB_ARG_NAME("n", &(srPRestraint->dN), iSize),
+               DB_END()});
     }
     /* Save the UNIT connect atoms */
 
@@ -692,16 +575,14 @@ UnitIOSaveTables(UNIT uUnit, DATABASE db)
             DFATAL("MAXCONNECT has been changed, update UnitSaveTables");
 
         DBPutTable(db, "residues", iCount,
-                   2, "seq", &(srPResidue->iSequenceNumber), iSize,
-                   3, "childseq", &(srPResidue->iNextChildSequence), iSize,
-                   4, "startatomx", &(srPResidue->iAtomStartIndex), iSize,
-                   6, "imagingx", &(srPResidue->iImagingAtomIndex), iSize,
-                   0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0,
-                   NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0,
-                   NULL, NULL, 0, 0, NULL, NULL, 0,
-                   1, "name", srPResidue->sName, iSize,
-                   5, "restype", srPResidue->sResidueType, iSize,
-                   0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0);
+                (DB_ITEMt[]){
+                   DB_ARG_NAME("name", srPResidue->sName, iSize),
+                   DB_ARG_NAME("seq", &(srPResidue->iSequenceNumber), iSize),
+                   DB_ARG_NAME("childseq", &(srPResidue->iNextChildSequence), iSize),
+                   DB_ARG_NAME("startatomx", &(srPResidue->iAtomStartIndex), iSize),
+                   DB_ARG_NAME("restype", srPResidue->sResidueType, iSize),
+                   DB_ARG_NAME("imagingx", &(srPResidue->iImagingAtomIndex), iSize),
+               DB_END()});
 
         if (iVarArrayElementCount(uUnit->vaConnect)) {
             DBPutValue(db, "connect", ENTRYARRAY | ENTRYINTEGER, 2,
@@ -722,16 +603,14 @@ UnitIOSaveTables(UNIT uUnit, DATABASE db)
         }
 
         DBPutTable(db, "residueconnect", iCount,
-                   1, "c1x", &(srPResidue->iaConnectIndex[0]), iSize,
-                   2, "c2x", &(srPResidue->iaConnectIndex[1]), iSize,
-                   3, "c3x", &(srPResidue->iaConnectIndex[2]), iSize,
-                   4, "c4x", &(srPResidue->iaConnectIndex[3]), iSize,
-                   5, "c5x", &(srPResidue->iaConnectIndex[4]), iSize,
-                   6, "c6x", &(srPResidue->iaConnectIndex[5]), iSize,
-                   0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0,
-                   NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0,
-                   NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0,
-                   NULL, NULL, 0, 0, NULL, NULL, 0);
+                (DB_ITEMt[]){
+                   DB_ARG_NAME("c1x", &(srPResidue->iaConnectIndex[0]), iSize),
+                   DB_ARG_NAME("c2x", &(srPResidue->iaConnectIndex[1]), iSize),
+                   DB_ARG_NAME("c3x", &(srPResidue->iaConnectIndex[2]), iSize),
+                   DB_ARG_NAME("c4x", &(srPResidue->iaConnectIndex[3]), iSize),
+                   DB_ARG_NAME("c5x", &(srPResidue->iaConnectIndex[4]), iSize),
+                   DB_ARG_NAME("c6x", &(srPResidue->iaConnectIndex[5]), iSize),
+               DB_END()});
     }
     /* FIXME: PREP IMPROPERs,VIRTUAL_SITE_FRAMEs not saved/restored */
     /* Save an array of molecules */
@@ -740,15 +619,11 @@ UnitIOSaveTables(UNIT uUnit, DATABASE db)
         smPMolecule = PVAI(uUnit->vaMolecules, SAVEMOLECULEt, 0);
         iSize = sizeof(SAVEMOLECULEt);
         DBPutTable(db, "molecules", iCount,
-                   2, "seqnum", &(smPMolecule->iSequenceNumber), iSize,
-                   3, "childseq", &(smPMolecule->iNextChildSequence), iSize,
-                   0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0,
-                   NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0,
-                   NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0,
-                   NULL, NULL, 0,
-                   1, "name", smPMolecule->sName, iSize,
-                   0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0);
+                (DB_ITEMt[]){
+                   DB_ARG_NAME("name", smPMolecule->sName, iSize),
+                   DB_ARG_NAME("seqnum", &(smPMolecule->iSequenceNumber), iSize),
+                   DB_ARG_NAME("childseq", &(smPMolecule->iNextChildSequence), iSize),
+               DB_END()});
     }
     /* Save an array which describes the hierarchy */
 
@@ -756,16 +631,12 @@ UnitIOSaveTables(UNIT uUnit, DATABASE db)
         shPHierarchy = PVAI(uUnit->vaHierarchy, SAVEHIERARCHYt, 0);
         iSize = sizeof(SAVEHIERARCHYt);
         DBPutTable(db, "hierarchy", iCount,
-                   2, "abovex", &(shPHierarchy->iAboveIndex),
-                   iSize, 4, "belowx",
-                   &(shPHierarchy->iBelowIndex), iSize, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 1, "abovetype",
-                   shPHierarchy->sAboveType, iSize, 3,
-                   "belowtype", shPHierarchy->sBelowType, iSize,
-                   0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0);
+                (DB_ITEMt[]){
+                   DB_ARG_NAME("abovetype", shPHierarchy->sAboveType, iSize),
+                   DB_ARG_NAME("abovex", &(shPHierarchy->iAboveIndex), iSize),
+                   DB_ARG_NAME("belowtype", shPHierarchy->sBelowType, iSize),
+                   DB_ARG_NAME("belowx", &(shPHierarchy->iBelowIndex), iSize),
+               DB_END()});
     }
     /* Save the group information */
 
@@ -778,14 +649,10 @@ UnitIOSaveTables(UNIT uUnit, DATABASE db)
         iSize = iVarArrayElementSize(uUnit->vaGroupAtoms);
         DBPutTable(db, "groupAtoms",
                    iVarArrayElementCount(uUnit->vaGroupAtoms),
-                   1, "groupIndex", &(sgPGroupAtom->iGroupIndex),
-                   iSize, 2, "atomIndex",
-                   &(sgPGroupAtom->iIndexAtom), iSize, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0);
+                (DB_ITEMt[]){
+                   DB_ARG_NAME("groupIndex", &(sgPGroupAtom->iGroupIndex), iSize),
+                   DB_ARG_NAME("atomIndex", &(sgPGroupAtom->iIndexAtom), iSize),
+               DB_END()});
     }
 
     /*
@@ -800,15 +667,14 @@ UnitIOSaveTables(UNIT uUnit, DATABASE db)
         sbPBond = PVAI(uUnit->vaBonds, SAVEBONDt, 0);
         iSize = sizeof(SAVEBONDt);
         DBPutTable(db, "bonds", iCount,
-                   1, "atom1x", &(sbPBond->iAtom1), iSize,
-                   2, "atom2x", &(sbPBond->iAtom2), iSize,
-                   3, "parmx", &(sbPBond->iParmIndex), iSize,
-                   4, "pertparmx", &(sbPBond->iPertParmIndex), iSize,
-                   0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0);
+                (DB_ITEMt[]){
+                   DB_ARG_NAME("atom1x", &(sbPBond->iAtom1), iSize),
+                   DB_ARG_NAME("atom2x", &(sbPBond->iAtom2), iSize),
+                   DB_ARG_NAME("parmx", &(sbPBond->iParmIndex), iSize),
+#ifdef ENABLE_PERT
+                   DB_ARG_NAME("pertparmx", &(sbPBond->iPertParmIndex), iSize),
+#endif
+               DB_END()});
     }
 
     /* Save the angles information */
@@ -818,16 +684,15 @@ UnitIOSaveTables(UNIT uUnit, DATABASE db)
         saPAngle = PVAI(uUnit->vaAngles, SAVEANGLEt, 0);
         iSize = sizeof(SAVEANGLEt);
         DBPutTable(db, "angles", iCount,
-                   1, "atom1x", &(saPAngle->iAtom1), iSize,
-                   2, "atom2x", &(saPAngle->iAtom2), iSize,
-                   3, "atom3x", &(saPAngle->iAtom3), iSize,
-                   4, "parmx", &(saPAngle->iParmIndex), iSize,
-                   5, "pertparmx", &(saPAngle->iPertParmIndex), iSize,
-                   0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0);
+                (DB_ITEMt[]){
+                   DB_ARG_NAME("atom1x", &(saPAngle->iAtom1), iSize),
+                   DB_ARG_NAME("atom2x", &(saPAngle->iAtom2), iSize),
+                   DB_ARG_NAME("atom3x", &(saPAngle->iAtom3), iSize),
+                   DB_ARG_NAME("parmx", &(saPAngle->iParmIndex), iSize),
+#ifdef ENABLE_PERT
+                   DB_ARG_NAME("pertparmx", &(saPAngle->iPertParmIndex), iSize),
+#endif
+               DB_END()});
     }
 
 
@@ -838,21 +703,20 @@ UnitIOSaveTables(UNIT uUnit, DATABASE db)
         stPTorsion = PVAI(uUnit->vaTorsions, SAVETORSIONt, 0);
         iSize = sizeof(SAVETORSIONt);
         DBPutTable(db, "torsions", iCount,
-                   1, "atom1x", &(stPTorsion->iAtom1), iSize,
-                   2, "atom2x", &(stPTorsion->iAtom2), iSize,
-                   3, "atom3x", &(stPTorsion->iAtom3), iSize,
-                   4, "atom4x", &(stPTorsion->iAtom4), iSize,
-                   5, "parmx", &(stPTorsion->iParmIndex), iSize,
-                   6, "pertparmx", &(stPTorsion->iPertParmIndex), iSize,
-                   0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL,
-                   NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL, 0);
+                (DB_ITEMt[]){
+                   DB_ARG_NAME("atom1x", &(stPTorsion->iAtom1), iSize),
+                   DB_ARG_NAME("atom2x", &(stPTorsion->iAtom2), iSize),
+                   DB_ARG_NAME("atom3x", &(stPTorsion->iAtom3), iSize),
+                   DB_ARG_NAME("atom4x", &(stPTorsion->iAtom4), iSize),
+                   DB_ARG_NAME("parmx", &(stPTorsion->iParmIndex), iSize),
+#ifdef ENABLE_PERT
+                   DB_ARG_NAME("pertparmx", &(stPTorsion->iPertParmIndex), iSize),
+#endif
+               DB_END()});
     }
 
     DBPopPrefix(db);
 }
-
 
 void
 UnitIOAddParmSet( UNIT uUnit, PARMSET psLib) {
@@ -896,6 +760,13 @@ zUnitIOTableAddAtom(UNIT uUnit, ATOM aAtom, int i, PARMLIB plParameters,
     REF(aAtom);
 
     strcpy(saPAtom->sName, sContainerName(aAtom));
+    strcpy(saPAtom->sType, sAtomType(aAtom));
+    saPAtom->dCharge = dAtomCharge(aAtom);
+    saPAtom->iSequence = iContainerSequence(aAtom);
+    saPAtom->iElement = iAtomElement(aAtom);
+    saPAtom->dOccupancy = aAtom->dOccupancy;
+    saPAtom->dBFactor = aAtom->dBFactor;
+#ifdef ENABLE_PERT
     if (strlen(sAtomPertName(aAtom)) != 0) {
         strcpy(saPAtom->sPertName, sAtomPertName(aAtom));
     } else {
@@ -903,7 +774,6 @@ zUnitIOTableAddAtom(UNIT uUnit, ATOM aAtom, int i, PARMLIB plParameters,
                  sFullDescriptor(aAtom, sTemp));
         strcpy(saPAtom->sPertName, sContainerName(aAtom));
     }
-    strcpy(saPAtom->sType, sAtomType(aAtom));
     if (strlen(sAtomPertType(aAtom)) != 0) {
         strcpy(saPAtom->sPertType, sAtomPertType(aAtom));
     } else {
@@ -911,13 +781,10 @@ zUnitIOTableAddAtom(UNIT uUnit, ATOM aAtom, int i, PARMLIB plParameters,
                  sFullDescriptor(aAtom, sTemp));
         strcpy(saPAtom->sPertType, sAtomType(aAtom));
     }
-    saPAtom->dCharge = dAtomCharge(aAtom);
     saPAtom->dPertCharge = dAtomPertCharge(aAtom);
-    saPAtom->iSequence = iContainerSequence(aAtom);
-    saPAtom->iElement = iAtomElement(aAtom);
     saPAtom->iPertElement = iAtomPertElement(aAtom);
-    saPAtom->dOccupancy = aAtom->dOccupancy;
-    saPAtom->dBFactor = aAtom->dBFactor;
+    saPAtom->iPertTypeIndex = 0;
+#endif
 
     /* If the atom is contained by a residue then set */
     /* which residue it is, otherwise set it to zero */
@@ -928,10 +795,11 @@ zUnitIOTableAddAtom(UNIT uUnit, ATOM aAtom, int i, PARMLIB plParameters,
     else
         saPAtom->iResidueIndex = 0;
     saPAtom->vPos = vAtomPosition(aAtom);
+#ifdef ENABLE_VELOCITY
     saPAtom->vVelocity = vAtomVelocity(aAtom);
+#endif
     saPAtom->fFlags = fAtomFlags(aAtom);
     saPAtom->iTypeIndex = 0;
-    saPAtom->iPertTypeIndex = 0;
 
     /* If parameters should be generated then lookup the atom */
     /* in the PARMLIB, and add it to the UNITs PARMSET */
@@ -982,6 +850,7 @@ zUnitIOTableAddAtom(UNIT uUnit, ATOM aAtom, int i, PARMLIB plParameters,
         if(iElement != NOELEMENT)
             saPAtom->iElement = iElement;
 
+#ifdef ENABLE_PERT
         if (bPert && bAtomFlagsSet(aAtom, ATOMPERTURB)) {
             iIndex = iParmSetFindAtom(uUnit->psParameters,
                                       saPAtom->sPertType);
@@ -1021,6 +890,7 @@ zUnitIOTableAddAtom(UNIT uUnit, ATOM aAtom, int i, PARMLIB plParameters,
         }
         if (bPert)
             saPAtom->iPertTypeIndex = iIndex + 1;
+#endif
     }
 
 }
@@ -1079,15 +949,19 @@ zUnitIOSetCalc14Flags(SAVETORSIONt * stPTorsion, bool * bPCalc14,
     }
 
     stPTorsion->bCalc14 = false;
+#ifdef ENABLE_PERT
     stPTorsion->bPertCalc14 = false;
+#endif
 
     /* Check if we have to check torsions to see if the 1-4 has been set */
 
     bCheck = false;
     if (stPTorsion->iParmIndex != 0 && *bPCalc14)
         bCheck = true;
+#ifdef ENABLE_PERT
     if (stPTorsion->iPertParmIndex != 0 && *bPCalcPert14)
         bCheck = true;
+#endif
 
     if (!bCheck)
         return;
@@ -1106,8 +980,10 @@ zUnitIOSetCalc14Flags(SAVETORSIONt * stPTorsion, bool * bPCalc14,
         if (stPTorsion->iParmIndex != 0)
             *bPCalc14 = false;
 
+#ifdef ENABLE_PERT
         if (stPTorsion->iPertParmIndex != 0)
             *bPCalcPert14 = false;
+#endif
         break;
     case IX_FAIL:
 
@@ -1126,10 +1002,12 @@ zUnitIOSetCalc14Flags(SAVETORSIONt * stPTorsion, bool * bPCalc14,
         stPTorsion->bCalc14 = *bPCalc14;
         *bPCalc14 = false;
     }
+#ifdef ENABLE_PERT
     if (stPTorsion->iPertParmIndex != 0) {
         stPTorsion->bPertCalc14 = *bPCalcPert14;
         *bPCalcPert14 = false;
     }
+#endif
 
 }
 
@@ -1160,8 +1038,10 @@ bUnitIOIndexBondParameters(PARMLIB plLib, UNIT uUnit, bool bPert)
     double dKb, dR0, dKpull, dRpull0, dKpress, dRpress0;
     STRING sAtom1, sAtom2, sDesc;
     PARMSET psTemp;
+#ifdef ENABLE_PERT
 #ifdef  DEBUG
     STRING sTemp1, sTemp2;
+#endif
 #endif
 
 
@@ -1218,6 +1098,7 @@ bUnitIOIndexBondParameters(PARMLIB plLib, UNIT uUnit, bool bPert)
         }
         sbBond.iParmIndex = iIndex + 1;
 
+#ifdef ENABLE_PERT
         if (bPert &&
             (bAtomFlagsSet(aAtom1, ATOMPERTURB) ||
              bAtomFlagsSet(aAtom2, ATOMPERTURB))) {
@@ -1274,6 +1155,7 @@ bUnitIOIndexBondParameters(PARMLIB plLib, UNIT uUnit, bool bPert)
             }
             sbBond.iPertParmIndex = iIndex + 1;
         } else sbBond.iPertParmIndex = 0;
+#endif
         VarArrayAdd(uUnit->vaBonds, (GENP)&sbBond);
     }
 
@@ -1328,7 +1210,9 @@ zbUnitIOIndexAngleParameters(PARMLIB plLib, UNIT uUnit, bool bPert)
         saAngle.iAtom2 = iContainerTempInt(aAtom2);
         saAngle.iAtom3 = iContainerTempInt(aAtom3);
         saAngle.iParmIndex = 0;
+#ifdef ENABLE_PERT
         saAngle.iPertParmIndex = 0;
+#endif
         saAngle.fFlags = 0;
 
         strcpy(sAtom1, sAtomType(aAtom1));
@@ -1380,6 +1264,7 @@ zbUnitIOIndexAngleParameters(PARMLIB plLib, UNIT uUnit, bool bPert)
       IGNORE1:
         ;
 
+#ifdef ENABLE_PERT
         if (bPert &&
             (bAtomFlagsSet(aAtom1, ATOMPERTURB) ||
              bAtomFlagsSet(aAtom2, ATOMPERTURB) ||
@@ -1444,9 +1329,12 @@ zbUnitIOIndexAngleParameters(PARMLIB plLib, UNIT uUnit, bool bPert)
             saAngle.iPertParmIndex = iIndex + 1;
         }
       IGNORE2:
-
         if (saAngle.iPertParmIndex == 0 && saAngle.iParmIndex == 0)
             continue;
+#else
+        if (saAngle.iParmIndex == 0)
+            continue;
+#endif
 
         /* Only add the angle interactions if there is a normal interaction */
         /* or a perturbed one */
@@ -1506,18 +1394,29 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
     SAVETORSIONt stTorsion;
     ATOM aAtom1, aAtom2, aAtom3, aAtom4;
     typeStr sAtom1, sAtom2, sAtom3, sAtom4;
-    typeStr sPert1, sPert2, sPert3, sPert4;
     typeStr sOrigAtom1, sOrigAtom2, sOrigAtom3, sOrigAtom4;
+    TORSION tTorsion;
+    int iTerm;
+    bool bDone, bUse, bCopy, bEnd;
+    int iN;
+    double dKp, dP0;
+    double dScEE, dScNB;
+    bool bCalc14;
+    int iTN;
+#ifdef ENABLE_PERT
+    typeStr sPert1, sPert2, sPert3, sPert4;
     typeStr sOrigPert1, sOrigPert2, sOrigPert3, sOrigPert4;
-    TORSION tTorsion, tPertTorsion;
+    TORSION tPertTorsion;
     bool bPerturbTorsion;
+    int iPertTerm;
+    bool bUsePert, bCopyPert, bPertEnd;
+    int iPertIndex, iPertN, iLastN, iLastPertN;
+    double dPertKp, dPertP0;
+    double dPScEE, dPScNB;
+    bool bCalcPert14;
+    int iTNPert = 0;
+#endif
     PARMSET psTemp;
-    int iTerm, iPertTerm;
-    bool bDone, bUse, bUsePert, bCopy, bCopyPert, bEnd, bPertEnd;
-    int iN, iPertIndex, iPertN, iLastN, iLastPertN;
-    double dKp, dP0, dPertKp, dPertP0;
-    double dScEE, dScNB, dPScEE, dPScNB;
-    bool bCalc14, bCalcPert14;
 //#define DEBUG2
 #ifdef  DEBUG2
     STRING s1, s2, s3, s4;
@@ -1527,7 +1426,6 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
 #endif
     STRING sDesc;
     bool bFailedGeneratingParameters;
-    int iTN, iTNPert = 0;
     int iaIndexes[4];
     char *cPaTypes[4];
     int iImproper = 0, iParmOffset = 0, iTorsionOffset = 0;
@@ -1664,7 +1562,9 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
         stTorsion.bProper = bProper;
         stTorsion.iTerm = 0;
         stTorsion.bCalc14 = false;
+#ifdef ENABLE_PERT
         stTorsion.bPertCalc14 = false;
+#endif
 
         /* iContainerTempInt contains atom indices into SAVEATOMt arrays */
 
@@ -1691,6 +1591,7 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
             continue;
         }
 
+#ifdef ENABLE_PERT
         /* Check if the torsion is to be perturbed, if it */
         /* is then set flags saying so, and create a TORSION for */
         /* the perturbation */
@@ -1743,7 +1644,7 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
             strcpy(sOrigPert3, sPert3);
             strcpy(sOrigPert4, sPert4);
         }
-
+#endif
         /* First search through the UNITs PARMSET for the */
         /* torsion parameters that we need. */
 
@@ -1781,6 +1682,7 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
             MESSAGE("Found existing %s terms in UNIT PARMSET.\n",
                      (bProper ? "PROPER" : "IMPROPER"));
         }
+#ifdef ENABLE_PERT
         if (bPerturbTorsion) {
             tPertTorsion = tParmSetTORSIONCreate();
             if (bProper) {
@@ -1802,6 +1704,9 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
 
         if (iTN != PARM_FOUND_EXACT ||
             (bPerturbTorsion && iTNPert != PARM_FOUND_EXACT)) {
+#else
+        if (iTN != PARM_FOUND_EXACT) {
+#endif
 
             /* search through the PARMLIBs */
             /* put 1st torsion into tTorsion since
@@ -1824,6 +1729,7 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
                     // FIXME: imprecise tracking for wildcard case
                     if (iTN != PARM_NOT_FOUND) UnitIOAddParmSet(uUnit,psTemp);
                 }
+#ifdef ENABLE_PERT
                 if (bPerturbTorsion && iTNPert != PARM_FOUND_EXACT) {
                     if (bProper) {
                         iTNPert = iParmSetFindProperTerms(psTemp,
@@ -1844,6 +1750,9 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
                         (!bPerturbTorsion || iTNPert == PARM_FOUND_EXACT) ) {
                     break;
                 }
+#else
+                if (iTN == PARM_FOUND_EXACT ) break;
+#endif
             }
         }
 #ifdef        DEBUG2
@@ -1859,6 +1768,7 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
             MESSAGE("Term %3d  %d %s-%s-%s-%s  %d  %lf  %lf\n",
                      i, iTParm, sT1, sT2, sT3, sT4, iTmp, dTK, dTP);
         }
+#ifdef ENABLE_PERT
         if (bPerturbTorsion) {
             MESSAGE("Pert%s %s-%s-%s-%s found %d terms\n",
                      (bProper ? "PROPER" : "IMPROPER"),
@@ -1873,6 +1783,7 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
                          i, iTParm, sT1, sT2, sT3, sT4, iTmp, dTK, dTP);
             }
         }
+#endif
 #endif
 
         /* Now we have a complete TORSION in tTorsion, and */
@@ -1901,16 +1812,18 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
 #endif
 
         iTerm = 0;
-        iPertTerm = 0;
         bDone = false;
         iIndex = PARM_NOT_FOUND;
-        iPertIndex = PARM_NOT_FOUND;
         bEnd = false;
-        bPertEnd = false;
         iN = MAX_N;
-        iPertN = MAX_N;
         bCalc14 = true;
+#ifdef ENABLE_PERT
+        iPertTerm = 0;
+        iPertIndex = PARM_NOT_FOUND;
+        bPertEnd = false;
+        iPertN = MAX_N;
         bCalcPert14 = true;
+#endif
 
         /*
          *  get 1st term
@@ -1974,6 +1887,7 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
             }
             bEnd = true;
         }
+#ifdef ENABLE_PERT
         if (bPerturbTorsion) {
             if (iParmSetTORSIONTermCount(tPertTorsion) != 0) {
                 ParmSetTORSIONTerm(tPertTorsion, iPertTerm,
@@ -1985,10 +1899,11 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
             } else
                 bPertEnd = true;
         }
-        if (!bPerturbTorsion)
-            bDone = bEnd;
-        else
+        if (bPerturbTorsion)
             bDone = bEnd && bPertEnd;
+        else
+#endif
+            bDone = bEnd;
 
         /* If the interaction is an improper then reorder */
         /* the atoms to get them in the same order as */
@@ -2069,23 +1984,21 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
         /* Loop over all of the terms */
 
         while (!bDone) {
-            bUse = false;
+#ifdef ENABLE_PERT
             bUsePert = false;
-            bCopy = false;
             bCopyPert = false;
-            stTorsion.iParmIndex = 0;
             stTorsion.iPertParmIndex = 0;
+#endif
+            bUse = false;
+            bCopy = false;
+            stTorsion.iParmIndex = 0;
 
             /* Get the next term, the one with the */
             /* lowest multiplicity, and advance to the */
             /* next multiplicity */
 
-            if (!bPerturbTorsion) {
-                /* Advance to the next term within the TORSION */
-                bUse = true;
-                if (iIndex == PARM_NOT_FOUND)
-                    bCopy = true;
-            } else {
+#ifdef ENABLE_PERT
+            if (bPerturbTorsion) {
 
                 /* If the multiplicity is the same for */
                 /* both the nonperturbed and perturbed */
@@ -2106,10 +2019,21 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
                     if (iPertIndex == PARM_NOT_FOUND)
                         bCopyPert = true;
                 }
+            } else
+#endif
+            {
+                /* Advance to the next term within the TORSION */
+                bUse = true;
+                if (iIndex == PARM_NOT_FOUND)
+                    bCopy = true;
             }
 
+#ifdef ENABLE_PERT
             MESSAGE("Flags:  bUse:%d bCopy:%d  bUsePert:%d bCopyPert:%d\n",
                      bUse, bCopy, bUsePert, bCopyPert);
+#else
+            MESSAGE("Flags:  bUse:%d bCopy:%d\n", bUse, bCopy);
+#endif
 
             /* Now save the terms into the UNITs PARMSET if */
             /* they are not already there */
@@ -2130,6 +2054,7 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
                                                      sAtom3, sAtom4, iN,
                                                      dKp, dP0, dScEE, dScNB,sDesc);
             }
+#ifdef ENABLE_PERT
             if (bCopyPert) {
                 if (bProper) {
                     iPertIndex = iParmSetAddProperTerm(uUnit->psParameters,
@@ -2149,9 +2074,9 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
             }
 
             /* Save the multiplicity */
-
-            iLastN = iN;
             iLastPertN = iPertN;
+            iLastN = iN;
+#endif
             if (bUse) {
                 stTorsion.iParmIndex = iParmOffset + iIndex + 1;
                 iTerm++;
@@ -2168,6 +2093,7 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
                 MESSAGE("Advancing non-perturbed multiplicity to %d\n",
                          iN);
             }
+#ifdef ENABLE_PERT
             if (bUsePert) {
                 stTorsion.iPertParmIndex = iParmOffset + iPertIndex + 1;
                 iPertTerm++;
@@ -2184,8 +2110,13 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
                 MESSAGE("Advancing perturbed multiplicity to %d\n",
                          iPertN);
             }
+#endif
             if (bProper)
+#ifdef ENABLE_PERT
                 zUnitIOSetCalc14Flags(&stTorsion, &bCalc14, &bCalcPert14);
+#else
+                zUnitIOSetCalc14Flags(&stTorsion, &bCalc14, NULL);
+#endif
             /*
              *  If we are writing a perturbation topology file,
              *  for every unperturbed term for a given torsion,
@@ -2198,6 +2129,7 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
             /* At this point iLastN, iLastPertN should be the */
             /* multiplicity of the torsion term */
 
+#ifdef ENABLE_PERT
             if (bPerturbTorsion) {
                 if (stTorsion.iParmIndex == 0 ||
                     stTorsion.iPertParmIndex == 0) {
@@ -2231,6 +2163,7 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
                          "individually in gibbs.)");
                 }
             }
+#endif
 
             /* Add the term to the table */
             VarArrayAdd(uUnit->vaTorsions, (GENP) & stTorsion);
@@ -2256,12 +2189,17 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
                      sFullDescriptor(aAtom2, s2),
                      sFullDescriptor(aAtom3, s3),
                      sFullDescriptor(aAtom4, s4));
+#ifdef ENABLE_PERT
             MESSAGE("Perturbed: %s\n", sBOOL(bPerturbTorsion));
 #endif
-            if (!bPerturbTorsion) {
-                bDone = bEnd;
-            } else {
+#endif
+#ifdef ENABLE_PERT
+            if (bPerturbTorsion) {
                 bDone = bEnd && bPertEnd;
+            } else
+#endif
+            {
+                bDone = bEnd;
             }
         }
 
@@ -2269,9 +2207,11 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
 
         ParmSetTORSIONDestroy(&tTorsion);
 
+#ifdef ENABLE_PERT
         if (bPerturbTorsion) {
             ParmSetTORSIONDestroy(&tPertTorsion);
         }
+#endif
     }
 
     if (bProper) {
@@ -2293,8 +2233,10 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
         for (int i = 0; i < iTorsionCount; i++, stP++ ) {
             if ( stP->iParmIndex )
                 stP->iParmIndex = iIndexMap[ stP->iParmIndex - iParmOffset - 1 ];
+#ifdef ENABLE_PERT
             if ( stP->iPertParmIndex )
                 stP->iPertParmIndex = iIndexMap[ stP->iPertParmIndex - iParmOffset - 1 ];
+#endif
         }
         FREE( iIndexMap );
         STOP(iBoil,"Proper (BoilTorsions)");
@@ -2311,8 +2253,10 @@ zbUnitIOIndexTorsionParameters(PARMLIB plLib, UNIT uUnit,
         for (int i = iTorsionOffset; i < iTorsionCount; i++, stP++ ) {
             if ( stP->iParmIndex )
                 stP->iParmIndex = iIndexMap[ stP->iParmIndex - iParmOffset - 1 ];
+#ifdef ENABLE_PERT
             if ( stP->iPertParmIndex )
                 stP->iPertParmIndex = iIndexMap[ stP->iPertParmIndex - iParmOffset - 1 ];
+#endif
         }
         FREE( iIndexMap );
         STOP(iBoil,"Improper (BoilTorsions)");
@@ -2913,15 +2857,19 @@ void UnitIOBuildFromTables(UNIT uUnit)
         ContainerSetName(aAtom, saPAtom->sName);
         ContainerSetSequence(aAtom, saPAtom->iSequence);
         AtomSetElement(aAtom, saPAtom->iElement);
+        AtomSetType(aAtom, saPAtom->sType);
+        AtomSetCharge(aAtom, saPAtom->dCharge);
+        AtomSetPosition(aAtom, saPAtom->vPos);
+        AtomDefineFlags(aAtom, saPAtom->fFlags);
+#ifdef ENABLE_VELOCITY
+        AtomSetVelocity(aAtom, saPAtom->vVelocity);
+#endif
+#ifdef ENABLE_PERT
         AtomSetPertElement(aAtom, saPAtom->iPertElement);
         AtomSetPertName(aAtom, saPAtom->sPertName);
-        AtomSetType(aAtom, saPAtom->sType);
         AtomSetPertType(aAtom, saPAtom->sPertType);
-        AtomSetCharge(aAtom, saPAtom->dCharge);
         AtomSetPertCharge(aAtom, saPAtom->dPertCharge);
-        AtomSetPosition(aAtom, saPAtom->vPos);
-        AtomSetVelocity(aAtom, saPAtom->vVelocity);
-        AtomDefineFlags(aAtom, saPAtom->fFlags);
+#endif
         /*
          *  the ATOM objekt has 1 reference at this point..
          */
@@ -4091,4 +4039,3 @@ double dGBScreenForElement(int iElement)
 #endif
     return s;
 }
-

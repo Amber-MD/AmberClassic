@@ -2,15 +2,6 @@
  *      subroutine for writing PDB format files
  */
 
-/*      Modifications induced by the implementation of the savemol2 command
- *      Christine Cezard (2007) 
- *      Universite de Picardie - Jules Verne, Amiens
- *      http://q4md-forcefieldtools.org
- *
- *      declaration of a case MOL2_ATOM line 372
- */    
-  
- 
 /* LINTLIBRARY */
 
 # include       <stdio.h>
@@ -380,15 +371,6 @@ TER   150016      WAT  35296
         case PDB_MODEL:
                 pdb_sprintf(buffer, fmt, r->pdb.model.num);
                 break;
-				
-        case MOL2_ATOM:
-                pdb_sprintf(buffer, fmt, r->pdb.atom.serial_num,
-                        r->pdb.atom.name, 
-                        r->pdb.atom.x, r->pdb.atom.y, r->pdb.atom.z,
-                        r->pdb.atom.type_at, r->pdb.atom.residue.seq_num,
-						r->pdb.atom.residue.name, r->pdb.atom.temp_factor);
-                break;
-       			
 				
 				
         default:

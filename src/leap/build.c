@@ -342,7 +342,9 @@ BuildCoordinatesForContainer(CONTAINER cCont, int *iPAddH,
 LOOP            lSpan;
 ATOM            aAtom, aTemp, aSpan;
 int             i;
+#ifdef DEBUG
 STRING          sTemp;
+#endif
 
                 /* Loop through all ATOMs looking for those that */
                 /* do not have positions known and build externals */

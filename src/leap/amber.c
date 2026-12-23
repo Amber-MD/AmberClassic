@@ -31,7 +31,8 @@
 #include        "zMatrix.h"
 #include        "cmap.h"
 
-#define FGETS(s,f)      { (s)[0]=0; fgets(s,sizeof(s),f); }
+static int SiLineCount;
+#define FGETS(s,f)      { (s)[0]=0; fgets(s,sizeof(s),f); SiLineCount++;}
 
 /*
  *      Mapping of AMBER types to ELEMENT names used by iAtomTypesToElement
@@ -85,7 +86,7 @@ typedef struct  {
  * CO-CX-2C-C    1     0.00000    0.0 -4.0  CASH/CASN chi1'
  * The format is at most a2,1x,a2,1x,a2,1x,a2; hence, the magic 9.
  */
-#define REPLACEDASHES(s) {StringRTrim(sLine); if(strlen(sLine)<9) break; for(int z=0;z<9;z++) if(s[z]=='-')s[z]=' '; else if(s[z]=='\n') break;}
+#define REPLACEDASHES(s) {StringRTrim(sLine); for(int z=0;z<9;z++) { if(s[z]=='-')s[z]=' '; else if (s[z]=='\n'||s[z]==0) break;} }
 #define NODASHES(s)     {for(int z=0;z<9;z++) if(s[z]=='-')s[z]=' ';}
 #define NODASHESWL(s)     {for(int z=0;z<strlen(s);z++) if(s[z]=='-')s[z]=' ';}
 
@@ -141,11 +142,11 @@ STRING          sHybridization;
             break;
         MESSAGE("Read %d MASS terms from: %s", iRead, sLine );
         if ( iRead == 1 ) {
-            VPWARN("%s: mass not read - omitting\n", mMass.sType );
+            VPWARN("%s: mass not read - omitting (line %d)\n", mMass.sType, SiLineCount );
             continue;
         }
         if ( mMass.dMass < 0.0 ) {
-            VPWARN("%s: mass %lf - omitting\n", mMass.sType, mMass.dMass );
+            VPWARN("%s: mass %lf - omitting (line %d)\n", mMass.sType, mMass.dMass, SiLineCount );
             continue;
         }
         mMass.dPolar = -1.0;    /* flag that default=0.0 will be used */
@@ -166,8 +167,8 @@ STRING          sHybridization;
                     mMass.iHybridization = 0;
                 else {
                     mMass.iHybridization = HUNDEFINED;
-                    VPWARN("atom type %s - unknown hybridization %s\n",
-                             mMass.sType, sHybridization );
+                    VPWARN("atom type %s - unknown hybridization %s (line %d)\n",
+                             mMass.sType, sHybridization, SiLineCount );
                 }
                 /* fall through */
             case 5:
@@ -180,12 +181,12 @@ STRING          sHybridization;
                 if ( dPolar < 0.0 ) {
                     if ( dPolar < -0.99 && dPolar > -1.01 )
                         break;
-                    VPWARN("%s: polarization %lf - omitting\n",
-                                                mMass.sType, dPolar );
+                    VPWARN("%s: polarization %lf - omitting line %d\n",
+                                                mMass.sType, dPolar, SiLineCount );
                     continue;
                 }
                 if ( dPolar > 15.0 ){
-                    VPWARN("%s: polarization %lf\n", mMass.sType, dPolar );
+                    VPWARN("%s: polarization %lf (line %d)\n", mMass.sType, dPolar, SiLineCount );
                 }
                 mMass.dPolar = dPolar;
                 /* fall through */
@@ -282,7 +283,7 @@ double          dKt, dT0, dTkub, dRkub, zero;
         }
     }
     if ( iRead > 0 ){
-        VPWARN("Incomplete Angle line:\n%s", sLine );
+        VPWARN("Incomplete Angle line %d:\n%s", sLine, SiLineCount );
     }
     MESSAGE("Done reading ANGLEs.\n" );
 }
@@ -299,7 +300,7 @@ int             iRead,myiPOL;
         if ( iRead != 1 ) break;
         MESSAGE("Read: %s\n", sLine );
         if (GDefaults.iIPOLset == 1 && GDefaults.iIPOL != myiPOL ) {
-           VPWARN("Conflicting IPOL. %i %i\n", myiPOL, GDefaults.iIPOL);
+           VPWARN("Conflicting IPOL. %i vs %i (line %d)\n", myiPOL, GDefaults.iIPOL, SiLineCount);
         } else {
            GDefaults.iIPOL = myiPOL;
            GDefaults.iIPOLset = 1;
@@ -336,7 +337,7 @@ zAmberReadParmSetCMAP(PARMSET psParms, FILE *fIn)
         StringRTrim(sLine);
         if (sLine[0] != '%') {
             if (strlen(sLine))
-                VPWARN("Unrecognized line parsing CMAP data: %s\n", sLine);
+                VPWARN("Unrecognized line parsing CMAP data line %d: %s\n", SiLineCount, sLine);
             continue;
         }
         sscanf(sLine, "%31s%31s%n", tok1, tok2, &ipos);
@@ -355,7 +356,7 @@ zAmberReadParmSetCMAP(PARMSET psParms, FILE *fIn)
                     cmap.comments[used + n] = '\0';
                 }
             }
-            else VPWARN("Unrecognized line parsing CMAP data: %s\n", sLine);
+            else VPWARN("Unrecognized line parsing CMAP data line %d: %s\n", SiLineCount, sLine);
             continue;
         }
 
@@ -363,7 +364,7 @@ zAmberReadParmSetCMAP(PARMSET psParms, FILE *fIn)
         if (!bReading &&
             strcmp("CMAP_COUNT", tok2) != 0 &&
             strcmp("CMAP_TITLE", tok2) != 0) {
-            VPWARN("CMAP %%FLAG %s before %%FLAG CMAP_TITLE — skipping\n", tok2);
+            VPWARN("CMAP %%FLAG %s before %%FLAG CMAP_TITLE — skipping (line %d)\n", tok2, SiLineCount);
             continue;
         }
 
@@ -371,14 +372,14 @@ zAmberReadParmSetCMAP(PARMSET psParms, FILE *fIn)
             int iCount = atoi(&sLine[ipos]);
             if (iCount > iMaxCount) iMaxCount = iCount;
             if (iCount > iParmSetTotalCMAPParms(psParms) + 1)
-                VPWARN("CMAP_COUNT=%d but only %d records read so far\n",
-                       iCount, iParmSetTotalCMAPParms(psParms));
+                VPWARN("CMAP_COUNT=%d but only %d records read so far (line %d)\n",
+                       iCount, iParmSetTotalCMAPParms(psParms), SiLineCount);
 
         } else if (strcmp("CMAP_TITLE", tok2) == 0) {
             /* PARAMETER must have closed the previous record */
             if (bReading)
-                VPWARN("CMAP record '%s' had no CMAP_PARAMETER — discarding\n",
-                       cmap.title);
+                VPWARN("CMAP record '%s' had no CMAP_PARAMETER — discarding (line %d)\n",
+                       cmap.title, SiLineCount);
             /* discard incomplete record — free any allocated inner pointers */
             if (bReading && cmap.reslist) { free(cmap.reslist); cmap.reslist = NULL; }
             if (bReading && cmap.map)     { free(cmap.map);     cmap.map     = NULL; }
@@ -416,11 +417,11 @@ zAmberReadParmSetCMAP(PARMSET psParms, FILE *fIn)
 
         } else if (strcmp("CMAP_PARAMETER", tok2) == 0) {
             if (cmap.resolution <= 0) {
-                VPWARN("CMAP_PARAMETER before CMAP_RESOLUTION in '%s' — skipping\n",
-                       cmap.title);
+                VPWARN("CMAP_PARAMETER before CMAP_RESOLUTION in '%s' — skipping (line %d)\n",
+                       cmap.title, SiLineCount);
             } else {
                 if (cmap.map) {
-                    VPWARN("CMAP record '%s': duplicate PARAMETER\n", cmap.title);
+                    VPWARN("CMAP record '%s': duplicate PARAMETER (line %d)\n", cmap.title, SiLineCount);
                     free(cmap.map);
                 }
                 cmap.map = malloc(sizeof(double) *
@@ -431,7 +432,7 @@ zAmberReadParmSetCMAP(PARMSET psParms, FILE *fIn)
             }
             /* PARAMETER is always last — commit and reset */
             if (cmap.resolution <= 0 || !cmap.map)
-                VPWARN("CMAP record '%s': missing map data — skipping\n", cmap.title);
+                VPWARN("CMAP record '%s': missing map data — skipping (line %d)\n", cmap.title, SiLineCount);
             else
                 iParmSetAddCMAP(psParms, &cmap);
             bReading = false;
@@ -455,14 +456,14 @@ zAmberReadParmSetCMAP(PARMSET psParms, FILE *fIn)
                 VPFATALEXIT("CMAP_TERMMAP=%d not supported\n", iTermMap);
 
         } else {
-            VPWARN("Unknown CMAP %%FLAG: %s\n", tok2);
+            VPWARN("Unknown CMAP %%FLAG: %s (line %d)\n", tok2, SiLineCount);
         }
     }
 
     /* end of file — if still reading, CMAP_PARAMETER was never seen */
     if (bReading) {
-        VPWARN("CMAP record '%s' had no CMAP_PARAMETER — discarding\n",
-               cmap.title);
+        VPWARN("CMAP record '%s' had no CMAP_PARAMETER — discarding (line %d)\n",
+               cmap.title, SiLineCount);
         if (cmap.reslist) free(cmap.reslist);
         if (cmap.map)     free(cmap.map);
     }
@@ -507,8 +508,8 @@ zAmberReadParmSetPropers( PARMSET psParms, FILE *fIn )
         if (iRead < 9) iDesc = iDesc1;
         else if (iRead < 10) iDesc = iDesc2;
         if ( sLine[0] == ' ' && sLine[1] == ' ') {
-            VPWARN("Bad proper torsion definition (skipping):\n (%s)\n",
-                                                                sLine );
+            VPWARN("Bad proper torsion definition line %d (skipping):\n (%s)\n",
+                         SiLineCount, sLine );
             continue;
         }
 
@@ -629,14 +630,15 @@ zAmberReadParmSetImpropers( PARMSET psParms, FILE *fIn )
             bPrintLine = true;
         }
         if ( bPrintLine )
-            VP0("Here is the Improper Torsion line in question:\n%s", sLine );
+            VP0("Here is the Improper Torsion line in question, line %d:\n%s",
+                        SiLineCount, sLine );
 
         iParmSetAddImproperTerm( psParms,
                        saStr[0], saStr[1], saStr[2], saStr[3],
                        iN, dKp, dP0*DEGTORAD, dScEE, dScNB, &sLine[iDesc] );
     }
     if ( iRead > 0 ){
-        VPWARN("Incomplete Improper Torsion line:\n%s", sLine );
+        VPWARN("Incomplete Improper Torsion line %d:\n%s", SiLineCount, sLine );
     }
     MESSAGE("Done reading IMPROPERs.\n" );
 }
@@ -763,7 +765,7 @@ zAmberReadParmSetNBPairEdits( PARMSET psParms, FILE *fIn, int segfound )
         if ( iRead <= 0 ) {
             break;
         } else if ( iRead < 6 ) {
-            VPWARN("Incomplete LJEDIT line (skipping):\n%s", sLine );
+            VPWARN("Incomplete LJEDIT line %d (skipping):\n%s", SiLineCount, sLine );
             continue;
         } else if ( iRead > 6 ) {
             /* Silently ignore trailing characters */
@@ -870,7 +872,7 @@ TYPEELEMENTt    *tP;
  *      Read a PARMSET from an AMBER parameter database file.
  */
 static PARMSET
-zpsAmberReadParmSetOld( FILE *fIn )
+zpsAmberReadParmSetOld( FILE *fIn, const char *sFilename )
 {
 STRING          sLine;
 STRING          saStr;
@@ -882,6 +884,7 @@ int             i, j, k, iRead, iSet;
 
     memset(saStr, 0, sizeof(saStr));                    /* for Purify */
     psParms = (PARMSET)oCreate(PARMSETid);
+    strcpy( sParmName(psParms), sFilename );
 
                 /* Read and write the title */
 
@@ -968,8 +971,8 @@ int             i, j, k, iRead, iSet;
             sRemoveFirstString( sLine, eEquiv.saEquivs[i] );
         }
         if ( strlen(sLine)!=0 ){
-             VPWARN("Parmset: equiv %s: Unrecognized equivs (> %d)!!\n",
-                        eEquiv.sName, MAXEQUIV );
+             VPWARN("Parmset: equiv %s: Unrecognized equivs (> %d)!! (line %d)\n",
+                        eEquiv.sName, MAXEQUIV, SiLineCount );
         }
         eEquiv.iEquivs = i;
         VarArrayAdd( vaEquivs, (GENP)&eEquiv );
@@ -1019,8 +1022,8 @@ int             i, j, k, iRead, iSet;
             }
         }
         if ( iSet == 0 ) {
-            VPWARN("No mass was defined for non-bond atom type: %s - ignoring\n",
-                        saStr );
+            VPWARN("No mass was defined for non-bond atom type: %s - ignoring (line %d)\n",
+                        saStr, SiLineCount );
         } else {
                 MESSAGE("Adding %d atom type: %s  %lf %lf %lf %lf\n",
                         i, saStr, dMass, dPolar, dRStar, dDepth );
@@ -1038,8 +1041,8 @@ int             i, j, k, iRead, iSet;
             if ( strcmp( saStr, EquivP->sName )==0 ) {
                 for ( k=0; k<EquivP->iEquivs; k++ ) {
                     if ( iSet == 0 ) {
-                        VPWARN("No mass equivalenced type: %s - skipping\n",
-                                    EquivP->saEquivs[k] );
+                        VPWARN("No mass equivalenced type: %s - skipping (line %d)\n",
+                                    EquivP->saEquivs[k], SiLineCount );
                         continue;
                     }
                     iParmSetAddAtom( psParms, EquivP->saEquivs[k],
@@ -1079,7 +1082,7 @@ int             i, j, k, iRead, iSet;
  *      Read a PARMSET from an AMBER parameter database file.
  */
 static PARMSET
-zpsAmberReadParmSetFrcMod( FILE *fIn )
+zpsAmberReadParmSetFrcMod( FILE *fIn, const char *sFilename )
 {
     STRING          sLine, saStr;
     VARARRAY        vaMasses, vaNonBonds;
@@ -1087,11 +1090,12 @@ zpsAmberReadParmSetFrcMod( FILE *fIn )
     int             i, j;
 
     VPTRACEENTER("zpsAmberReadParmSetFrcMod" );
-    memset(saStr, 0, sizeof(saStr));                    /* for Purify */
     psParms = (PARMSET)oCreate(PARMSETid);
+    strcpy( sParmName(psParms), sFilename );
 
                 /* Read and write the title */
 
+    SiLineCount = 0;
     FGETS( psParms->sTitle, fIn );
     StringTrim(psParms->sTitle);
     VP0("Reading title:\n%s\n", psParms->sTitle );
@@ -1131,7 +1135,7 @@ zpsAmberReadParmSetFrcMod( FILE *fIn )
             while ( isspace( *s ) ) ++s ;
             if ( strlen(s) > 0 ) {
                 VPWARN("Unknown keyword (%s) in parameter file. Perhaps "
-                        "a format issue?\n", sLine );
+                        "a format issue? (line %d)\n", sLine, SiLineCount );
             }
         }
     } while ( !feof(fIn) );
@@ -1169,8 +1173,8 @@ zpsAmberReadParmSetFrcMod( FILE *fIn )
                 }
             }
             if ( iSet == 0 ) {
-                VPWARN("No mass defined for non-bond atom type: %s - skipping\n",
-                            saStr );
+                VPWARN("No mass defined for non-bond atom type: %s - skipping (line %d)\n",
+                            saStr, SiLineCount );
                 continue;
             }
             MESSAGE("Adding %d atom type: %s  %lf %lf %lf %lf\n",
@@ -1261,7 +1265,7 @@ bool            bUseFirstColumn;
         return NULL;
     }
     if ( feof( fIn ) ) {
-        VPWARN("Unexpected EOF: Assuming STOP\n" );
+        VPWARN("Unexpected EOF: Assuming STOP (line %d)\n", SiLineCount );
         return NULL;
     }
     StringTrim(sDesc);
@@ -1575,8 +1579,8 @@ MESSAGE("============\n" );
         VPNOTE("(no charges read on atoms lines in %s)\n", sResName );
     } else {
         if ( iCharges != iAtoms ){
-            VPWARN("%d of %d atoms missing charges on atoms lines: %s\n",
-                    iAtoms-iCharges, iAtoms, sResName );
+            VPWARN("%d of %d atoms missing charges on atoms lines: %s (line %d)\n",
+                    iAtoms-iCharges, iAtoms, sResName, SiLineCount );
         }
         iChgWarn = 1;
         iCharges = 0;
@@ -1628,14 +1632,15 @@ MESSAGE("============\n" );
                     continue;
                 }
                 if (bAtomBondedTo(aAtom, aAtom2)) {
-                    VPWARN("%s:  LOOP: redundant bond  %s--%s  ignored\n", sResName, saStr[1], saStr[2] );
+                    VPWARN("%s:  LOOP: redundant bond  %s--%s  ignored (line %d)\n",
+                            sResName, saStr[1], saStr[2], SiLineCount );
                 } else
                         AtomBondTo( aAtom, aAtom2 );
             }
             if (problem) goto ERROR;
         } else if ( strcmp( saStr[1], "CHARGE" )==0 ) {
             if ( iChgWarn ){
-                VPWARN("Per-line charges being overridden by CHARGE block in %s\n", sResName );
+                VPWARN("Per-line charges being overridden by CHARGE block in %s (line %d)\n", sResName, SiLineCount );
             }
             iCharge = 3;
             while (1) {
@@ -1647,7 +1652,7 @@ MESSAGE("============\n" );
                 if ( iRead<=0 ) break;
                 for ( i=0; i<iRead; i++ ) {
                     if ( iCharge >= iIndex ) {
-                        VPWARN("Skipping extra charge in: %s\n", sResName );
+                        VPWARN("Skipping extra charge in: %s (line %d0\n", sResName, SiLineCount );
                         continue;
                     }
                     AtomSetCharge( PVAI( vaCoor, TREENODEt, iCharge )->aAtom,
@@ -1675,9 +1680,8 @@ MESSAGE("============\n" );
                                 saStr[1], saStr[2], saStr[3], saStr[4] );
                 if ( iRead <= 0 ) break;
                 if ( iRead != 4 ) {
-                    VPNOTE("** got %d atom%s from IMPROPER line (%s) %s\n",
-                                iRead, (iRead>1 ? "s":""), sLine,
-                                " - expected 4 (skipping line)" );
+                    VPNOTE("** got %d atom%s (expected 4) from IMPROPER line %d (skipping):\n",
+                                iRead, (iRead>1 ? "s":""), SiLineCount, sLine);
                     problem++;
                     continue;
                 }
@@ -1913,6 +1917,7 @@ STRING          sTemp;
     if ( fIn == NULL )
         return NULL;
     VP0("Loading Prep file: %s\n", GsBasicsFullName );
+    SiLineCount = 0;
 
     dUnits = dDictionaryCreate();
 
@@ -2012,10 +2017,10 @@ psAmberReadParmSet( FILE *fIn, char *sFilename )
 bool            bFrcMod;
 bool            bMass, bNonBonds;
 PARMSET         psParms;
-
     bFrcMod = zbAmberDetermineParmSetFrcModType( fIn, &bMass, &bNonBonds );
+    SiLineCount=0;
     if ( !bFrcMod ) {
-        psParms = zpsAmberReadParmSetOld( fIn );
+        psParms = zpsAmberReadParmSetOld( fIn, sFilename );
     } else {
         /*
          *  frcmod
@@ -2029,13 +2034,12 @@ PARMSET         psParms;
                 return NULL;
         }
         VP0("Reading force field modification type file (frcmod)\n" );
-        psParms = zpsAmberReadParmSetFrcMod( fIn );
+        psParms = zpsAmberReadParmSetFrcMod( fIn, sFilename );
     }
 
     fseek(fIn,0,0);
     generate_cksum_fingerprint(fIn, psParms->cksum, sizeof(psParms->cksum));
     fclose(fIn);
-    strcpy( sParmName(psParms), sFilename );
     return psParms;
 }
 

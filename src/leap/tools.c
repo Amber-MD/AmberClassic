@@ -1058,6 +1058,8 @@ CRITERIAt       cCriteria;
         cCriteria.dY = 0.5 * dYBox + dYW;
         cCriteria.dZ = 0.5 * dZBox + dZW;
     }
+    else cCriteria.dX = cCriteria.dY = cCriteria.dZ = 0;
+
     if ( bOct ) {
         /* maybe allow oct clip on integer boxes someday.. but for now: */
         if ( !bClip )
@@ -1134,9 +1136,12 @@ CRITERIAt       cCriteria;
                         // dAngle return is always 109.471220634490691369246 ( to some precision )
                         UnitSetAlphaBetaGamma( uSolute, dAngle*DEGTORAD );
                         dAngle = ( dMaxX + dMaxY + dMaxZ ) / 3.0;
+
                         /* MFC just add an angstrom to the desired box size
                            rather than using the bounding box size */
-                        dAngle = cCriteria.dX + .5;
+                        if (bClip)
+                            dAngle = cCriteria.dX + .5;
+
                         dMaxX = dMaxY = dMaxZ = dAngle * sqrt(3.0) * 0.5;
                 } else
                         zToolFindBoundingBoxRadii( uSolute, &dMaxX, &dMaxY, 
@@ -1200,7 +1205,9 @@ CRITERIAt       cCriteria = {0};
     UnitResetFlags( uSolute, UNITBOXCRYST1);
     UnitSetUseBox( uSolute, true );
     if (!GDefaults.bNoCenter && GDefaults.bPdbExpandSymm) {
-        char *p = strstr("PG: ",sUnitDescription(uSolute));
+        // Check for point group tag in UNIT Description, added by pdbFile.c from CRYST1
+        // TODO: test if this code works
+        char *p = strstr(sUnitDescription(uSolute),"PG: ");
         if (p && p[4]>='1' && p[4]<='6' && p[5]==';') {
             VECTOR vCenterModel = vContainerGeometricCenter((CONTAINER)uSolute);
             VECTOR vCenterCell = {
@@ -1396,7 +1403,7 @@ ToolInitSolventPotential( UNIT uUnit, VARARRAY vaSolvent,
 {
 int             i, iSolvRes;
 RESIDUE         rRes, *PrSolvRes;
-double          dMinPot, dMaxPot;
+double          dMinPot=0, dMaxPot=0;
 
         iSolvRes = iVarArrayElementCount( vaSolvent );
         PrSolvRes = PVAI( vaSolvent, RESIDUE, 0);

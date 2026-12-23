@@ -113,18 +113,18 @@ typedef struct {
 
 typedef struct RESIDUESTRUCT {
 	CONTAINERt      cHeader;
-	FLAGS           fFlags;
-	char		cResType;
 	OBJEKT          aaConnect[MAXCONNECT];  /* ATOM */
 	OBJEKT		aSolventImagingAtom;	/* ATOM */
-	int		iPdbResSeq;
-	char		sChainId[3]; // 0-2 char NUL terminated
-	char		cICode;      // alphabetic or blank=' '
 	VARARRAY	vaImpropers; /* IMPROPERt */
 	VARARRAY	vaVirtualSiteFrames; /* VIRTUAL_SITE_FRAMEt */
 	double		dTemp;
+	FLAGS           fFlags;
+	int		iPdbResSeq;
 	int		iTemp;
-	int		iMolecule;
+	uint32_t	iMolecule;
+	char		cResType;
+	char		sChainId[3]; // 0-2 char NUL terminated
+	char		cICode;      // alphabetic or blank=' '
 } RESIDUEt;
 
 typedef RESIDUEt	*RESIDUE;

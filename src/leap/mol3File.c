@@ -9,6 +9,7 @@
 |       Tutorial available at                                                  |
 |       http://q4md-forcefieldtools.org/Tutorial/leap-mol3.php                 |
 |_____________________________________________________________________________*/
+//Tagging HEADTAIL, RESIDUECONNECT with TRIPOS is a botch, it should be <AMBER>
 
 #include        <limits.h>
 
@@ -27,11 +28,16 @@
 #include        "defaults.h"
 #include        "atom.h"
 #include        "tripos.h"
-#include        <stdio.h>
 #include        "parmLib.h"
 #include        "unitio.h"
-
 #include	"mol2File.h"
+
+/* Missing data:
+ *  unit,residue,atom FLAGS
+ *  Child seq --> child count
+ *  residue: atom start index? imaging atom
+ *  atom: polar, screen
+ */
 
 
 /* Main function, write the Mol3 file */

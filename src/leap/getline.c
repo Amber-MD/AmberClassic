@@ -490,7 +490,9 @@ tl_getline(char *prompt)
 #endif
                     if (sig != 0) {
 	                gl_cleanup();
+#ifdef _POSIX_SOURCE
 	                kill(0, sig);
+#endif
 	                gl_init();
 	                gl_redraw();
 			c = 0;

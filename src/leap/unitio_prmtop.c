@@ -27,31 +27,45 @@
 #define DUMMY_DBLFORMAT_F     "40F2.0"
 #define DUMMY_DBLCOUNT        40
 #define LBLFORMAT_C     "%-4s"
-#define LBLFORMAT_F     "20A4"
+#define LBLFORMAT_F     "20a4"
 #define LBLCOUNT        20
-#define AMBER_VERSION  "3.0"
 
 /* COMMENT_DIM: annotate a FLAG section with its dimension name and size.
    For 2D/strided arrays, add STRIDE=n manually after the macro.          */
+#define COMMENT_DIM_STRIDE(name,stride,members) \
+    if (GDefaults.dPrmtopFormat>1.0) { \
+    sprintf(sComment, "%%COMMENT DIMENSION:%s; STRIDE:%d; SIZE:%d;", (#name), (stride), (name)); \
+    FortranWriteString(sComment); \
+    sprintf(sComment, "%%COMMENT MEMBERS:%s;", (members)); \
+    FortranWriteString(sComment); \
+    sprintf(sComment, "%%COMMENT  dimension = (%d,%d)", (stride), (name)); \
+    FortranWriteString(sComment); }
+
 #define COMMENT_DIM(name) \
     if (GDefaults.dPrmtopFormat>1.0) { \
     sprintf(sComment, "%%COMMENT DIMENSION:%s; SIZE:%d;", (#name), (name)); \
+    FortranWriteString(sComment); \
+    sprintf(sComment, "%%COMMENT  dimension = (%d)", (name)); \
     FortranWriteString(sComment); }
 
 #define COMMENT_DIM_STR(name,len) \
     if (GDefaults.dPrmtopFormat>1.0) { \
     sprintf(sComment, "%%COMMENT DIMENSION:%s; LENGTH:%d; SIZE:%d;", (#name), (len), (name)); \
+    FortranWriteString(sComment); \
+    sprintf(sComment, "%%COMMENT  dimension = (%d,%d)", (len), (name)); \
     FortranWriteString(sComment); }
 
 /* COMMENT_SIZE: for arrays with no single dimension name (e.g. POINTERS) */
 #define COMMENT_SIZE(size) \
     if (GDefaults.dPrmtopFormat>1.0) { \
-    sprintf(sComment, "%%COMMENT SIZE:%d;", (size)); \
+    sprintf(sComment, "%%COMMENT SIZE:%d;\n%%COMMENT  dimension = (%d)", (size), (size)); \
     FortranWriteString(sComment); }
 
 #define COMMENT_DIM_UNITS(name,units) \
     if (GDefaults.dPrmtopFormat>1.0) { \
-    sprintf(sComment, "%%COMMENT DIMENSION:%s; SIZE:%d; UNITS:%s;", (#name), (name), (units)); \
+    sprintf(sComment, "%%COMMENT DIMENSION:%s; SIZE:%d; UNITS:%s;\n", (#name), (name), (units)); \
+    FortranWriteString(sComment); \
+    sprintf(sComment, "%%COMMENT  dimension = (%d)", (name)); \
     FortranWriteString(sComment); }
 
 #define COMMENT(str) \
@@ -464,9 +478,11 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
     ATOM aAtom, aA, aB, aC, aD;
     int iCount, iBondWith, iBondWithout, iAngleWith, iAngleWithout,
         iTorsionWith, iTorsionWithout, iNumExtra, nBondTypes;
+#ifdef ENABLE_PERT
     int iCountPerturbed, iCountBondPerturbed, iCountBondBoundary;
     int iCountAnglePerturbed, iCountAngleBoundary;
     int iCountTorsionPerturbed, iCountTorsionBoundary;
+#endif
     VARARRAY vaExcludedAtoms, vaExcludedCount, vaNBIndexMatrix, vaNBParameters,
              vaNBIndex, vaNonBonds;
     SAVEBONDt *sbPBond;
@@ -505,10 +521,14 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
     MESSAGE("Building the excluded atom list\n");
     vaExcludedCount = vaVarArrayCreate(sizeof(int));
     vaExcludedAtoms = vaVarArrayCreate(sizeof(int));
+#ifdef ENABLE_PERT
     iCountPerturbed = 0;
+#endif
     for (i = 0; i < iVarArrayElementCount(uUnit->vaAtoms); i++) {
         aAtom = PVAI(uUnit->vaAtoms, SAVEATOMt, i)->aAtom;
+#ifdef ENABLE_PERT
         if (bAtomFlagsSet(aAtom, ATOMPERTURB)) iCountPerturbed++;
+#endif
         iCount = 0;
         bFoundSome = false;
         iStart = iVarArrayElementCount(vaExcludedAtoms);
@@ -622,7 +642,8 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
   MESSAGE("Saving the name of the UNIT\n");
   FortranSection("TITLE");
   COMMENT("LENGTH:80; SCALAR;")
-  FortranWriteString("%FORMAT(A80)");
+  if (GDefaults.dPrmtopFormat > 1.0) FortranWriteString("%FORMAT(A80)");
+  else FortranWriteString("%FORMAT(20a4)");
   FortranWriteString(sContainerName(uUnit));
 
   if (GDefaults.dPrmtopFormat > 1.0) {
@@ -630,6 +651,8 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
       STRING sTemp1, sTemp2;
       PARMSET psParm;
       int iLines=0, iPARM=-1;
+      STRING sHostName;
+      gethostname(sHostName,sizeof(sHostName));
       FortranSection("FORCE_FIELD_TYPE");
       iLines = iVarArrayElementCount(uUnit->vaParmSets) * 2 + 1;
       COMMENT_SIZE(iLines)
@@ -651,15 +674,28 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
           else sprintf(sTemp2,"%3d%.77s", iLines, sTemp1);
           FortranWriteString(sTemp2);
       } else FortranWriteString(sTemp1);
+      int iLen = strlen(GsAmberHome);
       for (i=0; i< iVarArrayElementCount(uUnit->vaParmSets); i++) {
           psParm = *PVAI(uUnit->vaParmSets, PARMSET, i);
+          STRING filename;
+          if (iLen && !strncmp(psParm->sFname,GsAmberHome,iLen)) {
+             strcpy(filename,"$AMBERHOME");
+             strcat(filename,psParm->sFname+iLen);
+          } else {
+             strcpy(filename,sHostName);
+             strcat(filename,":");
+             strcat(filename,psParm->sFname);
+          }
           if (GDefaults.dPrmtopFormat < 2.0) {
-              char *ch = strrchr(psParm->sFname,'/');
-              ch = ch ? ch + 1 : psParm->sFname;
+              char *ch = filename;
+              if (strlen(ch) > 58) {
+                  ch = strrchr(filename,'/');
+                  ch = ch ? ch + 1 : psParm->sFname;
+              }
               sprintf(sTemp1,"%2d Filename: %.58s Cksum: %.21s",iLines,ch,psParm->cksum);
               sprintf(sTemp2,"%2d Title: %.70s",iLines,psParm->sTitle);
           } else {
-              sprintf(sTemp1,"Filename: %.1018s Cksum: %21s",psParm->sFname, psParm->cksum);
+              sprintf(sTemp1,"Filename: %.1018s Cksum: %21s",filename, psParm->cksum);
               sprintf(sTemp2,"Title: %.1017s",psParm->sTitle);
           }
           FortranWriteString(sTemp1);
@@ -686,9 +722,11 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
     sbPBond = PVAI(uUnit->vaBonds, SAVEBONDt, i);
     aA = PVAI(uUnit->vaAtoms, SAVEATOMt, sbPBond->iAtom1 - 1)->aAtom;
     aD = PVAI(uUnit->vaAtoms, SAVEATOMt, sbPBond->iAtom2 - 1)->aAtom;
+#ifdef ENABLE_PERT
     if (bPERT_BOND(bPert, aA, aD)) {
       continue;
     }
+#endif
     if (iAtomElement(aA) == HYDROGEN || iAtomElement(aD) == HYDROGEN) {
       iBondWith++;
     }
@@ -707,9 +745,11 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
     aA = PVAI(uUnit->vaAtoms, SAVEATOMt, saPAngle->iAtom1 - 1)->aAtom;
     aB = PVAI(uUnit->vaAtoms, SAVEATOMt, saPAngle->iAtom2 - 1)->aAtom;
     aD = PVAI(uUnit->vaAtoms, SAVEATOMt, saPAngle->iAtom3 - 1)->aAtom;
+#ifdef ENABLE_PERT
     if (bPERT_ANGLE(bPert, aA, aB, aD)) {
       continue;
     }
+#endif
     if (iAtomElement(aA) == HYDROGEN || iAtomElement(aB) == HYDROGEN ||
         iAtomElement(aD) == HYDROGEN) {
       iAngleWith++;
@@ -730,9 +770,11 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
     aB = PVAI(uUnit->vaAtoms, SAVEATOMt, stPTorsion->iAtom2 - 1)->aAtom;
     aC = PVAI(uUnit->vaAtoms, SAVEATOMt, stPTorsion->iAtom3 - 1)->aAtom;
     aD = PVAI(uUnit->vaAtoms, SAVEATOMt, stPTorsion->iAtom4 - 1)->aAtom;
+#ifdef ENABLE_PERT
     if (bPERT_TORSION(bPert, aA, aB, aC, aD)) {
       continue;
     }
+#endif
     if (iAtomElement(aA) == HYDROGEN || iAtomElement(aB) == HYDROGEN ||
         iAtomElement(aC) == HYDROGEN || iAtomElement(aD) == HYDROGEN) {
       iTorsionWith++;
@@ -781,6 +823,7 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
   NATYP=iParmSetTotalAtomParms(uUnit->psParameters);
   NPHB=iParmSetTotalHBondParms(uUnit->psParameters);
 
+#ifdef ENABLE_PERT
   IFPERT = bPert ? 1 : 0;
 
   // Count the number of bonds to be perturbed, and those
@@ -832,6 +875,9 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
   MBPER=iCountBondPerturbed - iCountBondBoundary;
   MGPER=iCountAnglePerturbed - iCountAngleBoundary;
   MDPER=iCountTorsionPerturbed - iCountTorsionBoundary;
+#else
+  IFPERT=NBPER=NGPER=NDPER=MBPER=MGPER=MDPER=0;
+#endif
 
   // Save flag for periodic boundary conditions
   if (bUnitUseBox(uUnit)) {
@@ -864,7 +910,7 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
       FortranDebug("-2-");
       MESSAGE("Saving all the main control variables\n");
       FortranSection("POINTERS");
-      if (!GDefaults.bCompatible) {
+      if (GDefaults.dPrmtopFormat>1.0) {
           COMMENT("MEMBERS:NATOM,NTYPES,NBONH,NBONA,NTHETH,NTHETA,NPHIH,NPHIA,NHPARM,")
           COMMENT("NPARM,NNB,NRES,MBONA,MTHETA,MPHIA,NUMBND,NUMANG,NPTRA,NATYP,NPHB,")
           COMMENT("IFPERT,NBPER,NGPER,NDPER,MBPER,MGPER,MDPER,IFBOX,NMXRS,IFCAP,")
@@ -884,7 +930,7 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
       if (GDefaults.bCompatible) maxval = 9999999; // 7 chars because compatible adds one space
       for (i=0; i<POINTERS_SIZE; i++) if (pointers[i]>maxval) maxval = pointers[i];
       FortranIntFormat(maxval);
-      for (i=0; i<POINTERS_SIZE; i++) FortranWriteInt(pointers[i]);
+      for (i=0; i<(GDefaults.dPrmtopFormat==1.0 ? 31 : POINTERS_SIZE); i++) FortranWriteInt(pointers[i]);
       FortranEndLine();
   }
 
@@ -1263,14 +1309,19 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
   }
   FortranEndLine();
 
-  if (GDefaults.dPrmtopFormat==1.0) {
+  if (GDefaults.dPrmtopFormat<2.0) {
   // -18- Not used, reserved for future use, uses NATYP
   // Corresponds to the AMBER SOLTY array
   FortranDebug("-18-");
   FortranSection("SOLTY");
   COMMENT_DIM(NATYP)
+  if (GDefaults.dPrmtopFormat>1.0) {
   FortranWriteString("%FORMAT(" DUMMY_DBLFORMAT_F ")");
   FortranFormat(DUMMY_DBLCOUNT, DUMMY_DBLFORMAT_C);
+  } else {
+  FortranWriteString("%FORMAT(" DBLFORMAT_F ")");
+  FortranFormat(DBLCOUNT, DBLFORMAT_C);
+  }
   for (i = 0; i < iParmSetTotalAtomParms(uUnit->psParameters); i++) {
     FortranWriteDouble(0.0);
   }
@@ -1319,16 +1370,17 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
   FortranDebug("-21-");
   MESSAGE("Writing the bond interactions with hydrogens\n");
   FortranSection("BONDS_INC_HYDROGEN");
-  COMMENT("STRIDE:3; MEMBERS:ATOM_I,ATOM_J,PARM_INDEX;")
-  COMMENT_DIM(NBONH)
+  COMMENT_DIM_STRIDE(NBONH,3,"ATOM_I,ATOM_J,PARM_INDEX")
   FortranIntFormat(NATOM*3);
   for (i = 0; i < iVarArrayElementCount(uUnit->vaBonds); i++) {
     sbPBond = PVAI(uUnit->vaBonds, SAVEBONDt, i);
     aA = PVAI(uUnit->vaAtoms, SAVEATOMt, sbPBond->iAtom1 - 1)->aAtom;
     aD = PVAI(uUnit->vaAtoms, SAVEATOMt, sbPBond->iAtom2 - 1)->aAtom;
+#ifdef ENABLE_PERT
     if (bPERT_BOND(bPert, aA, aD)) {
       continue;
     }
+#endif
     if (iAtomElement(aA) == HYDROGEN || iAtomElement(aD) == HYDROGEN) {
       FortranWriteInt(AMBERINDEX(sbPBond->iAtom1));
       FortranWriteInt(AMBERINDEX(sbPBond->iAtom2));
@@ -1343,16 +1395,17 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
   FortranDebug("-22-");
   MESSAGE("Writing the bond interactions without hydrogens\n");
   FortranSection("BONDS_WITHOUT_HYDROGEN");
-  COMMENT("STRIDE:3; MEMBERS:ATOM_I,ATOM_J,PARM_INDEX;")
-  COMMENT_DIM(NBONA)
+  COMMENT_DIM_STRIDE(NBONA,3,"ATOM_I,ATOM_J,PARM_INDEX")
   FortranIntFormat(NATOM*3);
   for (i = 0; i < iVarArrayElementCount(uUnit->vaBonds); i++) {
     sbPBond = PVAI(uUnit->vaBonds, SAVEBONDt, i);
     aA = PVAI(uUnit->vaAtoms, SAVEATOMt, sbPBond->iAtom1 - 1)->aAtom;
     aD = PVAI(uUnit->vaAtoms, SAVEATOMt, sbPBond->iAtom2 - 1)->aAtom;
+#ifdef ENABLE_PERT
     if (bPERT_BOND(bPert, aA, aD)) {
       continue;
     }
+#endif
     if (!(iAtomElement(aA) == HYDROGEN || iAtomElement(aD) == HYDROGEN)) {
       FortranWriteInt(AMBERINDEX(sbPBond->iAtom1));
       FortranWriteInt(AMBERINDEX(sbPBond->iAtom2));
@@ -1381,17 +1434,18 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
 
   MESSAGE("Writing the angle interactions with hydrogens\n");
   FortranSection("ANGLES_INC_HYDROGEN");
-  COMMENT("STRIDE:4; MEMBERS:ATOM_I,ATOM_J,ATOM_K,PARM_INDEX;")
-  COMMENT_DIM(NTHETH)
+  COMMENT_DIM_STRIDE(NTHETH,4,"ATOM_I,ATOM_J,ATOM_K,PARM_INDEX")
   FortranIntFormat(NATOM*3);
   for (i = 0; i < iVarArrayElementCount(uUnit->vaAngles); i++) {
     saPAngle = PVAI(uUnit->vaAngles, SAVEANGLEt, i);
     aA = PVAI(uUnit->vaAtoms, SAVEATOMt, saPAngle->iAtom1 - 1)->aAtom;
     aB = PVAI(uUnit->vaAtoms, SAVEATOMt, saPAngle->iAtom2 - 1)->aAtom;
     aD = PVAI(uUnit->vaAtoms, SAVEATOMt, saPAngle->iAtom3 - 1)->aAtom;
+#ifdef ENABLE_PERT
     if (bPERT_ANGLE(bPert, aA, aB, aD)) {
       continue;
     }
+#endif
     if (iAtomElement(aA) == HYDROGEN || iAtomElement(aB) == HYDROGEN ||
         iAtomElement(aD) == HYDROGEN) {
       FortranWriteInt(AMBERINDEX(saPAngle->iAtom1));
@@ -1408,17 +1462,18 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
   FortranDebug("-24-");
   MESSAGE("Writing the angle interactions without hydrogens\n");
   FortranSection("ANGLES_WITHOUT_HYDROGEN");
-  COMMENT("STRIDE:4; MEMBERS:ATOM_I,ATOM_J,ATOM_K,PARM_INDEX;")
-  COMMENT_DIM(NTHETA)
+  COMMENT_DIM_STRIDE(NTHETA,4,"ATOM_I,ATOM_J,ATOM_K,PARM_INDEX")
   FortranIntFormat(NATOM*3);
   for (i = 0; i < iVarArrayElementCount(uUnit->vaAngles); i++) {
     saPAngle = PVAI(uUnit->vaAngles, SAVEANGLEt, i);
     aA = PVAI(uUnit->vaAtoms, SAVEATOMt, saPAngle->iAtom1 - 1)->aAtom;
     aB = PVAI(uUnit->vaAtoms, SAVEATOMt, saPAngle->iAtom2 - 1)->aAtom;
     aD = PVAI(uUnit->vaAtoms, SAVEATOMt, saPAngle->iAtom3 - 1)->aAtom;
+#ifdef ENABLE_PERT
     if (bPERT_ANGLE(bPert, aA, aB, aD)) {
       continue;
     }
+#endif
     if (!(iAtomElement(aA) == HYDROGEN || iAtomElement(aB) == HYDROGEN ||
           iAtomElement(aD) == HYDROGEN)) {
       FortranWriteInt(AMBERINDEX(saPAngle->iAtom1));
@@ -1449,8 +1504,7 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
   FortranDebug("-25-");
   MESSAGE("Writing the torsion interactions with hydrogens\n");
   FortranSection("DIHEDRALS_INC_HYDROGEN");
-  COMMENT("STRIDE:5; MEMBERS:ATOM_I,ATOM_J,ATOM_K,ATOM_L,PARM_INDEX;")
-  COMMENT_DIM(NPHIH)
+  COMMENT_DIM_STRIDE(NPHIH,5,"ATOM_I,ATOM_J,ATOM_K,ATOM_L,PARM_INDEX")
   FortranIntFormat(-NATOM*3);
   for (i = 0; i < iVarArrayElementCount(uUnit->vaTorsions); i++) {
     stPTorsion = PVAI(uUnit->vaTorsions, SAVETORSIONt, i);
@@ -1458,9 +1512,11 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
     aB = PVAI(uUnit->vaAtoms, SAVEATOMt, stPTorsion->iAtom2 - 1)->aAtom;
     aC = PVAI(uUnit->vaAtoms, SAVEATOMt, stPTorsion->iAtom3 - 1)->aAtom;
     aD = PVAI(uUnit->vaAtoms, SAVEATOMt, stPTorsion->iAtom4 - 1)->aAtom;
+#ifdef ENABLE_PERT
     if (bPERT_TORSION(bPert, aA, aB, aC, aD)) {
       continue;
     }
+#endif
     if (iAtomElement(aA) == HYDROGEN || iAtomElement(aB) == HYDROGEN ||
         iAtomElement(aC) == HYDROGEN || iAtomElement(aD) == HYDROGEN) {
       if ((AMBERINDEX(stPTorsion->iAtom3) == 0) || (AMBERINDEX(stPTorsion->iAtom4) == 0)) {
@@ -1495,8 +1551,7 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
   FortranDebug("-26-");
   MESSAGE("Writing the torsion interactions without hydrogens\n");
   FortranSection("DIHEDRALS_WITHOUT_HYDROGEN");
-  COMMENT("STRIDE:5; MEMBERS:ATOM_I,ATOM_J,ATOM_K,ATOM_L,PARM_INDEX;")
-  COMMENT_DIM(NPHIA)
+  COMMENT_DIM_STRIDE(NPHIA,5,"ATOM_I,ATOM_J,ATOM_K,ATOM_L,PARM_INDEX")
   FortranIntFormat(-NATOM*3);
   for (i = 0; i < iVarArrayElementCount(uUnit->vaTorsions); i++) {
     stPTorsion = PVAI(uUnit->vaTorsions, SAVETORSIONt, i);
@@ -1504,9 +1559,11 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
     aB = PVAI(uUnit->vaAtoms, SAVEATOMt, stPTorsion->iAtom2 - 1)->aAtom;
     aC = PVAI(uUnit->vaAtoms, SAVEATOMt, stPTorsion->iAtom3 - 1)->aAtom;
     aD = PVAI(uUnit->vaAtoms, SAVEATOMt, stPTorsion->iAtom4 - 1)->aAtom;
+#ifdef ENABLE_PERT
     if (bPERT_TORSION(bPert, aA, aB, aC, aD)) {
       continue;
     }
+#endif
     if (!(iAtomElement(aA) == HYDROGEN || iAtomElement(aB) == HYDROGEN ||
           iAtomElement(aC) == HYDROGEN || iAtomElement(aD) == HYDROGEN)) {
       if ((AMBERINDEX(stPTorsion->iAtom3) == 0) || (AMBERINDEX(stPTorsion->iAtom4) == 0)) {
@@ -1588,13 +1645,18 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
   }
   FortranEndLine();
 
-  if (GDefaults.dPrmtopFormat==1.0) {
+  if (GDefaults.dPrmtopFormat<2.0) {
   // -30- No longer used, but stored
   FortranDebug("-30-");
   FortranSection("HBCUT");
   COMMENT_DIM(NPHB)
+  if (GDefaults.dPrmtopFormat>1.0) {
   FortranWriteString("%FORMAT(" DUMMY_DBLFORMAT_F ")");
   FortranFormat(DUMMY_DBLCOUNT, DUMMY_DBLFORMAT_C);
+  } else {
+  FortranWriteString("%FORMAT(" DBLFORMAT_F ")");
+  FortranFormat(DBLCOUNT, DBLFORMAT_C);
+  }
   for (i = 0; i < iParmSetTotalHBondParms(uUnit->psParameters); i++) {
     FortranWriteDouble(0.0);
   }
@@ -1705,10 +1767,16 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
       COMMENT_SIZE(3)
       int maxval = NRES > IPTRES ? NRES : IPTRES;
       if (NSPSOL > maxval) maxval = NSPSOL;
-      FortranIntFormat(maxval);
-      FortranWriteInt(IPTRES);
-      FortranWriteInt(NSPM);
-      FortranWriteInt(NSPSOL);
+      if (GDefaults.dPrmtopFormat==1.0 && maxval <100000000) {
+          FortranWriteString("%FORMAT(3I8)");
+          sprintf(sComment,"%8d%8d%8d",IPTRES,NSPM,NSPSOL);
+          FortranWriteString(sComment);
+      } else {
+          FortranIntFormat(maxval);
+          FortranWriteInt(IPTRES);
+          FortranWriteInt(NSPM);
+          FortranWriteInt(NSPSOL);
+      }
       FortranEndLine();
     }
 
@@ -1742,7 +1810,9 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
     FortranWriteDouble(dZ);
     FortranEndLine();
 
-    if (IFBOX > 1) {
+    if (IFBOX > 1 && (GDefaults.dPrmtopFormat>1.0 ||
+             uUnit->dAlpha != uUnit->dBeta ||
+             uUnit->dAlpha != uUnit->dBeta)) {
       FortranSection("BOX_ANGLES");
       COMMENT("SIZE:3; UNITS:degrees; MEMBERS:ALPHA,BETA,GAMMA;")
       FortranWriteString("%FORMAT(" DBLFORMAT_F ")");
@@ -1781,7 +1851,7 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
   // Write out the GB radii
   MESSAGE("Writing the GB radii\n");
   FortranSection("RADIUS_SET");
-  FortranWriteString("%COMMENT SCALAR;");
+  COMMENT("SCALAR;");
   FortranWriteString("%FORMAT(1a80)");
   if (GDefaults.iGBparm >= 0 && GDefaults.iGBparm <= GBPARM_MAX)
       sprintf(sComment,"%s (%s)", PBRadii_optionDesc[GDefaults.iGBparm], PBRadii_options[GDefaults.iGBparm]);
@@ -1813,12 +1883,13 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
 
   // Write IPOL near the end of prmtop
   FortranSection("IPOL");
-  FortranWriteString("%COMMENT SCALAR;");
-  COMMENT("DESC:Flag for polarizable force field;")
-  FortranIntFormat(1);
-  FortranWriteInt(GDefaults.iIPOL);
+  COMMENT("SCALAR; DESC:Flag for polarizable force field;")
+  FortranWriteString("%FORMAT(1I8)");
+  sprintf(sComment,"%8d",GDefaults.iIPOL);
+  FortranWriteString(sComment);
   FortranEndLine();
 
+#ifdef ENABLE_PERT
   // Write the perturbation information
   if (bPert) {
 
@@ -1827,8 +1898,7 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
     // boundary second
     FortranDebug("-36A-");
     FortranSection("PERT_BOND_ATOMS");
-    COMMENT("STRIDE:2; MEMBERS:ATOM_I,ATOM_J;")
-    COMMENT_DIM(NBPER)
+    COMMENT_DIM_STRIDE(NBPER,2,"ATOM_I,ATOM_J")
     FortranIntFormat(NATOM*3);
     if (iVarArrayElementCount(uUnit->vaBonds)) {
       sbPBond = PVAI(uUnit->vaBonds, SAVEBONDt, 0);
@@ -1896,8 +1966,7 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
     // -36C- Angles that are to be perturbed
     FortranDebug("-36C-");
     FortranSection("PERT_ANGLE_ATOMS");
-    COMMENT("STRIDE:3; MEMBERS:ATOM_I,ATOM_J,ATOM_K;")
-    COMMENT_DIM(NGPER)
+    COMMENT_DIM_STRIDE(NGPER,3,"ATOM_I,ATOM_J,ATOM_K")
     FortranIntFormat(NATOM*3);
     if (iVarArrayElementCount(uUnit->vaAngles)) {
       saPAngle = PVAI(uUnit->vaAngles, SAVEANGLEt, 0);
@@ -1967,8 +2036,7 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
     // -36E- Torsions that are to be perturbed
     FortranDebug("-36E-");
     FortranSection("PERT_DIHEDRAL_ATOMS");
-    COMMENT("STRIDE:4; MEMBERS:ATOM_I,ATOM_J,ATOM_K,ATOM_L;")
-    COMMENT_DIM(NDPER)
+    COMMENT_DIM_STRIDE(NDPER,4,"ATOM_I,ATOM_J,ATOM_K,ATOM_L")
     FortranIntFormat(-NATOM*3);
     if (iVarArrayElementCount(uUnit->vaTorsions)) {
       stPTorsion = PVAI(uUnit->vaTorsions, SAVETORSIONt, 0);
@@ -2103,14 +2171,19 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
     }
     FortranEndLine();
 
-    if (GDefaults.dPrmtopFormat==1.0) {
+    if (GDefaults.dPrmtopFormat<2.0) {
     // -36J- Value of LAMBDA for each ATOM ?????????
     // TODO: Figure out what the hell this is
     FortranDebug("-36J-");
     FortranSection("ALMPER");
     COMMENT_DIM(NATOM)
+    if (GDefaults.dPrmtopFormat>1.0) {
     FortranWriteString("%FORMAT(" DUMMY_DBLFORMAT_F ")");
     FortranFormat(DUMMY_DBLCOUNT, DUMMY_DBLFORMAT_C);
+    } else {
+    FortranWriteString("%FORMAT(" DBLFORMAT_F ")");
+    FortranFormat(DBLCOUNT, DBLFORMAT_C);
+    }
     for (i = 0; i < iVarArrayElementCount(uUnit->vaAtoms); i++) {
       FortranWriteDouble(0.0);
     }
@@ -2165,11 +2238,14 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
     }
     FortranEndLine();
   }
+#endif
 
   // Polarizabilities
   if (bPolar) {
     iCount = 0;
+#ifdef ENABLE_PERT
     iCountPerturbed = 0;
+#endif
     iMax = iVarArrayElementCount(uUnit->vaAtoms);
     MESSAGE("Writing the atomic polarizabilities\n");
 
@@ -2208,6 +2284,7 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
     }
     FortranEndLine();
 
+#ifdef ENABLE_PERT
     if (bPert) {
       int iPertTot = 0;
       FortranSection("PERT_POLARIZABILITY");
@@ -2238,6 +2315,7 @@ void UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName,
              iPertTot);
       }
     }
+#endif
   }
 
   //  Charmm-style parameters
@@ -3549,6 +3627,7 @@ IX_DESC         iResIx;
         FortranEndLine();
     }
 
+#ifdef ENABLE_PERT
                 /* Write the perturbation information */
 
     if ( bPert ) {
@@ -3582,7 +3661,6 @@ IX_DESC         iResIx;
         FortranDebug( "-36B-" );
 
         FortranFormat( 12, INTFORMAT );
-
 
                         /* First LAMBDA = 0 */
 
@@ -3874,6 +3952,7 @@ IX_DESC         iResIx;
         FortranEndLine();
 
     }
+#endif
 
     /*
      *  polarizabilities
@@ -3920,6 +3999,7 @@ IX_DESC         iResIx;
 	*/
 
         FortranEndLine();
+#ifdef ENABLE_PERT
         if ( bPert ) {
                 int     iPertTot = 0;
                 saPAtom = PVAI( uUnit->vaAtoms, SAVEATOMt, 0 );
@@ -3945,6 +4025,7 @@ IX_DESC         iResIx;
                     VP0( "Total pert atoms with default polarization=0.0: %d of %d\n",
                                         iCountPerturbed, iPertTot );
         }
+#endif
     }
 
         /*  Charmm-style parameters  */

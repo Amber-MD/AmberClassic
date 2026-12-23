@@ -107,10 +107,12 @@ CONTAINER       c;
     }
 
         /* Initialize the CONTAINER itself */
-    c->lContents = oCreate(LISTid);
+    c->lContents = LIST_from(oCreate(LISTid));
     strcpy( c->sName, "" );
     c->cContainedBy = NULL;
+#ifdef ENABLE_GUI
     c->dDisp = dDisplayerCreate((GENP)c);
+#endif
     ContainerSetSequence(c,NOSEQUENCE);
 
                 /* Set the next sequence number given to a Child */
@@ -146,8 +148,10 @@ ContainerDestroy( CONTAINER *cPContainer )
     if ( *cPContainer == NULL ) 
         return;
  
+#ifdef ENABLE_GUI
     if ((*cPContainer)->dDisp != NULL)  
         DisplayerDestroy(&((*cPContainer)->dDisp));
+#endif
  
     /* DEREF the contents of the CONTAINER and destroy the List */
                 
@@ -360,8 +364,8 @@ OBJEKT          oContents;
         /* the entire object                                            */
     
         /* Duplicate the contents */
-    oContents = oObjectDuplicate( cContainerContents(cOld) );
-    cNew->lContents = oContents;
+    oContents = oObjectDuplicate( OBJEKT_from(cContainerContents(cOld)) );
+    cNew->lContents = LIST_from(oContents);
     
         /* Set redirection pointer for fixing up internal pointers */
         /* later */
@@ -369,10 +373,12 @@ OBJEKT          oContents;
     ContainerSetCopyPointer( cNew, NULL );
     ContainerSetCopyPointer( cOld, cNew );
     
+#ifdef ENABLE_GUI
         /* Create a new displayer for the new container. */
         /* The displayer is not to be copied */
 
     cNew->dDisp = dDisplayerCreate((GENP)cNew);
+#endif
  
     return cNew;
 }
@@ -1149,7 +1155,9 @@ ATOM            aAtom;
     *dPPertCharge = 0.0;
     LOOPOVERALL(cCont,ATOMS,aAtom,lAtoms) {
         (*dPCharge) += dAtomCharge(aAtom);
+#ifdef ENABLE_PERT
         (*dPPertCharge) += dAtomPertCharge(aAtom);
+#endif
     }
 }
 
@@ -1180,6 +1188,7 @@ ATOM            aAtom;
  *
  */
 
+#ifdef ENABLE_GUI
 /*
  *      ContainerDisplayerUpdate
  *
@@ -1209,7 +1218,6 @@ ContainerDisplayerUpdate( CONTAINER cCont )
         DisplayerSetModified(dContainerDisplayer(cCont));
     }
 }
-
 
 
 /*
@@ -1268,13 +1276,12 @@ CONTAINER       cCur;
 
                 /* Make this CONTAINER sensitive and */
                 /* if it has been modified then update it */
-
     DisplayerSetSensitive(dContainerDisplayer(cCont),true);
     if ( bDisplayerModified(dContainerDisplayer(cCont)) ) {
         DisplayerUpdate(dContainerDisplayer(cCont));
     }
 }
-
+#endif
 
 
 /*

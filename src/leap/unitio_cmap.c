@@ -245,8 +245,11 @@ void SaveAmberParmCMAP(UNIT uUnit, FILE * fOut)
     if (GDefaults.dPrmtopFormat>1.0) {
         FortranWriteString("%COMMENT SIZE:2; MEMBERS:CMAP_KINDS,CMAP_TYPES;");
         FortranWriteString("%COMMENT DESC:CMAP_KINDS=phi+psi set count, CMAP_TYPES=Energy map count;");
+        FortranIntFormat(CMAP_KINDS > CMAP_TYPES ? CMAP_KINDS : CMAP_TYPES);
+    } else {
+        FortranWriteString("%FORMAT(2I8)");
+        FortranFormat(2, "%8d");
     }
-    FortranIntFormat(CMAP_KINDS > CMAP_TYPES ? CMAP_KINDS : CMAP_TYPES);
     FortranWriteInt(CMAP_KINDS);
     FortranWriteInt(CMAP_TYPES);
     FortranEndLine();
@@ -255,8 +258,11 @@ void SaveAmberParmCMAP(UNIT uUnit, FILE * fOut)
     if (GDefaults.dPrmtopFormat>1.0) {
         sprintf(sComment, "%%COMMENT DIMENSION:CMAP_TYPES; SIZE:%d;", CMAP_TYPES);
         FortranWriteString(sComment);
+        FortranIntFormat(99);
+    } else {
+        FortranWriteString("%FORMAT(20I4)");
+        FortranFormat(20, "%4d");
     }
-    FortranIntFormat(99);
     CMAP cmaps = MALLOC(sizeof(CMAPt)*CMAP_TYPES);
     for (int i = 0; i < CMAP_TYPES; i++) {
         ParmSetCMAP(uUnit->psParameters, i, &cmaps[i], false);
@@ -312,8 +318,11 @@ void SaveAmberParmCMAP(UNIT uUnit, FILE * fOut)
         FortranWriteString(sComment);
         FortranWriteString("%COMMENT MEMBERS:ATOM_I,ATOM_J,ATOM_K,ATOM_L,ATOM_M,PARM_INDEX;");
         FortranWriteString("%COMMENT DESC:INDEX=1-based index into CMAP_RESOLUTION_<nn> CMAP_PARAMETER_<nn>");
+        FortranIntFormat(NATOM);
+    } else {
+        FortranWriteString("%FORMAT(6I8)");
+        FortranFormat(6, "%8d");
     }
-    FortranIntFormat(NATOM);
     for (int i = 0; i < CMAP_KINDS; i++) {
         SAVECMAPt *saveCMAP = PVAI(uUnit->vaCMAPs, SAVECMAPt, i);
         for (int j=0;j<5;j++) FortranWriteInt(saveCMAP->iAtom[j]);

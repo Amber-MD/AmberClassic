@@ -137,10 +137,12 @@ int main(int argc, char *argv[])
 
     BasicsInitialize();
 #ifdef DEBUG
+    printf("sizeof(OBJEKTt)=%d\n",(int)sizeof(OBJEKTt));
     printf("sizeof(CONTAINERt)=%d\n",(int)sizeof(CONTAINERt));
     printf("sizeof(UNITt)=%d\n",(int)sizeof(UNITt));
     printf("sizeof(RESIDUEt)=%d\n",(int)sizeof(RESIDUEt));
     printf("sizeof(ATOMt)=%d\n",(int)sizeof(ATOMt));
+    printf("sizeof(CONTAINERNAMEt)=%d\n",(int)sizeof(CONTAINERNAMEt));
 #endif
 
     GbGraphicalEnvironment = false;

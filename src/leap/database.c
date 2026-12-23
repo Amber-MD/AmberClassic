@@ -219,7 +219,7 @@ ConstructDataHeader( char *sLine, char *sName, int iType )
  *      header line.
  */
 static void
-AddColumnType( char *sLine, int iType, char *sName )
+AddColumnType( char *sLine, int iType, const char *sName )
 {
         /* Add an extra space to separate columns */
 
@@ -664,7 +664,7 @@ double		dAbs;
  *      Individual single quotes in the string will be doubled.
  */
 static void
-ConcatString( char *sLine, char *sStr )
+ConcatString( char *sLine, const char *sStr )
 {
 int             iPos;
 STRING          sTemp;
@@ -1532,28 +1532,13 @@ char		sLine[MAXDATALINELEN];
  */
 bool    
 bDBGetTableType( DATABASE db, char *sOrgEntry, int *iPType, int *iPLength,
-                        int *iPInt1Column, char *sInt1Name,
-                        int *iPInt2Column, char *sInt2Name,
-                        int *iPInt3Column, char *sInt3Name,
-                        int *iPInt4Column, char *sInt4Name,
-                        int *iPInt5Column, char *sInt5Name,
-                        int *iPInt6Column, char *sInt6Name,
-                        int *iPInt7Column, char *sInt7Name,
-                        int *iPInt8Column, char *sInt8Name,
-                        int *iPDouble1Column, char *sDouble1Name,
-                        int *iPDouble2Column, char *sDouble2Name,
-                        int *iPDouble3Column, char *sDouble3Name,
-                        int *iPDouble4Column, char *sDouble4Name,
-                        int *iPString1Column, char *sString1Name,
-                        int *iPString2Column, char *sString2Name,
-                        int *iPString3Column, char *sString3Name,
-                        int *iPString4Column, char *sString4Name,
-                        int *iPString5Column, char *sString5Name )
+        DB_ITEMt *items, int iMaxItems, STRING sLine)
+
 {
-STRING          sEntry, sName, sType, sTemp;
-char            sLine[MAXDATALINELEN];
+STRING          sEntry;
+char            *sType;
+int             iType;
 ENTRY           eEntry;
-int             iIntCol, iDoubleCol, iStringCol, iColumn, iType;
 
     MESSAGE("Getting table types\n" );
 
@@ -1580,144 +1565,29 @@ int             iIntCol, iDoubleCol, iStringCol, iColumn, iType;
 	zbDBReadDataLine( db, sLine );
     }
 
-                /* If the entry exists but is not a table then return true */
+        /* If the entry exists but is not a table then return true */
 
     if ( (iType & ENTRYMODIFIER) != ENTRYTABLE ) return true;
 
-    *iPInt1Column = 0;
-    *iPInt2Column = 0;
-    *iPInt3Column = 0;
-    *iPInt4Column = 0;
-    *iPInt5Column = 0;
-    *iPInt6Column = 0;
-    *iPInt7Column = 0;
-    *iPInt8Column = 0;
-
-    *iPDouble1Column = 0;
-    *iPDouble2Column = 0;
-    *iPDouble3Column = 0;
-    *iPDouble4Column = 0;
-
-    *iPString1Column = 0;
-    *iPString2Column = 0;
-    *iPString3Column = 0;
-    *iPString4Column = 0;
-    *iPString5Column = 0;
-
-    iIntCol = 1;
-    iDoubleCol = 1;
-    iStringCol = 1;
-    iColumn = 1;
-
-                /* Read the header line and parse it */
-
-    sRemoveLeadingSpaces( sLine );
-
+        /* Read the header line and parse it */
+    const char *delim = " ";
         /* Remove the objects name */
-
-    sRemoveFirstString( sLine, sName );
-
+    strtok(sLine,delim);
         /* Remove the objects type, (table) */
+    strtok(NULL,delim);
 
-    sRemoveLeadingSpaces( sLine );
-    sRemoveFirstString( sLine, sType );
+    for (int i=0; i<iMaxItems; i++) {
 
-    while (1) {
-        sRemoveLeadingSpaces( sLine );
+            /* If there is no more stuff then stop */
+        sType = strtok(NULL,delim);
+        if (!sType) break;
 
-                /* If there is no more stuff then stop */
+        items[i].sName = strtok(NULL,delim);
 
-        if ( strlen(sLine)==0 ) break;
-        sRemoveFirstString( sLine, sTemp );
-	sRemoveControlAndPadding( sTemp, sType );
-        sRemoveLeadingSpaces( sLine );
-        sRemoveFirstString( sLine, sTemp );
-        sRemoveControlAndPadding( sTemp, sName );
-
-        if ( strcmp( sType, ENTRYINTEGERSTR )==0 ) {
-            switch ( iIntCol ) {
-                case 1:
-                    *iPInt1Column = iColumn;
-                    strcpy( sInt1Name, sName );
-                    break;
-                case 2:
-                    *iPInt2Column = iColumn;
-                    strcpy( sInt2Name, sName );
-                    break;
-                case 3:
-                    *iPInt3Column = iColumn;
-                    strcpy( sInt3Name, sName );
-                    break;
-                case 4:
-                    *iPInt4Column = iColumn;
-                    strcpy( sInt4Name, sName );
-                    break;
-                case 5:
-                    *iPInt5Column = iColumn;
-                    strcpy( sInt5Name, sName );
-                    break;
-                case 6:
-                    *iPInt6Column = iColumn;
-                    strcpy( sInt6Name, sName );
-                    break;
-                case 7:
-                    *iPInt7Column = iColumn;
-                    strcpy( sInt7Name, sName );
-                    break;
-                case 8:
-                    *iPInt8Column = iColumn;
-                    strcpy( sInt8Name, sName );
-                    break;
-            }
-            iIntCol++;
-         } else if ( strcmp( sType, ENTRYDOUBLESTR )==0 ) {
-            switch ( iDoubleCol ) {
-                case 1:
-                    *iPDouble1Column = iColumn;
-                    strcpy( sDouble1Name, sName );
-                    break;
-                case 2:
-                    *iPDouble2Column = iColumn;
-                    strcpy( sDouble2Name, sName );
-                    break;
-                case 3:
-                    *iPDouble3Column = iColumn;
-                    strcpy( sDouble3Name, sName );
-                    break;
-                case 4:
-                    *iPDouble4Column = iColumn;
-                    strcpy( sDouble4Name, sName );
-                    break;
-            }
-            iDoubleCol++;
-         } else if ( strcmp( sType, ENTRYSTRINGSTR )==0 ) {
-            switch ( iStringCol ) {
-                case 1:
-                    *iPString1Column = iColumn;
-                    strcpy( sString1Name, sName );
-                    break;
-                case 2:
-                    *iPString2Column = iColumn;
-                    strcpy( sString2Name, sName );
-                    break;
-                case 3:
-                    *iPString3Column = iColumn;
-                    strcpy( sString3Name, sName );
-                    break;
-                case 4:
-                    *iPString4Column = iColumn;
-                    strcpy( sString4Name, sName );
-                    break;
-                case 5:
-                    *iPString5Column = iColumn;
-                    strcpy( sString5Name, sName );
-                    break;
-            }
-            iStringCol++;
-        } else {
-            ReportError( db, "Invalid table type!" );
-        }
-        iColumn++;
+        if (!strcmp(sType, ENTRYINTEGERSTR )) items[i].iType = ENTRYINTEGER;
+        else if (!strcmp(sType, ENTRYDOUBLESTR )) items[i].iType = ENTRYDOUBLE;
+        else if (!strcmp(sType, ENTRYSTRINGSTR )) items[i].iType = ENTRYDOUBLE;
+        else ReportError( db, "Invalid table type!" );
     }
     
     return true;
@@ -1740,29 +1610,11 @@ int             iIntCol, iDoubleCol, iStringCol, iColumn, iType;
  */
 	/*VARARGS0*/
 bool
-bDBGetTable( DATABASE db, char *sOrgEntry, int *iPLength,
-		int iInt1Column, int *PInt1, int iInt1Skip,
-		int iInt2Column, int *PInt2, int iInt2Skip,
-		int iInt3Column, int *PInt3, int iInt3Skip,
-		int iInt4Column, int *PInt4, int iInt4Skip,
-		int iInt5Column, int *PInt5, int iInt5Skip,
-		int iInt6Column, int *PInt6, int iInt6Skip,
-		int iInt7Column, int *PInt7, int iInt7Skip,
-		int iInt8Column, int *PInt8, int iInt8Skip,
-		int iDouble1Column, double *PDouble1, int iDouble1Skip,
-		int iDouble2Column, double *PDouble2, int iDouble2Skip,
-		int iDouble3Column, double *PDouble3, int iDouble3Skip,
-		int iDouble4Column, double *PDouble4, int iDouble4Skip,
-		int iString1Column, char *PString1, int iString1Skip,
-		int iString2Column, char *PString2, int iString2Skip,
-		int iString3Column, char *PString3, int iString3Skip,
-		int iString4Column, char *PString4, int iString4Skip,
-		int iString5Column, char *PString5, int iString5Skip )
-{
+bDBGetTable( DATABASE db, char *sOrgEntry, int *iPLength, DB_ITEMt *items) {
 STRING          sEntry, sName, sType;
 char            sLine[MAXDATALINELEN];
 ENTRY           eEntry;
-int             iColumn, iType, iLen;
+int             iType, iLen;
 
     MESSAGE("Getting table\n" );
     iLen = *iPLength;
@@ -1806,75 +1658,19 @@ int             iColumn, iType, iLen;
                 /* Read every line */
 
     while ( zbDBReadDataLine( db, sLine ) ) {
-        iColumn = 1;
 	(*iPLength)++;
         if (iLen>0 && *iPLength > iLen) {
           VPWARN("Table %s overflow\n",sOrgEntry);
           return true;
         }
-
-        do {
-                /* If there is no more stuff then stop */
-
-            if ( iColumn == iInt1Column ) {
-                StripInteger( sLine, (int*)PInt1 );
-                (PInt1) += iInt1Skip;
-            } else if ( iColumn == iInt2Column ) {
-                StripInteger( sLine, (int*)PInt2 );
-                (PInt2) += iInt2Skip;
-            } else if ( iColumn == iInt3Column ) {
-                StripInteger( sLine, (int*)PInt3 );
-                (PInt3) += iInt3Skip;
-            } else if ( iColumn == iInt4Column ) {
-                StripInteger( sLine, (int*)PInt4 );
-                (PInt4) += iInt4Skip;
-            } else if ( iColumn == iInt5Column ) {
-                StripInteger( sLine, (int*)PInt5 );
-                (PInt5) += iInt5Skip;
-            } else if ( iColumn == iInt6Column ) {
-                StripInteger( sLine, (int*)PInt6 );
-                (PInt6) += iInt6Skip;
-            } else if ( iColumn == iInt7Column ) {
-                StripInteger( sLine, (int*)PInt7 );
-                (PInt7) += iInt7Skip;
-            } else if ( iColumn == iInt8Column ) {
-                StripInteger( sLine, (int*)PInt8 );
-                (PInt8) += iInt8Skip;
-
-            } else if ( iColumn == iDouble1Column ) {
-                StripDouble( sLine, (double*)PDouble1 );
-                (PDouble1) += iDouble1Skip;
-            } else if ( iColumn == iDouble2Column ) {
-                StripDouble( sLine, (double*)PDouble2 );
-                (PDouble2) += iDouble2Skip;
-            } else if ( iColumn == iDouble3Column ) {
-                StripDouble( sLine, (double*)PDouble3 );
-                (PDouble3) += iDouble3Skip;
-            } else if ( iColumn == iDouble4Column ) {
-                StripDouble( sLine, (double*)PDouble4 );
-                (PDouble4) += iDouble4Skip;
-
-            } else if ( iColumn == iString1Column ) {
-                sStripString( sLine, PString1 );
-                (PString1) += iString1Skip;
-            } else if ( iColumn == iString2Column ) {
-                sStripString( sLine, PString2 );
-                (PString2) += iString2Skip;
-            } else if ( iColumn == iString3Column ) {
-                sStripString( sLine, PString3 );
-                (PString3) += iString3Skip;
-            } else if ( iColumn == iString4Column ) {
-                sStripString( sLine, PString4 );
-                (PString4) += iString4Skip;
-            } else if ( iColumn == iString5Column ) {
-                sStripString( sLine, PString5 );
-                (PString5) += iString5Skip;
-            } else {
-                // JMK: don't loop forever, trigger by a mere trailing space! warn?
-                break;
+        for (DB_ITEMt *item = items; item->iType; item++) {
+            switch (item->iType) {
+            case ENTRYINTEGER: StripInteger( sLine, item->ptr.integer ); break;
+            case ENTRYDOUBLE: StripDouble( sLine, item->ptr.real ); break;
+            case ENTRYSTRING: sStripString( sLine, item->ptr.string ); break;
             }
-            iColumn++;
-        } while ( strlen(sLine) != 0 );
+                item->ptr.uchar += item->iStride;
+        };
     }
     
     return true;
@@ -1894,28 +1690,11 @@ int             iColumn, iType, iLen;
  */
 	/*VARARGS0*/
 void
-DBPutTable( DATABASE db, char *sOrgEntry, int iLines,
-	int iInt1Column, char *sInt1, int *PInt1, int iInt1Skip,
-	int iInt2Column, char *sInt2, int *PInt2, int iInt2Skip,
-	int iInt3Column, char *sInt3, int *PInt3, int iInt3Skip,
-	int iInt4Column, char *sInt4, int *PInt4, int iInt4Skip,
-	int iInt5Column, char *sInt5, int *PInt5, int iInt5Skip,
-	int iInt6Column, char *sInt6, int *PInt6, int iInt6Skip,
-	int iInt7Column, char *sInt7, int *PInt7, int iInt7Skip,
-	int iInt8Column, char *sInt8, int *PInt8, int iInt8Skip,
-	int iDouble1Column, char *sDouble1, double *PDouble1, int iDouble1Skip,
-	int iDouble2Column, char *sDouble2, double *PDouble2, int iDouble2Skip,
-	int iDouble3Column, char *sDouble3, double *PDouble3, int iDouble3Skip,
-	int iDouble4Column, char *sDouble4, double *PDouble4, int iDouble4Skip,
-	int iString1Column, char *sString1, char *PString1, int iString1Skip,
-	int iString2Column, char *sString2, char *PString2, int iString2Skip,
-	int iString3Column, char *sString3, char *PString3, int iString3Skip,
-	int iString4Column, char *sString4, char *PString4, int iString4Skip,
-	int iString5Column, char *sString5, char *PString5, int iString5Skip )
+DBPutTable( DATABASE db, char *sOrgEntry, int iLines, DB_ITEMt *items)
 {
 STRING          sEntry;
 char            sLine[MAXDATALINELEN];
-int             iColumn, i;
+int             i;
 int		iError;
 
 	/* If the file is read-only then print an error */
@@ -1943,35 +1722,8 @@ int		iError;
                 /* Construct and output the header */
 
     ConstructDataHeader( sLine, sEntry, ENTRYTABLE );
-    for ( i=1; i<=TOTALCOLUMNS; i++ ) {
-        if ( i==iInt1Column ) AddColumnType( sLine, ENTRYINTEGER, sInt1 );
-        else if ( i==iInt2Column ) AddColumnType( sLine, ENTRYINTEGER, sInt2 );
-        else if ( i==iInt3Column ) AddColumnType( sLine, ENTRYINTEGER, sInt3 );
-        else if ( i==iInt4Column ) AddColumnType( sLine, ENTRYINTEGER, sInt4 );
-        else if ( i==iInt5Column ) AddColumnType( sLine, ENTRYINTEGER, sInt5 );
-        else if ( i==iInt6Column ) AddColumnType( sLine, ENTRYINTEGER, sInt6 );
-        else if ( i==iInt7Column ) AddColumnType( sLine, ENTRYINTEGER, sInt7 );
-        else if ( i==iInt8Column ) AddColumnType( sLine, ENTRYINTEGER, sInt8 );
-        else if ( i==iDouble1Column )
-                 AddColumnType( sLine, ENTRYDOUBLE, sDouble1 );
-        else if ( i==iDouble2Column )
-                 AddColumnType( sLine, ENTRYDOUBLE, sDouble2 );
-        else if ( i==iDouble3Column )
-                 AddColumnType( sLine, ENTRYDOUBLE, sDouble3 );
-        else if ( i==iDouble4Column )
-                 AddColumnType( sLine, ENTRYDOUBLE, sDouble4 );
-        else if ( i==iString1Column )
-                 AddColumnType( sLine, ENTRYSTRING, sString1 );
-        else if ( i==iString2Column )
-                 AddColumnType( sLine, ENTRYSTRING, sString2 );
-        else if ( i==iString3Column )
-                 AddColumnType( sLine, ENTRYSTRING, sString3 );
-        else if ( i==iString4Column )
-                 AddColumnType( sLine, ENTRYSTRING, sString4 );
-        else if ( i==iString5Column )
-                 AddColumnType( sLine, ENTRYSTRING, sString5 );
-    }
-
+    for (DB_ITEMt *item = items; item->iType; item++)
+        AddColumnType(sLine, item->iType, item->sName);
     WriteDataLine( db, sLine );
 
                 /* Write the data */
@@ -1980,66 +1732,14 @@ int		iError;
 
         strcpy( sLine, "" );
 
-        for ( iColumn=1; iColumn<=TOTALCOLUMNS; iColumn++ ) {
-        
-                /* If there is no more stuff then stop */
-
-            if ( iColumn == iInt1Column ) {
-                ConcatInteger( sLine, (int *)PInt1 );
-                (PInt1) += iInt1Skip;
-            } else if ( iColumn == iInt2Column ) {
-                ConcatInteger( sLine, (int *)PInt2 );
-                (PInt2) += iInt2Skip;
-            } else if ( iColumn == iInt3Column ) {
-                ConcatInteger( sLine, (int *)PInt3 );
-                (PInt3) += iInt3Skip;
-            } else if ( iColumn == iInt4Column ) {
-                ConcatInteger( sLine, (int *)PInt4 );
-                (PInt4) += iInt4Skip;
-            } else if ( iColumn == iInt5Column ) {
-                ConcatInteger( sLine, (int *)PInt5 );
-                (PInt5) += iInt5Skip;
-            } else if ( iColumn == iInt6Column ) {
-                ConcatInteger( sLine, (int *)PInt6 );
-                (PInt6) += iInt6Skip;
-            } else if ( iColumn == iInt7Column ) {
-                ConcatInteger( sLine, (int *)PInt7 );
-                (PInt7) += iInt7Skip;
-            } else if ( iColumn == iInt8Column ) {
-                ConcatInteger( sLine, (int *)PInt8 );
-                (PInt8) += iInt8Skip;
-
-            } else if ( iColumn == iDouble1Column ) {
-                ConcatDouble( sLine, (double *)PDouble1 );
-                (PDouble1) += iDouble1Skip;
-            } else if ( iColumn == iDouble2Column ) {
-                ConcatDouble( sLine, (double *)PDouble2 );
-                (PDouble2) += iDouble2Skip;
-            } else if ( iColumn == iDouble3Column ) {
-                ConcatDouble( sLine, (double *)PDouble3 );
-                (PDouble3) += iDouble3Skip;
-            } else if ( iColumn == iDouble4Column ) {
-                ConcatDouble( sLine, (double *)PDouble4 );
-                (PDouble4) += iDouble4Skip;
-
-            } else if ( iColumn == iString1Column ) {
-                ConcatString( sLine, PString1 );
-                (PString1) += iString1Skip;
-            } else if ( iColumn == iString2Column ) {
-                ConcatString( sLine, PString2 );
-                (PString2) += iString2Skip;
-            } else if ( iColumn == iString3Column ) {
-                ConcatString( sLine, PString3 );
-                (PString3) += iString3Skip;
-            } else if ( iColumn == iString4Column ) {
-                ConcatString( sLine, PString4 );
-                (PString4) += iString4Skip;
-            } else if ( iColumn == iString5Column ) {
-                ConcatString( sLine, PString5 );
-                (PString5) += iString5Skip;
+        for (DB_ITEMt *item = items; item->iType; item++) {
+            switch(item->iType) {
+                case ENTRYINTEGER: ConcatInteger( sLine, item->ptr.integer ); break;
+                case ENTRYDOUBLE: ConcatDouble( sLine, item->ptr.real ); break;
+                case ENTRYSTRING: ConcatString( sLine, item->ptr.cstring ); break;
             }
+            item->ptr.uchar += item->iStride;
         }
-
                 /* Write out the data */
 
         WriteDataLine( db, sLine );

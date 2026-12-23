@@ -35,6 +35,13 @@
 #define BASICS_H
 
 #define LEAP_VERSION "2.0"
+#ifndef AMBER_VERSION
+#define AMBER_VERSION "27.0"
+#endif
+
+#define ENABLE_VELOCITY
+#define ENABLE_PERT
+#define ENABLE_GUI
 
 #include        <stdio.h>
 #include        <math.h>
@@ -44,6 +51,7 @@
 #include        <errno.h>
 #include        <string.h>
 #include        <stdlib.h>
+#include        <stdint.h>
 
 // Windows compatibility
 #ifdef WIN32
@@ -59,16 +67,15 @@
 
 # define strcasecmp _stricmp
 # define strncasecmp _strnicmp
-#else
-# include <unistd.h>
-# include <strings.h>
+# include <direct.h>
+# define getcwd _getcwd
 #endif
 
 
 #ifdef CMAKE
 // use new config.h-based logic
 
-#include		<config.h>
+#include	"config.h"
 
 // headers
 // ---------------------------------------------------------------------
@@ -109,6 +116,10 @@
 #  include <sys/ioctl.h>
 #endif
 
+#ifdef HAVE_UNISTD_H
+#  include <unistd.h>
+#endif
+
 // types
 // ---------------------------------------------------------------------
 
@@ -129,16 +140,16 @@ typedef unsigned char   bool;
 
 // headers
 // ---------------------------------------------------------------------
-// Just make stdbool.h, assert.h mandatory
+// Just make stdbool.h and assert.h mandatory
 #include <stdbool.h>
 #include <assert.h>
 
 #if (!defined WIN32)
 # include <pwd.h>
 #endif
-
 #if (defined(__unix__) || defined(unix)) && !defined(USG)
 # include <sys/param.h>
+# include <unistd.h>
 #endif
 
 #if (defined WIN32)
@@ -193,7 +204,7 @@ typedef char *          STRINGref;
  *      function.
  */
 
-typedef unsigned int    FLAGS;
+typedef uint32_t        FLAGS;
 
 typedef struct  {
         FLAGS           fMode;
@@ -432,6 +443,7 @@ extern GENP             GPData;
 extern int              GiTraceIndentationLevel;
 extern int              GiVerbosityLevel;
 extern FILE             *GfLog;
+extern const char       *GsAmberHome;
 
 #define VerbositySet( x )        ( GiVerbosityLevel = x )
 #define iVerbosity()             ( GiVerbosityLevel )

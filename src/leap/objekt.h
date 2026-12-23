@@ -104,10 +104,10 @@
 
 typedef struct OBJEKTSTRUCT {
 	char            cObjType;
+	uint16_t        iReferences; 
 #ifdef DEBUG
 	GENP            PKlass;
 #endif
-	int             iReferences; 
 } OBJEKTt;
 
 typedef OBJEKTt *OBJEKT;

@@ -49,7 +49,7 @@
 extern bool	GbGraphicalEnvironment;
 
 extern int	GiUnitEditors;
-
+#ifdef ENABLE_GUI
 /*
  *----------------------------------------------------------
  *
@@ -334,3 +334,4 @@ TurnOnDisplayerUpdates(void)
 		GbGraphicalEnvironment = true;
 	}
 }
+#endif

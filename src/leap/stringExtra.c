@@ -34,7 +34,7 @@
  *
  */
 char *
-sRemoveSpaces( char *sIn, char *sOut )
+sRemoveSpaces( const char *sIn, char *sOut )
 {
 char	*sWrite;
 
@@ -63,9 +63,10 @@ char	*sWrite;
  *TODO This might not be machine independant
  */
 char *
-sRemoveControlAndPadding( char *sRaw, char *sResult )
+sRemoveControlAndPadding( const char *sRaw, char *sResult )
 {
-char	*sCur, *sResultCur;
+const char	*sCur;
+char            *sResultCur;
 
                 /* First skip over the initial spaces and control characters */
 
@@ -173,11 +174,11 @@ size_t      mylength;
  *	Author:	Christian Schafmeister (1991)
  *
  *      Perform a string copy, but if the source string is longer
- *      than iMax then only copy iMax-2 characters, and place a '\0' 
+ *      than iMax then only copy iMax-1 characters, and place a '\0' 
  *      at the iMax-1'th position in sDest.
  */
 void
-StringCopyMax( char *sDest, char *sSource, int iMax )
+StringCopyMax( char *sDest, const char *sSource, int iMax )
 {
     strncpy( sDest, sSource, iMax );
     sDest[iMax-1] = '\0';
@@ -218,7 +219,7 @@ StringCopyMax( char *sDest, char *sSource, int iMax )
  *
  */
 bool
-bStringMatchPattern( char *sString, char *sPattern )
+bStringMatchPattern(const char *sString, const char *sPattern )
 {
 
     while ( 1 ) {
