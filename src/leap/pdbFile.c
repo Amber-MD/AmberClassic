@@ -48,7 +48,7 @@
 #include        "symmetry.h"
 #include        "tools.h" // we should put more into symmetry.c/h
 #include        "unitio.h"
-#include        "../cifparse/cifparse.h" // for ndb_close_cif()
+#include        "cifparse.h" // for ndb_cif_close()
 
 _Static_assert(IX_DEFAULTKEYLEN >= CONTAINERNAMELEN, "IX_DEFAULTKEYLEN < CONTAINERNAMELEN");
 
