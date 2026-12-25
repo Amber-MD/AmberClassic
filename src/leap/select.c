@@ -2,22 +2,6 @@
  *	File:	select.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -58,7 +42,7 @@
  *	Just select the ATOM.
  */
 void
-SelectAtom( ATOM aAtom, BOOL bOn )
+SelectAtom( ATOM aAtom, bool bOn )
 {
     if ( bOn )
 	AtomSetFlags( aAtom, ATOMSELECTED );
@@ -74,17 +58,17 @@ SelectAtom( ATOM aAtom, BOOL bOn )
  *	Author:	Christian Schafmeister (1991)
  *
  *	Select the RINGs that contain the ATOM.
- *	If there are no RINGs then return FALSE, otherwise TRUE.
+ *	If there are no RINGs then return false, otherwise true.
  */
-BOOL
-bSelectRingWithAtom( UNIT uUnit, ATOM aAtom, BOOL bOn )
+bool
+bSelectRingWithAtom( UNIT uUnit, ATOM aAtom, bool bOn )
 {
-BOOL		bFoundOne;
+bool		bFoundOne;
 ATOM		aCur;
 INTERNAL	iRing;
 LOOP		lInternals, lAtoms;
 
-    bFoundOne = FALSE;
+    bFoundOne = false;
     GraphUtilFindAllSmallestRings( uUnit );
 
 	/* Now check if the ATOM contains ring INTERNALs */
@@ -92,7 +76,7 @@ LOOP		lInternals, lAtoms;
     lInternals = lLoop( (OBJEKT)aAtom, INTERNALS );
     while ( (iRing = (INTERNAL)oNext(&lInternals)) ) {
 	if ( iInternalType(iRing) == INTERNALRING ) {
-	    bFoundOne = TRUE;
+	    bFoundOne = true;
 	    InternalRingLoopAtoms(iRing);
 	    while ( (aCur = aInternalRingNextAtom(iRing)) ) {
 		if ( bOn ) AtomSetFlags( aCur, ATOMSELECTED );
@@ -106,7 +90,7 @@ LOOP		lInternals, lAtoms;
     lAtoms = lLoop( (OBJEKT)uUnit, ATOMS );
     BuildDestroyInternals(&lAtoms);
 
-    return(bFoundOne);
+    return bFoundOne;
 }
 
 
@@ -121,7 +105,7 @@ LOOP		lInternals, lAtoms;
  *	Select the RESIDUE that contains the ATOM.
  */
 void	
-SelectResidueWithAtom( UNIT uUnit, ATOM aAtom, BOOL bOn )
+SelectResidueWithAtom( UNIT uUnit, ATOM aAtom, bool bOn )
 {
 LOOP		lAtoms;
 ATOM		aCur;
@@ -143,7 +127,7 @@ ATOM		aCur;
  *	Do this by generating a spanning tree.
  */
 void
-SelectMoleculeWithAtom( UNIT uUnit, ATOM aAtom, BOOL bOn )
+SelectMoleculeWithAtom( UNIT uUnit, ATOM aAtom, bool bOn )
 {
 LOOP		lSpan;
 
@@ -164,12 +148,12 @@ LOOP		lSpan;
  *	Select all of the ATOMs in the UNIT.
  */
 void
-SelectEverything( UNIT uUnit, BOOL bOn )
+SelectEverything( UNIT uUnit, bool bOn )
 {
 LOOP		lAtoms;
 ATOM		aAtom;
 
-    MESSAGE(( "Selecting everything.  Select=%s\n", sBOOL(bOn) ));
+    MESSAGE("Selecting everything.  Select=%s\n", sBOOL(bOn) );
     lAtoms = lLoop( (OBJEKT)uUnit, ATOMS );
     while ( (aAtom = (ATOM)oNext(&lAtoms)) ) {
 	if ( bOn ) AtomSetFlags( aAtom, ATOMSELECTED );
@@ -186,10 +170,10 @@ ATOM		aAtom;
  *	Author:	Christian Schafmeister (1991)
  *
  *	Select the shortest chain of ATOMs between aA and aB.
- *	Return FALSE if no chain was found.
+ *	Return false if no chain was found.
  */
-BOOL
-bSelectChainBetween( UNIT uUnit, ATOM aA, ATOM aB, BOOL bOn )
+bool
+bSelectChainBetween( UNIT uUnit, ATOM aA, ATOM aB, bool bOn )
 {
 LOOP		lSpan;
 ATOM		aCur;
@@ -200,7 +184,7 @@ ATOM		aCur;
     while ( (aCur = (ATOM)oNext(&lSpan)) ) {
 	if ( aCur == aB ) break;
     }
-    if ( aCur == NULL ) return(FALSE);
+    if ( aCur == NULL ) return false;
 
 		/* Select the chain back to aA */
 
@@ -208,7 +192,7 @@ ATOM		aCur;
 	if ( bOn ) AtomSetFlags( aCur, ATOMSELECTED );
 	else	AtomResetFlags( aCur, ATOMSELECTED );
     }
-    return(TRUE);
+    return true;
 }
 
 

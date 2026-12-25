@@ -2,22 +2,6 @@
  *	File:	parser.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -60,21 +44,21 @@
  *	to the graphics system.
  *
  *	The result codes are:
- *		CNONE	=	No command.
- *		CQUIT	=	Quit LEaP.
- *		CVIEW	=	Display the UNIT whose variable name
+ *		CMD_NONE	=	No command.
+ *		CMD_QUIT	=	Quit LEaP.
+ *		CMD_VIEW	=	Display the UNIT whose variable name
  *				is passed in the sVariable part of
- *				RESULTt on the graphics display.
- *		CRESETVIEW =	Reset the viewing matrix for the
+ *				RESULTt on the graphics display. --- UNUSED!
+ *		CMD_RESETVIEW =	Reset the viewing matrix for the
  *				current UNIT.
  *
  */		
 
-#define	CNONE		0
-#define	CQUIT		1
-#define	CVIEW		2
-#define	CEDIT		3
-#define CVERBOSITY      4
+#define	CMD_NONE		0
+#define	CMD_QUIT		1
+#define	CMD_VIEW		2
+#define	CMD_EDIT		3
+#define CMD_VERBOSITY		4
 
 typedef	struct	{
 	int	iCommand;
@@ -86,8 +70,9 @@ typedef	struct	{
 
 extern RESULTt		GrMainResult;
 extern PARMLIB		GplAllParameters;
-extern BOOL		GbGraphicalEnvironment;
+extern bool		GbGraphicalEnvironment;
 extern STRING		GsProgramName;
+extern int              GiMemDebug;
 
 
 /*
@@ -107,7 +92,7 @@ extern STRING		GsProgramName;
 
 extern int	GiInputFileStackPos;
 extern FILE	*GfaInputFileStack[MAXINPUTFILES];
-extern FILE	*fINPUTFILE();
+extern FILE	*fINPUTFILE(void);
 
 
 #define INPUTPUSHFILE( f )      ( GfaInputFileStack[++GiInputFileStackPos] = f )

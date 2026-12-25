@@ -2,22 +2,6 @@
  *      File: loop.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -73,19 +57,19 @@
 
 #define GOALONLY                0x0000FFFF
 #define MOLECULES               MOLECULEid
-#define RESIDUES                RESIDUEid       
+#define RESIDUES                RESIDUEid
 #define ATOMS                   ATOMid
 #define CONTAINERS              CONTAINERid
 #define INTERNALS               INTERNALid
 #define DIRECTCONTENTS          0x00000100
 #define DIRECTCONTENTSBYSEQNUM  0x00000200
+#define DIRECTCONTENTSPARMORDER 0x00000300
 
 #define NONCONTAINERLOOP        0x00001000
 #define BONDS                   0x00001001
 #define ANGLES                  0x00001002
 #define PROPERS			0x00001003      
 #define IMPROPERS               0x00001004
-#define C4Pairwise              0x00001005 //New
 
         /* LOOP ways */
 
@@ -120,11 +104,10 @@ typedef	LOOPNODEt*	LOOPNODE;
 
 typedef struct  LOOPSTRUCT{
 	OBJEKT          oOver;
-	BOOL		bInitialized;
-	BOOL            bLoopDone;
+	bool		bInitialized;
+	bool            bLoopDone;
 	int             iGoal;
 	int             iIndex0, iIndex1, iIndex2, iIndex3;
-        double          daC4Pairwise;
 	OBJEKT          oaObj[MAXOBJ];
 	int             iCurSubLoop;
 	OBJEKT          oaSubLoopOver[MAXSUBLOOPS];
@@ -133,8 +116,8 @@ typedef struct  LOOPSTRUCT{
 	OBJEKT          aCurSpan;
 	OBJEKT          aLastSpan;
 	int             iSeenId;
-	int             fVisibleFlagsOn;
-	int             fVisibleFlagsOff;
+	FLAGS           fVisibleFlagsOn;
+	FLAGS           fVisibleFlagsOff;
 	int		iMaxDistanceFromRoot;
 	OBJEKT		aInvisibleAtom;
 	int             iInvisibleCollisions;
@@ -144,8 +127,8 @@ typedef struct  LOOPSTRUCT{
     /* Loop memory fields */
 	LOOPNODE	lnMemory;
 	LOOPNODE	lnLast;
-	BOOL		bUsingMemory;
-	BOOL		bReplayingMemory;
+	bool		bUsingMemory;
+	bool		bReplayingMemory;
 } LOOP;
 
 
@@ -171,10 +154,6 @@ extern void		LoopDestroyMemory(LOOP *lPLoop);
 #define LoopGetBond( xl,aP1,aP2 )\
     ((*(aP1))=(ATOM)(xl)->oaObj[0],(*(aP2))=(ATOM)(xl)->oaObj[1] )
 
-#define LoopGetC4Pairwise( xl, aP1, aP2, dpC4Pairwise )\
-    ((*(aP1))=(ATOM)(xl)->oaObj[0],(*(aP2))=(ATOM)(xl)->oaObj[1], \
-    (*(dpC4Pairwise))= (xl)->daC4Pairwise )	//New
-    
 #define LoopGetAngle( xl,aP1,aP2,aP3 )  \
     ((*(aP1))=(ATOM)(xl)->oaObj[0],(*(aP2))=(ATOM)(xl)->oaObj[1],\
     (*(aP3))=(ATOM)(xl)->oaObj[2])
@@ -228,16 +207,49 @@ extern void		LoopDestroyMemory(LOOP *lPLoop);
 		/* LoopUseMemory starts recording, */
 		/* LoopRewindMemory starts replaying */
 
-#define	LoopUseMemory(lPL)	((lPL)->bUsingMemory = TRUE )
-#define	LoopRewindMemory(lPL)	((lPL)->bReplayingMemory = TRUE,\
+#define	LoopUseMemory(lPL)	((lPL)->bUsingMemory = true )
+#define	LoopRewindMemory(lPL)	((lPL)->bReplayingMemory = true,\
 				 (lPL)->lnLast = (lPL)->lnMemory )
 
                 /* Some macros that make LOOPs a little easier to use */
 
 #define FOREACH(x,type,l)       while ( ( x = (type)oNext(&l) ) != NULL )
-#define LOOPOVERALL(over,goal,element,type,loop) \
-        loop = lLoop((OBJEKT)over,goal);\
-        while ( ( element=(type)oNext(&loop) ) != NULL )
+
+#define LOOPOVERALL(over, goal, element, loop)       \
+    for (LOOP loop = lLoop(OBJEKT_from(over), goal); \
+         ((element) = _Generic((element),            \
+             OBJEKT:   OBJEKT_from(oNext(&loop)),    \
+             CONTAINER: CONTAINER_from(oNext(&loop)), \
+             ATOM:     ATOM_from(oNext(&loop)),      \
+             RESIDUE:  RESIDUE_from(oNext(&loop)),   \
+             MOLECULE: MOLECULE_from(oNext(&loop)),  \
+             UNIT:     UNIT_from(oNext(&loop)),      \
+             INTERNAL: INTERNAL_from(oNext(&loop))   \
+         )); )
+
+/*
+ *      FOR_<type>_IN_CONTAINER pattern
+ *
+ *      Fast, unfiltered iteration over the direct children of any
+ *      CONTAINER, bypassing LOOP/oNext entirely.
+ *
+ *      CALLER CONTRACT: no visibility filtering, no subloops needed --
+ *      every NODE in the container's direct contents list is genuinely
+ *      of the target type (ATOM for a RESIDUE's contents, RESIDUE for
+ *      a UNIT's contents). Does not descend into grandchildren -- a
+ *      UNIT's ATOMs-not-in-a-RESIDUE (if any existed) would be
+ *      visited by FOR_RESIDUES_IN_UNIT, and assumed to be RESIDUE objexts.
+ *      (Bare atoms are possible to create, but not really supported.)
+ */
+#define FOR_ATOMS_IN_RESIDUE( aVar, rResidue ) \
+    for ( LISTLOOP _llAtoms_ = \
+              llListLoop(LIST_from(CONTAINER_from(rResidue)->lContents) ); \
+          ( (aVar) = ATOM_from(oListNext(&_llAtoms_))) != NULL ; )
+
+#define FOR_RESIDUES_IN_UNIT( rVar, uUnit ) \
+    for ( LISTLOOP _llResidues_ = \
+              llListLoop(LIST_from(CONTAINER_from(uUnit)->lContents) ); \
+          ( (rVar) = RESIDUE_from(oListNext(&_llResidues_))) != NULL ; )
 
 
-#endif/* LOOP_H */
+#endif // LOOP_H

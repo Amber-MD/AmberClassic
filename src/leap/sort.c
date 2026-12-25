@@ -2,22 +2,6 @@
  *      File: sort.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -66,9 +50,9 @@ int	*iPA, *iPB;
     iPA = (int*)( ((char*)PA) + SiOffset );
     iPB = (int*)( ((char*)PB) + SiOffset );
 
-    if ( *iPA < *iPB ) return(-1*SiAscending);
-    if ( *iPA == *iPB ) return(0);
-    return(SiAscending);
+    if ( *iPA < *iPB ) return -1*SiAscending;
+    if ( *iPA == *iPB ) return 0;
+    return SiAscending;
 }
  
 
@@ -85,9 +69,9 @@ double	*dPA, *dPB;
     dPA = (double*)( ((char*)PA) + SiOffset );
     dPB = (double*)( ((char*)PB) + SiOffset );
 
-    if ( *dPA < *dPB ) return(-1*SiAscending);
-    if ( *dPA == *dPB ) return(0);
-    return(SiAscending);
+    if ( *dPA < *dPB ) return -1*SiAscending;
+    if ( *dPA == *dPB ) return 0;
+    return SiAscending;
 }
  
 
@@ -121,7 +105,7 @@ char	*cPA, *cPB;
  */
 void
 SortByInteger( GENP PStart, int iElements, int iSize, GENP PFirst, 
-		BOOL bAscending )
+		bool bAscending )
 {
     SiAscending = bAscending ? 1 : -1;
     SiOffset = (char*)PFirst - (char*)PStart;
@@ -139,7 +123,7 @@ SortByInteger( GENP PStart, int iElements, int iSize, GENP PFirst,
  */
 void
 SortByDouble( GENP PStart, int iElements, int iSize, GENP PFirst, 
-		BOOL bAscending )
+		bool bAscending )
 {
 
     SiAscending = bAscending ? 1 : -1;
@@ -161,7 +145,7 @@ SortByDouble( GENP PStart, int iElements, int iSize, GENP PFirst,
  */
 void
 SortByString( GENP PStart, int iElements, int iSize, 
-		GENP PFirst, BOOL bAscending )
+		GENP PFirst, bool bAscending )
 {
     SiAscending = bAscending ? 1 : -1;
     SiOffset = (char*)PFirst - (char*)PStart;
@@ -182,7 +166,7 @@ SortByString( GENP PStart, int iElements, int iSize,
  *	false.
  */
 
-typedef	BOOL	(*SIFTFUNCTION)();
+typedef	bool	(*SIFTFUNCTION)(GENP);
 
 void
 Sift( GENP PData, int iElementSize, int iElements, SIFTFUNCTION bFCriteria, 
@@ -194,7 +178,7 @@ int		iTopTrue, iBottomFalse;
 	/* Temporarily allocate a swap buffer */
 
 
-    MALLOC( PSwapBuffer ,GENP ,iElementSize );
+    PSwapBuffer  = (GENP )MALLOC(iElementSize );
 
     iTopTrue = -1;
     iBottomFalse = iElements;

@@ -2,22 +2,6 @@
  *      File:   utilExtractDocs.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -77,7 +61,7 @@ char*		sLine;
 LINE		lNew;
 
 
-    MALLOC( lNew, LINE, sizeof(LINEt) );
+    lNew = (LINE)MALLOC(sizeof(LINEt) );
     lNew->lNext = NULL;
     strcpy( lNew->sText, sLine );
     if ( hPHelp->lFirst == NULL ) {
@@ -87,7 +71,7 @@ LINE		lNew;
 	hPHelp->lLast->lNext = lNew;
 	hPHelp->lLast = lNew;
     }
-    MESSAGE(( "Appending: %s\n", sLine ));
+    MESSAGE("Appending: %s\n", sLine );
 }
 
 
@@ -110,9 +94,7 @@ STRING		sKeyword;
 }
 
 
-main( argc, argv )
-int		argc;
-char*		argv[];
+int main(int argc, char *argv[] )
 {
 int		iKeyword;
 STRING          sLine, sTemp;
@@ -137,15 +119,15 @@ if ( s[strlen(s)-1] == '\n' ) {s[strlen(s)-1] = '\0';} }
     fOut = fopen( argv[2], "w" );
     iKeyword = 0; 
     iLine = 0;
-    MESSAGE(( "Source file: %s\n", argv[1] ));
-    MESSAGE(( "TeX file   : %s\n", argv[2] ));
+    MESSAGE("Source file: %s\n", argv[1] );
+    MESSAGE("TeX file   : %s\n", argv[2] );
     while ( !feof(fIn) ) { 
         strcpy( sLine, "" ); 
         FGETS( sLine, sizeof(STRING), fIn ); 
-	MESSAGE(( "Line: %s\n", sLine ));
-	MESSAGE(( "CMP : %s\n", CMDBEGIN ));
+	MESSAGE("Line: %s\n", sLine );
+	MESSAGE("CMP : %s\n", CMDBEGIN );
 	if ( strncmp( sLine, CMDBEGIN, strlen(CMDBEGIN) ) == 0 ) { 
-	    MESSAGE(( "Starting help\n" ));
+	    MESSAGE("Starting help\n" );
 	    haHelp[iKeyword].lLast = NULL; 
 	    haHelp[iKeyword].lFirst = NULL;
 	    haHelp[iKeyword].iLine = ++iLine;
@@ -166,8 +148,8 @@ if ( s[strlen(s)-1] == '\n' ) {s[strlen(s)-1] = '\0';} }
 		}
 	    }
 	    if ( feof(fIn) ) {
-		DFATAL(( "Missing closing docs starting on line: %d\n",
-				haHelp[iKeyword].iLine ));
+		DFATAL("Missing closing docs starting on line: %d\n",
+				haHelp[iKeyword].iLine );
 	    }
 	    iKeyword++;
 	}
@@ -176,7 +158,7 @@ if ( s[strlen(s)-1] == '\n' ) {s[strlen(s)-1] = '\0';} }
 		/* Now sort the entries */
 
     SortByString( haHelp, iKeyword, 
-    			sizeof(haHelp[0]), haHelp[0].sKeyword, TRUE );
+    			sizeof(haHelp[0]), haHelp[0].sKeyword, true );
 			
 		/* Then write them out */
 
@@ -190,6 +172,5 @@ if ( s[strlen(s)-1] == '\n' ) {s[strlen(s)-1] = '\0';} }
     }
     fprintf( fOut, "\n\n" );
 
-
-    exit(0);
+    return 0;
 }

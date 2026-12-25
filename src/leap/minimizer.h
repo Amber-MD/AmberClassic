@@ -2,22 +2,6 @@
  *      File:   minimizer.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -54,11 +38,11 @@ typedef struct  {
 	VARARRAY        vaAngles;
 	VARARRAY        vaTorsions;
     /* The following fields are used to monitor the minimizer */
-	BOOL		(*bFCallback)();
+	bool		(*bFCallback)(GENP data);
 	GENP		PCallbackData;
 	double		dEnergy;
 	double		dRmsGradient;
-	BOOL		bMinimizing;
+	bool		bMinimizing;
 } MINIMIZERt;
                 
 typedef MINIMIZERt	*MINIMIZER;
@@ -71,16 +55,16 @@ typedef MINIMIZERt	*MINIMIZER;
         Messages
 */
 
-extern MINIMIZER	mMinimizerCreate();
+extern MINIMIZER	mMinimizerCreate(void);
 extern void		MinimizerDestroy(MINIMIZER *mPMinimizer);
 extern void		MinimizerAddAtom(MINIMIZER mMinimizer, ATOM aAtom);
-extern BOOL		bMinimizerAddBond(MINIMIZER mMinimizer, 
+extern bool		bMinimizerAddBond(MINIMIZER mMinimizer, 
 				ATOM aAtom1, ATOM aAtom2, 
 				double dKb, double dR0);
-extern BOOL		bMinimizerAddAngle(MINIMIZER mMinimizer, 
+extern bool		bMinimizerAddAngle(MINIMIZER mMinimizer, 
 				ATOM aAtom1, ATOM aAtom2, ATOM aAtom3,
 				double dKt, double dT0 );
-extern BOOL		bMinimizerAddTorsion(MINIMIZER mMinimizer,
+extern bool		bMinimizerAddTorsion(MINIMIZER mMinimizer,
 				ATOM aAtom1, ATOM aAtom2, ATOM aAtom3, ATOM aAtom4,
 				double dN, double dKp, double dP0);
 extern void		MinimizerMinimize(MINIMIZER mMinimizer);
@@ -94,7 +78,7 @@ extern void		MinimizerMinimize(MINIMIZER mMinimizer);
 	/* TRUE then the minimization will continue, otherwise it will  */
 	/* terminate.   Call the callback with the data the caller provides. */
 
-#define	MinimizerSetCallback( m, c, d )	( m->bFCallback = c, m->PCallbackData = (GENP)(d) )
+#define	MinimizerSetCallback( m, c, d )	( m->bFCallback = (bool(*)(GENP))c, m->PCallbackData = (GENP)(d) )
 #define dMinimizerEnergy( m )		( m->dEnergy )
 #define	dMinimizerCurrentRms(m)		( m->dRmsGradient )
 

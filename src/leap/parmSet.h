@@ -2,22 +2,6 @@
  *      File: parmSet.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -48,7 +32,7 @@
 
 # include        "hash.h"
 # include        "database.h"
-
+#include "cmap.h"
 
 /*
  *-----------------------------------------------------------------------
@@ -59,18 +43,20 @@
  *        its first structure element.
  */
 
-typedef struct {
+typedef struct PARMSETSTRUCT {
         OBJEKTt         oSuper;
-        STRING                sFname;
+        STRING          sFname;
+        STRING          sTitle;
+        char            cksum[32];
         VARARRAY        vaAtoms;
         VARARRAY        vaBonds;
-	VARARRAY        vaC4Pairwise; //New
         VARARRAY        vaAngles;
         VARARRAY        vaTorsions;
         VARARRAY        vaImpropers;
         VARARRAY        vaHBonds;
         VARARRAY        vaNBEdits;
-        BOOL                bBeingEdited;
+        VARARRAY        vaCMAPs;
+        bool            bBeingEdited;
 } PARMSETt;
 
 typedef PARMSETt        *PARMSET;
@@ -80,32 +66,18 @@ typedef PARMSETt        *PARMSET;
  *  this one param type is moved here from parmSet.c
  *        to allow easy use in unitio.c
  */
-#define MAXTYPELEN      5
+#define MAXTYPELEN      5 /* should match ATOMTYPELEN in atom.h */
 typedef char    typeStr[MAXTYPELEN];
 
 #define        MAXORDERLEN        5
 typedef        char        orderStr[MAXORDERLEN];
 
-#define PARMDESCRIPTIONLEN      32
+#define PARMDESCRIPTIONLEN      128
 typedef char            DESCRIPTION[PARMDESCRIPTIONLEN];
 
-typedef struct  {
-        typeStr         sType1;
-        typeStr         sType2;
-        typeStr         sType3;
-        typeStr         sType4;
-        int                iType;
-        int                iN;
-        double          dKp;
-        double          dP0;
-        double          dScEE;
-        double          dScNB;
-        orderStr        sOrder;                /* for impropers */
-        DESCRIPTION     sDesc;
-} TORSIONPARMt;
 
 
-typedef        VARARRAY        TORSION;
+typedef        VARARRAY        TORSION;  // Contains TORSION_MATCHt (private, defined in ParmSet.c)
 
 
 #define        WILD_CARD_TYPE                "?"
@@ -132,12 +104,26 @@ typedef        VARARRAY        TORSION;
 #define PARM_FOUND_WILD                -7
 #define PARM_FOUND_EXACT        -8
 
+
+#ifdef DEBUG
+static inline PARMSET parmset_from_objekt(OBJEKT o)
+  { assert ( iObjectType(o) == PARMSETid ); return (PARMSET)o; }
+static inline OBJEKT objekt_from_parmset(PARMSET ps) { return &(ps->oSuper); }
+
+#define PARMSET_from(x) _Generic((x), \
+    OBJEKT: parmset_from_objekt \
+)(x)
+
+#else
+#define PARMSET_from(x) ((PARMSET)(x))
+#endif
+
 /*
  *        The following routines are used to create/destroy/describe
  *        PARMSETs
  */
  
-extern PARMSET        psParmSetCreate();
+extern PARMSET        psParmSetCreate(void);
 extern PARMSET        psParmSetDuplicate(PARMSET psOld);
 extern void        ParmSetDestroy(PARMSET *psPLib);
 extern void        ParmSetDescribe(PARMSET psLib);
@@ -150,26 +136,32 @@ extern void        ParmSetDescribe(PARMSET psLib);
  *        Returns the index where the parameter was added.
  */
 
-extern int iParmSetAddAtom(PARMSET psLib, char *sType, double dMass, double dPolar, 
+extern int iParmSetAddAtom(PARMSET psLib, const typeStr sType, double dMass, double dPolar, 
                            double dEpsilon, double dR, double dEpsilon14, double dR14, 
-                           double dScreenF, int iElement, int iHybridization, char *sDesc);
-extern int iParmSetAddBond(PARMSET psLib, char *sType1, char *sType2, double dKb, double dR0,
+                           double dScreenF, int iElement, int iHybridization, const char *sDesc );
+extern int iParmSetAddBond(PARMSET psLib, const typeStr sType1, const typeStr sType2, double dKb, double dR0,
                            double dKpull, double dRpull0, double dKpress, double dRpress0,
-                           char *sDesc);
-extern int iParmSetAddC4Pairwise(PARMSET psLib, char *sType1, char *sType2, double daC4Pairwise, char *sDesc); //New
-extern int iParmSetAddAngle(PARMSET psLib, char *sType1, char *sType2, char *sType3,
-                            double dKt, double dT0, double dTkub, double dRkub, char *sDesc);
-extern int iParmSetAddProperTerm(PARMSET psLib, char *sType1, char *sType2, char *sType3,
-				 char *sType4, int iN, double dKp, double dP0, double dScEE,
-				 double dScNB, char *sDesc);
-extern int iParmSetAddImproperTerm(PARMSET psLib, char *sType1, char *sType2, char *sType3,
-				   char *sType4, int iN, double dKp, double dP0, double dScEE,
-				   double dScNB, char *sDesc);
-extern int iParmSetAddHBond(PARMSET psLib, char *sType1, char *sType2, double dA, double dB,
-                            char *sDesc);
-extern int iParmSetAddNBEdit(PARMSET psLib, char *sType1, char *sType2, double dEI, double dEJ,
-                             double dRI, double dRJ, char *sDesc );
+                           const char *sDesc );
+extern int iParmSetAddAngle(PARMSET psLib, const typeStr sType1, const typeStr sType2, const typeStr sType3,
+                            double dKt, double dT0, double dTkub, double dRkub, const char *sDesc );
+extern int iParmSetAddProperTerm(PARMSET psLib, const typeStr sType1, const typeStr sType2, const typeStr sType3,
+				 const typeStr sType4, int iN, double dKp, double dP0, double dScEE,
+				 double dScNB, const char *sDesc );
+extern int iParmSetAddImproperTerm(PARMSET psLib, const typeStr sType1, const typeStr sType2, const typeStr sType3,
+				   const typeStr sType4, int iN, double dKp, double dP0, double dScEE,
+				   double dScNB, const char *sDesc );
+extern int iParmSetAddHBond(PARMSET psLib, const typeStr sType1, const typeStr sType2, double dA, double dB,
+                            const char *sDesc );
+extern int iParmSetAddNBEdit(PARMSET psLib, const typeStr sType1, const typeStr sType2, double dEI, double dEJ,
+                             double dRI, double dRJ, const char *sDesc );
 
+extern int iParmSetAddCMAP(PARMSET psLib, CMAP cmap);
+extern int iParmSetFindCMAP (PARMSET psLib, const char *sResNames[5], const char *sAtomNames[5], int iRelResIdx[5]);
+extern void ParmSetCMAP(PARMSET psLib, int i, CMAP cmapReturn, bool bCopy); 
+extern void VarArrayDestroyCMAP (VARARRAY *pva); 
+extern bool bParmSetCMAPHasPhi (PARMSET psLib, const char *sAtomNames[4], const char *resNames[4]);
+
+extern int * BoilTorsions( VARARRAY *vaPParms, int iParmOffset);
 /*
  *        Find the parameters within a PARMSET and return the index
  *        into the PARMSET for that parameter.
@@ -184,19 +176,22 @@ extern int iParmSetAddNBEdit(PARMSET psLib, char *sType1, char *sType2, double d
  *        different PARMSETs then the index is meaningless.
  */
  
-extern int        iParmSetFindAtom(PARMSET psLib, char *sType);
-extern int        iParmSetFindBond(PARMSET psLib, char *sType1, char *sType2);
-extern int        iParmSetFindC4Pairwise(PARMSET psLib, char *sType1, char *sType2); //New
+extern int        iParmSetFindAtom(PARMSET psLib, const typeStr sType);
+extern int        iParmSetFindBond(PARMSET psLib, const typeStr sType1, const typeStr sType2);
 extern int        iParmSetFindAngle(PARMSET psLib, 
-                        char *sType1, char *sType2, char *sType3);
+                        const typeStr sType1, const typeStr sType2, const typeStr sType3);
 extern int        iParmSetFindProperTerms(PARMSET psLib, TORSION tTorsion, 
-                        BOOL bUseIndex, 
-                        char *sType1, char *sType2, char *sType3, char *sType4);
+                        bool bUseIndex, 
+                        const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4);
 extern int        iParmSetFindImproperTerms(PARMSET psLib, TORSION tTorsion, 
-                        BOOL bUseIndex,
-                        char *sType1, char *sType2, char *sType3, char *sType4);
-extern int        iParmSetFindHBond(PARMSET psLib, char *sType1, char *sType2);
-extern int        iParmSetFindNBEdit(PARMSET psLib, char *sType1, char *sType2);
+                        bool bUseIndex,
+                        const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4);
+extern int        iParmSetFindHBond(PARMSET psLib, const typeStr sType1, const typeStr sType2);
+extern int        iParmSetFindNBEdit(PARMSET psLib, const typeStr sType1, const typeStr sType2);
+
+// Find NB edit parm and apply to dA, dB
+//extern void CheckAgainstNBEdits(VARARRAY vaPNBEdits, const typeStr tI, const typeStr tJ,
+//		    double *dA, double *dB);
 
 /*
  *        TORSION routines
@@ -211,32 +206,31 @@ extern int        iParmSetFindNBEdit(PARMSET psLib, char *sType1, char *sType2);
 #define PROPER                0
 #define IMPROPER        1
 
-extern TORSION        tParmSetTORSIONCreate();
+extern TORSION        tParmSetTORSIONCreate(void);
 
 #define iParmSetTORSIONTermCount( tTorsion ) \
-                ( iVarArrayElementCount( (tTorsion) ) )
+                ((int) iVarArrayElementCount( (tTorsion) ) )
 #define ParmSetTORSIONDestroy( tPT ) \
                 { VarArrayDestroy( (tPT) );}
 
 extern void        ParmSetTORSIONTerm(TORSION tTorsion, int iTorsionIndex, 
                         int *iPParmSetIndex,
-                        char *cPTyp1, char *cPTyp2, char *cPTyp3, char *cPTyp4,
+                        typeStr sTyp1, typeStr sTyp2, typeStr sTyp3, typeStr sTyp4,
                         int *iPN, double *dPKp, double *dPP0, double *dPScEE,
-                        double *dPScNB, char *sDesc );
-extern BOOL        bParmSetTORSIONAddProperTerm(TORSION tTorsion,
-                        char *cPType1, char *cPType2, 
-                        char *cPType3, char *cPType4,
+                        double *dPScNB, DESCRIPTION sDesc );
+extern bool        bParmSetTORSIONAddProperTerm(TORSION tTorsion,
+                        const typeStr sType1, const typeStr sType2, 
+                        const typeStr sType3, const typeStr sType4,
                         int iN, double dKp, double dP0, double dScEE,
-                        double dScNB, char *sDesc);
-extern BOOL        bParmSetTORSIONAddImproperTerm(TORSION tTorsion,
-                        char *cPType1, char *cPType2, 
-                        char *cPType3, char *cPType4,
+                        double dScNB, const char *sDesc );
+extern bool        bParmSetTORSIONAddImproperTerm(TORSION tTorsion,
+                        const typeStr sType1, const typeStr sType2, 
+                        const typeStr sType3, const typeStr sType4,
                         int iN, double dKp, double dP0, double dScEE,
-                        double dScNB, char *sDesc);
-extern void        ParmSetTORSIONOrderAtoms();        
+                        double dScNB, const char *sDesc );
 extern void        ParmSetImproperOrderAtoms( TORSION tTorsion, int iTorsionIndex,
-                        char *cPaTypes[4], int iaIndexes[4] );
-extern BOOL        bParmSetCapableOfHBonding( PARMSET psParms, char *sType );
+                        char *caPTypes[4], int iaIndexes[4] );
+extern bool        bParmSetCapableOfHBonding( PARMSET psParms, const typeStr sType );
 
 /*
  *        PARMSET information routines.
@@ -245,81 +239,78 @@ extern BOOL        bParmSetCapableOfHBonding( PARMSET psParms, char *sType );
 #define sParmName( psParmSet )        (psParmSet)->sFname 
 
 #define iParmSetTotalAtomParms( psParmSet ) \
-                        iVarArrayElementCount( (psParmSet)->vaAtoms )
+                        (int)iVarArrayElementCount( (psParmSet)->vaAtoms )
 #define iParmSetTotalBondParms( psParmSet ) \
-                        iVarArrayElementCount( (psParmSet)->vaBonds )
-#define iParmSetTotalC4Pairwise( psParmSet ) \
-	                iVarArrayElementCount( (psParmSet)->vaC4Pairwise) //New 
+                        (int)iVarArrayElementCount( (psParmSet)->vaBonds )
 #define iParmSetTotalAngleParms( psParmSet ) \
-                        iVarArrayElementCount( (psParmSet)->vaAngles )
+                        (int)iVarArrayElementCount( (psParmSet)->vaAngles )
 #define iParmSetTotalTorsionParms( psParmSet ) \
-                        iVarArrayElementCount( (psParmSet)->vaTorsions )
+                        (int)iVarArrayElementCount( (psParmSet)->vaTorsions )
 #define iParmSetTotalImproperParms( psParmSet ) \
-                        iVarArrayElementCount( (psParmSet)->vaImpropers )
+                        (int)iVarArrayElementCount( (psParmSet)->vaImpropers )
 #define iParmSetTotalHBondParms( psParmSet ) \
-                        iVarArrayElementCount( (psParmSet)->vaHBonds )
+                        (int)iVarArrayElementCount( (psParmSet)->vaHBonds )
+#define iParmSetTotalCMAPParms( psParmSet ) \
+                        (int)iVarArrayElementCount( (psParmSet)->vaCMAPs )
 #define iParmSetTotalNBEdits( psParmSet ) \
-                        iVarArrayElementCount( (psParmSet)->vaNBEdits )
+                        (int)iVarArrayElementCount( (psParmSet)->vaNBEdits )
 
-extern  BOOL    bParmSetCapableofHBonding();    /* ( PARMSET, char* ) */
-
+//extern  bool bParmSetCapableofHBonding(void);    /* ( PARMSET, char* ) */
+extern bool bTypeHasNBEdit(PARMSET psLib, const typeStr sType);
 
 /*
  *        Routines used to actually obtain PARMSET parameters
  *        Use the index obtained from iParmSetFindxxxxx
  */
-extern void ParmSetAtom(PARMSET psLib, int i, char *sType, double *dPMass,
+extern void ParmSetAtom(PARMSET psLib, int i, typeStr sType, double *dPMass,
                         double *dPPolar, double *dPEpsilon, double *dPR,
                         double *dPEpsilon14, double *dPR14, double *dPScreenF,
-                        int *iPElement, int *iPHybridization, char *sDesc);
-extern void ParmSetBond(PARMSET psLib, int i, char *sType1, char *sType2,
+                        int *iPElement, int *iPHybridization, DESCRIPTION sDesc);
+extern void ParmSetBond(PARMSET psLib, int i, typeStr sType1, typeStr sType2,
                         double *dPKb, double *dPR0, double *dKpull, double *dRpull0,
-                        double *dKpress, double *dRpress0, char *sDesc);
-extern void ParmSetC4Pairwise(PARMSET psLib, int i, char *sType1, char *sType2, double *daC4Pairwise, char *sDesc); //New
+                        double *dKpress, double *dRpress0, DESCRIPTION sDesc);
 extern void ParmSetAngle(PARMSET psLib, int i, 
-                         char *sType1, char *sType2, char *sType3,
+                         typeStr sType1, typeStr sType2, typeStr sType3,
                          double *dPKt, double *dPT0, double *dPTkub, double *dPRkub,
-                         char *sDesc);
-extern void ParmSetTorsion(PARMSET psLib, int i, char *sType1, char *sType2, char *sType3,
-                           char *sType4, int *iPN, double *dPKp, double *dPP0, double *dPScEE,
-                           double *dPScNB, char *sDesc);
-extern void ParmSetImproper(PARMSET psLib, int i, char *sType1, char *sType2, char *sType3,
-                            char *sType4, int *iPN, double *dPKp, double *dPP0, char *sDesc);
-extern void ParmSetHBond(PARMSET psLib, int i, char *sType1, char *sType2,
-                         double *dPA, double *dPB, char *sDesc);
-extern void ParmSetNBEdit(PARMSET psLib, int i, char *sType1, char *sType2,
+                         DESCRIPTION sDesc);
+extern void ParmSetTorsion(PARMSET psLib, int i, typeStr sType1, typeStr sType2, typeStr sType3,
+                           typeStr sType4, int *iPN, double *dPKp, double *dPP0, double *dPScEE,
+                           double *dPScNB, DESCRIPTION sDesc);
+extern void ParmSetImproper(PARMSET psLib, int i, typeStr sType1, typeStr sType2, typeStr sType3,
+                            typeStr sType4, int *iPN, double *dPKp, double *dPP0, DESCRIPTION sDesc);
+extern void ParmSetHBond(PARMSET psLib, int i, typeStr sType1, typeStr sType2,
+                         double *dPA, double *dPB, DESCRIPTION sDesc);
+extern void ParmSetNBEdit(PARMSET psLib, int i, typeStr sType1, typeStr sType2,
                           double *dEI, double *dEJ, double *dRI,
-                          double *dRJ, char *sDesc);
+                          double *dRJ, DESCRIPTION sDesc);
 
 //---------------------------------------------------------------------------------------------
 // Routines used to update PARMSET parameters.  Use the index obtained from iParmSetFindxxxxx.
 // Passing NULL ( 0 ) for any of the parameter variables will prevent that variable from being
 // changed.
 //---------------------------------------------------------------------------------------------
-extern void ParmSetUpdateAtom(PARMSET psLib, int i, char *sType, double *dPMass,
+extern void ParmSetUpdateAtom(PARMSET psLib, int i, const typeStr sType, double *dPMass,
 			      double *dPPolar, double *dPEpsilon, double *dPR,
 			      double *dPScreenF, int *iPElement, int *iPHybrid,
-                              char *sDescription);
-extern void ParmSetUpdateBond(PARMSET psLib, int i, char *sType1, char *sType2,
+                              const char *sDescription);
+extern void ParmSetUpdateBond(PARMSET psLib, int i, const typeStr sType1, const typeStr sType2,
                               double *dPKb, double *dPR0, double *dKpull, double *dRpull0,
-                              double *dKpress, double *dRpress0, char *sDescription);
-extern void ParmSetUpdateC4Pairwise(PARMSET psLib, int i, char *sType1, char *sType2, double *daC4Pairwise, char *sDescription); //New
-extern void ParmSetUpdateAngle(PARMSET psLib, int i, char *sType1, char *sType2, char *sType3,
-                               double *dPKt, double *dPT0, char *sDescription);
-extern void ParmSetUpdateTorsion(PARMSET psLib, int i, char *sType1, char *sType2,
-                                 char *sType3, char *sType4, int *iPN, double *dPKp,
+                              double *dKpress, double *dRpress0, const char *sDescription);
+extern void ParmSetUpdateAngle(PARMSET psLib, int i, const typeStr sType1, const typeStr sType2, const typeStr sType3,
+                               double *dPKt, double *dPT0, const char *sDescription);
+extern void ParmSetUpdateTorsion(PARMSET psLib, int i, const typeStr sType1, const typeStr sType2,
+                                 const typeStr sType3, const typeStr sType4, int *iPN, double *dPKp,
                                  double *dPP0, double *dPScEE, double *dPScNB,
-                                 char *sDescription);
-extern void ParmSetUpdateImproper(PARMSET psLib, int i, char *sType1, char *sType2,
-                                  char *sType3, char *sType4, int *iPN, double *dPKp,
+                                 const char *sDescription);
+extern void ParmSetUpdateImproper(PARMSET psLib, int i, const typeStr sType1, const typeStr sType2,
+                                  const typeStr sType3, const typeStr sType4, int *iPN, double *dPKp,
                                   double *dPP0, double *dScEE, double *dScNB,
-                                  char *sDescription);
-extern void ParmSetUpdateHBond(PARMSET psLib, int i, char *sType1, char *sType2,
-                               double *dPA, double *dPB, char *sDescription);
+                                  const char *sDescription);
+extern void ParmSetUpdateHBond(PARMSET psLib, int i, const typeStr sType1, const typeStr sType2,
+                               double *dPA, double *dPB, const char *sDescription);
 
 extern void ParmSetNewAtoms(PARMSET psParmSet, int iCount);
 extern void ParmSetNewBonds(PARMSET psParmSet, int iCount);
-extern void ParmSetNewC4Pairwise(PARMSET psParmset, int iCount); //New
 extern void ParmSetNewAngles(PARMSET psParmSet, int iCount);
 extern void ParmSetNewTorsions(PARMSET psParmSet, int iCount);
 extern void ParmSetNewImpropers(PARMSET psParmSet, int iCount);

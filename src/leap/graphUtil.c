@@ -2,22 +2,6 @@
  *	File:	graphUtil.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -59,28 +43,28 @@
  *
  *	Find the shortest path between two atoms within a UNIT
  *	by generating a spanning tree from the first atom and move
- *	out until you hit the second atom.  Return TRUE if a path
- *	was found, otherwise FALSE.  Call the function fPCallback
+ *	out until you hit the second atom.  Return true if a path
+ *	was found, otherwise false.  Call the function fPCallback
  *	for each atom found.
  */
-BOOL
+bool
 bGraphUtilFindShortestPath( UNIT uUnit, ATOM aStart, ATOM aStop, 
-		void (*fPCallback)())
+		void (*fPCallback)(ATOM))
 {
 LOOP		lSpanning;
 ATOM		aCur;
-BOOL		bFound;
+bool		bFound;
 
-    bFound = FALSE;
+    bFound = false;
     lSpanning = lLoop( (OBJEKT)aStart, SPANNINGTREE );
     while ( (aCur = (ATOM)oNext(&lSpanning)) ) {
 	if ( aCur == aStop ) {
-	    bFound = TRUE;
+	    bFound = true;
 	    break;
 	}
     }
 
-	/* Now if bFound is TRUE then we found a path and use the */
+	/* Now if bFound is true then we found a path and use the */
 	/* back pointers that were setup in the spanning tree to */
 	/* find the shortest path */
 
@@ -118,7 +102,7 @@ typedef	struct	{
 
 typedef	struct	{
 		ATOM		aAtom;
-		BOOL		bInSmallRing;
+		bool		bInSmallRing;
 		} RINGOVERLAPt;
 
 typedef	struct	{
@@ -141,10 +125,10 @@ zGraphUtilDescribeRing( INTERNAL inRing )
 ATOM		aCur;
 STRING		sTemp;
 
-    PRINTF(( "Ring with %d atoms: ", iInternalRingSize(inRing) ));
+    PRINTF("Ring with %d atoms: ", iInternalRingSize(inRing) );
     InternalRingLoopAtoms(inRing);
     while ( (aCur = aInternalRingNextAtom(inRing)) ) {
-	PRINTF(( "       %s\n", sContainerFullDescriptor((CONTAINER)aCur,sTemp) ));
+	PRINTF("       %s\n", sContainerFullDescriptor((CONTAINER)aCur,sTemp) );
     }
 }
 
@@ -162,7 +146,7 @@ STRING		sTemp;
  *	is a minimal ring.
  *	On exit the ring in iBig will be minimal.
  */
-BOOL	
+bool	
 zbGraphUtilSeparate( INTERNAL iBig, int iBigIndex, 
 		INTERNAL iSmall, int iSmallIndex )
 {
@@ -180,10 +164,10 @@ STRING		sTemp, sA, sB;
 
 
     MESSAGEEXECUTE( {
-			MESSAGE(( "Seperating the following rings:\n" ));
+			MESSAGE("Seperating the following rings:\n" );
 			zGraphUtilDescribeRing(iBig);
 			zGraphUtilDescribeRing(iSmall);
-			MESSAGE(( "------------\n" ));
+			MESSAGE("------------\n" );
 		    } );
 
 	/* Allocate an array to keep track of ATOMs in the larger ring */
@@ -199,7 +183,7 @@ STRING		sTemp, sA, sB;
     for ( i=0; i<iInternalRingSize(iBig); i++ ) {
 	aAtom = aInternalRingNextAtom(iBig);
 	roPAtom->aAtom = aAtom;
-	roPAtom->bInSmallRing = FALSE;
+	roPAtom->bInSmallRing = false;
 	roPAtom++;
     }
 
@@ -211,24 +195,27 @@ STRING		sTemp, sA, sB;
     InternalRingLoopAtoms(iSmall);
     while ( (aAtom = aInternalRingNextAtom(iSmall)) ) {
 	roPAtom = PVAI( vaAtoms, RINGOVERLAPt, 0 );
-	for ( i=0; i<iVarArrayElementCount(vaAtoms); i++ ) {
+	for ( i=0; i<(int)iVarArrayElementCount(vaAtoms); i++ ) {
 	    if ( aAtom == roPAtom->aAtom ) {
-		roPAtom->bInSmallRing = TRUE;
+		roPAtom->bInSmallRing = true;
 		iOverlap++;
 	    }
 	    roPAtom++;
 	}
     }
-    if ( iOverlap < 2 ) return(FALSE);
+    if ( iOverlap < 2 ) return false;
 
 	/* Now find the two atoms that define the boundary where the */
 	/* larger ring separates from the smaller ring */
 
     roPFirst  = PVAI(vaAtoms,RINGOVERLAPt,0);
-    roPLast   = roPFirst + iVarArrayElementCount(vaAtoms);
+    roPLast   = roPFirst + (int)iVarArrayElementCount(vaAtoms);
     roPBefore = roPLast-1;
     roPCur    = roPFirst;
     roPAfter  = roPFirst+1;
+    roPAPrevNotInSmall = roPFirst; // FIXME: what to initialize as? -- JMK
+    roPA = roPFirst;               // FIXME
+    roPB = roPFirst;               // FIXME
     while ( roPCur < roPLast ) {
 
 		/* Check if ATOM at (i) is one of the boundary ATOMs */
@@ -259,11 +246,11 @@ STRING		sTemp, sA, sB;
     if ( roPAfter == roPLast ) roPAfter = roPFirst;
 
     if ( !roPAfter->bInSmallRing ) {
-	DFATAL(( "The ATOM after the first fused ATOM is not fused" ));
+	DFATAL("The ATOM after the first fused ATOM is not fused" );
     }
 
-    MESSAGE(( "The boundary atoms are: %s and %s\n",
-			sAtomName(roPA->aAtom), sAtomName(roPB->aAtom) ));
+    MESSAGE("The boundary atoms are: %s and %s\n",
+			sAtomName(roPA->aAtom), sAtomName(roPB->aAtom) );
 
 	/* Now find the shortest path between the two boundary ATOMs */
 	/* Generate a path from roPA->aAtom to roPB->aAtom */
@@ -273,12 +260,12 @@ STRING		sTemp, sA, sB;
     fBond = fAtomFindBondFlags( roPA->aAtom, roPAPrevNotInSmall->aAtom );
     AtomRemoveBond( roPA->aAtom, roPAPrevNotInSmall->aAtom );
     lSpanning = lLoop( (OBJEKT)roPB->aAtom, SPANNINGTREE );
-    MESSAGE(( "Searching for shortest path from %s to %s\n",
+    MESSAGE("Searching for shortest path from %s to %s\n",
 		sContainerFullDescriptor( (CONTAINER)roPB->aAtom, sB ),
-		sContainerFullDescriptor( (CONTAINER)roPA->aAtom, sA ) ));
+		sContainerFullDescriptor( (CONTAINER)roPA->aAtom, sA ) );
     while ( (aCur = (ATOM)oNext(&lSpanning)) ) {
-	MESSAGE(( "    found %s\n", 
-			sContainerFullDescriptor( (CONTAINER)aCur, sA ) ));
+	MESSAGE("    found %s\n", 
+			sContainerFullDescriptor( (CONTAINER)aCur, sA ) );
 	if ( aCur == roPA->aAtom ) break;
     }
     AtomBondToFlags( roPA->aAtom, roPAPrevNotInSmall->aAtom, fBond );
@@ -286,7 +273,7 @@ STRING		sTemp, sA, sB;
 	/* If the second ATOM in the shortest path is the same as */
 	/* roPAfter->aAtom then the rings do not need to be separated */
 
-    if ( roPAfter->aAtom == aAtomBackSpan(roPA->aAtom) ) return(FALSE);
+    if ( roPAfter->aAtom == aAtomBackSpan(roPA->aAtom) ) return false;
 
 	/* Now remove the ATOMs that are not on the boundary but are */
 	/* in the smaller ring from the bigger ring */
@@ -301,11 +288,11 @@ STRING		sTemp, sA, sB;
 	     roPCur != roPA &&
 	     roPCur != roPB ) {
 	    if ( bInternalRingRemoveAtom( iBig, roPCur->aAtom ) ) {
-		MESSAGE(( "Removed %s from the big ring\n", 
-				sContainerFullDescriptor((CONTAINER)roPCur->aAtom, sTemp ) ));
+		MESSAGE("Removed %s from the big ring\n", 
+				sContainerFullDescriptor((CONTAINER)roPCur->aAtom, sTemp ) );
 	    } else {
-		DFATAL(( "Atom: %s was not in big ring", 
-			sAtomName(roPCur->aAtom) ));
+		DFATAL("Atom: %s was not in big ring", 
+			sAtomName(roPCur->aAtom) );
 	    }
 	}
 	roPCur++;
@@ -316,20 +303,20 @@ STRING		sTemp, sA, sB;
 
     aCur = aAtomBackSpan(roPA->aAtom);
     while ( aCur != roPB->aAtom ) {
-	MESSAGE(( "Adding %s back to the big ring\n", 
-		sContainerFullDescriptor( (CONTAINER)aCur, sTemp ) ));
+	MESSAGE("Adding %s back to the big ring\n", 
+		sContainerFullDescriptor( (CONTAINER)aCur, sTemp ) );
 	InternalRingAddAtomAfter( iBig, aCur, roPB->aAtom );
 	aCur = aAtomBackSpan(aCur);
     }
 
     MESSAGEEXECUTE( {
-			MESSAGE(( "Result of seperation:\n" ));
+			MESSAGE("Result of seperation:\n" );
 			zGraphUtilDescribeRing(iBig);
 			zGraphUtilDescribeRing(iSmall);
-			MESSAGE(( "=============\n" ));
+			MESSAGE("=============\n" );
 		    } );
 
-    return(TRUE);
+    return true;
 }
 
 
@@ -378,12 +365,12 @@ LIST		lGroup1, lGroup2, lLarger, lSmaller;
 	lSmaller = lGroup2;
     }
 
-    MESSAGE(( "Concatenating ring group #%d to ring group #%d\n",
-		iSmaller, iLarger ));
-    MESSAGE(( "Ring group #%d has %d rings.\n",
-		iLarger, iListSize(lLarger) ));
-    MESSAGE(( "Ring group #%d has %d rings.\n",
-		iSmaller, iListSize(lSmaller) ));
+    MESSAGE("Concatenating ring group #%d to ring group #%d\n",
+		iSmaller, iLarger );
+    MESSAGE("Ring group #%d has %d rings.\n",
+		iLarger, iListSize(lLarger) );
+    MESSAGE("Ring group #%d has %d rings.\n",
+		iSmaller, iListSize(lSmaller) );
 
 		/* Change all of the ATOMs in the smaller ring */
 		/* group by putting them in the larger ring group */
@@ -399,7 +386,7 @@ LIST		lGroup1, lGroup2, lLarger, lSmaller;
     Destroy( (OBJEKT *) &lSmaller );
     *PVAI(vaRingGroup,LIST,iSmaller) = NULL;
 
-    return(iLarger);
+    return iLarger;
 }
 
 
@@ -459,7 +446,7 @@ INTERNAL	inRing;
 VARARRAY	vaRingGroups;
 LIST		lRingGroup;
 int		iRingGroupIndex;
-BOOL		bNewRingGroup;
+bool		bNewRingGroup;
 LISTLOOP	llRings;
 ATOM		aLast;
 VARARRAY	vaRingSort;
@@ -483,8 +470,8 @@ INTERNAL	inRingBig, inRingSmall;
     lAtoms = lLoop( (OBJEKT)uUnit, ATOMS );
     while ( (aFirst = (ATOM)oNext(&lAtoms)) ) {
 	if ( bAtomFlagsSet( aFirst, ATOMTOUCHED ) ) continue;
-	MESSAGE(( "Starting a new molecule at atom: %s\n",
-			sContainerFullDescriptor((CONTAINER)aFirst,sA) ));
+	MESSAGE("Starting a new molecule at atom: %s\n",
+			sContainerFullDescriptor((CONTAINER)aFirst,sA) );
 
 			/* First build a spanning tree to build all of the */
 			/* back pointers, also set the ATOMTOUCHED flag */
@@ -493,13 +480,13 @@ INTERNAL	inRingBig, inRingSmall;
 
 	lTemp = lLoop( (OBJEKT)aFirst, SPANNINGTREE );
 	while ( (aAtom = (ATOM)oNext(&lTemp)) ) {
-	    MESSAGE(( "Molecule part: %s   ", 
-		sContainerFullDescriptor((CONTAINER)aAtom,sA) ));
+	    MESSAGE("Molecule part: %s   ", 
+		sContainerFullDescriptor((CONTAINER)aAtom,sA) );
 	    if ( aAtomBackSpan(aAtom) == NULL ) {
-		MESSAGE(( "Points back to nowhere\n" ));
+		MESSAGE("Points back to nowhere\n" );
 	    } else {
-		MESSAGE(( "Points back to: %s\n", 
-			sAtomName(aAtomBackSpan(aAtom)) ));
+		MESSAGE("Points back to: %s\n", 
+			sAtomName(aAtomBackSpan(aAtom)) );
 	    }
 	    AtomSetFlags( aAtom, ATOMTOUCHED );
 	}
@@ -516,8 +503,8 @@ INTERNAL	inRingBig, inRingSmall;
 	LoopGetBond( &lTemp, &aA, &aB );
 	if ( ! ( aAtomBackSpan(aA) == aB ||
 		 aAtomBackSpan(aB) == aA ) ) {
-	    MESSAGE(( "Loop closing bond %s - %s\n", 
-			sAtomName(aA), sAtomName(aB) ));
+	    MESSAGE("Loop closing bond %s - %s\n", 
+			sAtomName(aA), sAtomName(aB) );
 	    bbTemp.aAtom1 = aA;
 	    bbTemp.aAtom2 = aB;
 	    bbTemp.fFlags = fAtomFindBondFlags( aA, aB );
@@ -531,9 +518,9 @@ INTERNAL	inRingBig, inRingSmall;
 	aA = PVAI(vaBrokenBonds,BROKENBONDt,i)->aAtom1;
 	aB = PVAI(vaBrokenBonds,BROKENBONDt,i)->aAtom2;
 
-	MESSAGE(( "Breaking bond between %s and %s\n",
+	MESSAGE("Breaking bond between %s and %s\n",
 			sContainerFullDescriptor((CONTAINER)aA,sA),
-			sContainerFullDescriptor((CONTAINER)aB,sB) ));
+			sContainerFullDescriptor((CONTAINER)aB,sB) );
 	AtomRemoveBond( aA, aB );
     }
 
@@ -544,9 +531,9 @@ INTERNAL	inRingBig, inRingSmall;
 	/* of rings, but are not minimal rings, the have to be separated */
 	/* from each other */
 
-    MESSAGE(( "There are %d broken bonds\n", 
-		iVarArrayElementCount(vaBrokenBonds) ));
-    for ( i=0; i<iVarArrayElementCount(vaBrokenBonds); i++ ) {
+    MESSAGE("There are %d broken bonds\n", 
+		(int)iVarArrayElementCount(vaBrokenBonds) );
+    for ( i=0; i<(int)iVarArrayElementCount(vaBrokenBonds); i++ ) {
 	aA = PVAI( vaBrokenBonds, BROKENBONDt, i )->aAtom1;
 	aB = PVAI( vaBrokenBonds, BROKENBONDt, i )->aAtom2;
 
@@ -554,9 +541,9 @@ INTERNAL	inRingBig, inRingSmall;
 		/* between aA and aB */
 		/* This will set the backpointers from (aB) back to (aA) */
 
-	MESSAGE(( "Tracing shortest path between: %s and %s\n",
+	MESSAGE("Tracing shortest path between: %s and %s\n",
 			sContainerFullDescriptor((CONTAINER)aA,sA), 
-			sContainerFullDescriptor((CONTAINER)aB,sB) ));
+			sContainerFullDescriptor((CONTAINER)aB,sB) );
 
 	lTemp = lLoop( (OBJEKT)aA, SPANNINGTREE );
 	while ( (aAtom = (ATOM)oNext(&lTemp)) ) {
@@ -590,12 +577,12 @@ INTERNAL	inRingBig, inRingSmall;
 		/* If no RingGroup was found then create a new one */
 
 	if ( iRingGroupIndex == -1 ) {
-	    iRingGroupIndex = iVarArrayElementCount(vaRingGroups);
+	    iRingGroupIndex = (int)iVarArrayElementCount(vaRingGroups);
 	    lRingGroup = (LIST)oCreate(LISTid);
-	    bNewRingGroup = TRUE;
+	    bNewRingGroup = true;
 	} else {
 	    lRingGroup = *PVAI(vaRingGroups,LIST,iRingGroupIndex);
-	    bNewRingGroup = FALSE;
+	    bNewRingGroup = false;
 	}
 	    
 		/* Now put the atoms into the ring in order of how */
@@ -605,8 +592,8 @@ INTERNAL	inRingBig, inRingSmall;
 	inRing = iInternalRing();
 	aLast = NULL;
 	for ( aAtom = aB; aAtom != NULL; aAtom = aAtomBackSpan(aAtom) ) {
-	    MESSAGE(( "Adding %s to ring\n",
-				sContainerFullDescriptor((CONTAINER)aAtom,sA) ));
+	    MESSAGE("Adding %s to ring\n",
+				sContainerFullDescriptor((CONTAINER)aAtom,sA) );
 	    InternalRingAddAtomAfter( inRing, aAtom, aLast );
 	    aLast = aAtom;
 	    AtomSetFlags( aAtom, ATOMTOUCHED2 );
@@ -624,12 +611,12 @@ INTERNAL	inRingBig, inRingSmall;
 
 	/* Rebuild the broken bonds */
 
-    MESSAGE(( "About to rejoin bonds\n" ));
-    for ( i=0; i<iVarArrayElementCount(vaBrokenBonds); i++ ) {
+    MESSAGE("About to rejoin bonds\n" );
+    for ( i=0; i<(int)iVarArrayElementCount(vaBrokenBonds); i++ ) {
 	aA = PVAI( vaBrokenBonds, BROKENBONDt, i )->aAtom1;
 	aB = PVAI( vaBrokenBonds, BROKENBONDt, i )->aAtom2;
-	MESSAGE(( "Rejoining bond between: %s - %s\n",
-			sAtomName(aA), sAtomName(aB) ));
+	MESSAGE("Rejoining bond between: %s - %s\n",
+			sAtomName(aA), sAtomName(aB) );
 	fFlags = PVAI( vaBrokenBonds, BROKENBONDt, i )->fFlags;
 	AtomBondToFlags( aA, aB, fFlags );
     }
@@ -637,26 +624,26 @@ INTERNAL	inRingBig, inRingSmall;
 	/* For debugging purposes print up a summary of the ring groups */
 
 #ifdef DEBUG
-    MESSAGE(( "There are total %d ring groups\n", 
-		iVarArrayElementCount(vaRingGroups) ));
-    for ( i=0; i<iVarArrayElementCount(vaRingGroups); i++ ) {
+    MESSAGE("There are total %d ring groups\n", 
+		(int)iVarArrayElementCount(vaRingGroups) );
+    for ( i=0; i<(int)iVarArrayElementCount(vaRingGroups); i++ ) {
 	if ( *PVAI(vaRingGroups,LIST,i) == NULL ) {
-	    MESSAGE(( "Ring group #%d is EMPTY\n", i ));
+	    MESSAGE("Ring group #%d is EMPTY\n", i );
 	} else {
 	    lRingGroup = *PVAI(vaRingGroups,LIST,i);
-	    MESSAGE(( "Ring group #%d has %d rings\n",
-			i, iListSize(lRingGroup) ));
+	    MESSAGE("Ring group #%d has %d rings\n",
+			i, iListSize(lRingGroup) );
 	}
     }
 #endif
 
 		/* Tease apart the rings within the ring groups */
 
-    for ( h=0; h<iVarArrayElementCount(vaRingGroups); h++ ) {
+    for ( h=0; h<(int)iVarArrayElementCount(vaRingGroups); h++ ) {
 	lRingGroup = *PVAI(vaRingGroups,LIST,h);
 	if ( lRingGroup != NULL ) {
 
-	    MESSAGE(( "About to sort rings for group: %d\n", h ));
+	    MESSAGE("About to sort rings for group: %d\n", h );
 
 			/* First sort the rings within the ring group */
 			/* so that we separate them in order */
@@ -671,16 +658,16 @@ INTERNAL	inRingBig, inRingSmall;
 		rsPCur++;
 	    }
 	    SortByInteger( PVAI(vaRingSort,RINGSORTt,0),
-				iVarArrayElementCount(vaRingSort),
+				(int)iVarArrayElementCount(vaRingSort),
 				sizeof(RINGSORTt),
 				&(PVAI(vaRingSort,RINGSORTt,0)->iSize),
-				FALSE );
+				false );
 
-	    MESSAGE(( "About to separate the rings.\n" ));
+	    MESSAGE("About to separate the rings.\n" );
 
-	    for ( i=0; i<iVarArrayElementCount(vaRingSort); i++ ) {
+	    for ( i=0; i<(int)iVarArrayElementCount(vaRingSort); i++ ) {
 		inRingBig = PVAI( vaRingSort, RINGSORTt, i )->inRing;
-		for ( j=i+1; j<iVarArrayElementCount(vaRingSort); j++ ) {
+		for ( j=i+1; j<(int)iVarArrayElementCount(vaRingSort); j++ ) {
 		    inRingSmall = PVAI( vaRingSort, RINGSORTt, j )->inRing;
 		    if ( zbGraphUtilSeparate( inRingBig, i, inRingSmall, j ) ) break;
 		}
@@ -693,7 +680,7 @@ INTERNAL	inRingBig, inRingSmall;
 		/* Do this by compacting the (vaRingGroups) VARARRAY */
 
     iPut = 0;
-    for ( i=0; i<iVarArrayElementCount(vaRingGroups); i++ ) {
+    for ( i=0; i<(int)iVarArrayElementCount(vaRingGroups); i++ ) {
 	if ( !*PVAI(vaRingGroups,LIST,i) ) continue;
 	*PVAI(vaRingGroups,LIST,iPut) = *PVAI(vaRingGroups,LIST,i);
 	iPut++;
@@ -725,7 +712,7 @@ LIST		lRingGroup;
 
 		/* Now destroy the lists, the ring groups */
 
-    for ( i=0; i<iVarArrayElementCount(*vaPRingGroup); i++ ) {
+    for ( i=0; i<(int)iVarArrayElementCount(*vaPRingGroup); i++ ) {
 	lRingGroup = *PVAI(*vaPRingGroup,LIST,i);
 	if ( lRingGroup != NULL ) 
 		Destroy( (OBJEKT *)&lRingGroup );

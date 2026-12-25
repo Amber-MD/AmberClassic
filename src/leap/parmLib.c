@@ -2,22 +2,6 @@
  *      File:   parmLib.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -51,7 +35,6 @@
 PARMLIB	GplDefaultParmLib = NULL;
 
 
-
 /*
  *================================================================
  *
@@ -66,18 +49,18 @@ PARMLIB	GplDefaultParmLib = NULL;
  *
  *	Check if the variable passed is a valid PARMLIB.
  */
-static BOOL
+static bool
 zbParmLibOk( PARMLIB pl )
 {
-BOOL		bOk;
+bool		bOk;
 
     bOk = ( pl != NULL );
 #if 0
     if ( !bOk ) {
-	VP0(( "There are no PARMSETs loaded!\n" ));
+	VP0("There are no PARMSETs loaded!\n" );
     }
 #endif
-    return(bOk);
+    return bOk;
 }
 
 
@@ -99,14 +82,14 @@ BOOL		bOk;
  *      Return a PARMLIB
  */
 PARMLIB
-plParmLibCreate()
+plParmLibCreate(void)
 {
 PARMLIB     plTemp;
 
-    MALLOC( plTemp, PARMLIB, sizeof(PARMLIBt) );
+    plTemp = (PARMLIB)CALLOC(sizeof(PARMLIBt) );
 
     plTemp->lParmSets = (LIST)oCreate(LISTid);
-    return(plTemp);
+    return plTemp;
 }
 
 
@@ -127,6 +110,7 @@ PARMSET		psSet;
 	ParmSetDestroy( &psSet );
     }
     Destroy( (OBJEKT *)&((*plPLib)->lParmSets) );
+    if ((*plPLib)->vaAuxParamDefs) VarArrayDestroy(&(*plPLib)->vaAuxParamDefs);
     FREE( *plPLib );
     *plPLib = NULL;
 }
@@ -176,17 +160,17 @@ ParmLibParmSetLoop( PARMLIB plLib )
  *	Author:	Christian Schafmeister (1991)
  *
  *      Return each PARMSET one at a time.
- *      Return FALSE if there are no more PARMSETs.
+ *      Return false if there are no more PARMSETs.
  */
-BOOL
+bool
 bParmLibNextParmSet( PARMLIB plLib, PARMSET *psPSet )
 {
     if ( !zbParmLibOk(plLib) ) 
-	return(FALSE);
+	return false;
     *psPSet = (PARMSET)oListNext(&(plLib->llParmSetLoop));
     if ( *psPSet == NULL ) 
-	return(FALSE);
-    return(TRUE);
+	return false;
+    return true;
 }
 
 

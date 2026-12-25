@@ -2,22 +2,6 @@
  *      File: oString.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -55,7 +39,7 @@
 #define OSTRING_H
 
 /*
------------------------------------------------------------------------
+--------------------------------------------------------------typedef struct  CONTAINERSTRUCT ---------
 
         Define object typedefs here.
         
@@ -63,7 +47,7 @@
         its first structure element.
 */
 
-typedef struct  {
+typedef struct OSTRINGSTRUCT {
 	OBJEKTt         oSuper;
 	int             iMaxLen;
 	char		*sString;
@@ -72,6 +56,20 @@ typedef struct  {
 typedef OSTRINGt	*OSTRING;
 
 
+
+#ifdef DEBUG
+static inline OSTRING string_from_string( OSTRING oS ) { return oS; }
+static inline OBJEKT objekt_from_string( OSTRING oS ) { return &(oS->oSuper); }
+static inline OSTRING string_from_objekt( OBJEKT o )
+        { assert(iObjectType(o)==OSTRINGid); return (OSTRING)o; }
+
+#define OSTRING_from(x) _Generic((x), \
+    OSTRING: string_from_string, \
+    OBJEKT: string_from_objekt \
+)(x)
+#else
+#define OSTRING_from(x) ((OSTRING)(x))
+#endif
 
 /*
 ======================================================================
@@ -88,7 +86,7 @@ typedef OSTRINGt	*OSTRING;
 /*      Define Create, Destroy, Describe methods */
 
 
-extern OSTRING	osOStringCreate();
+extern OSTRING	osOStringCreate(void);
 extern void	OStringDestroy(OSTRING *osPStr);
 extern void	OStringDescribe(OSTRING osStr);
 
@@ -98,8 +96,8 @@ extern void	OStringConcat(OSTRING osA, OSTRING osB);
 extern OSTRING	osOStringDuplicate( OSTRING os );
 
 #define iOStringCompare( OS1, OS2 )     \
-( strcmp( ((OSTRING)OS1)->sString, ((OSTRING)OS2)->sString )
-#define sOString( OS )  ( ((OSTRING)OS)->sString ? ((OSTRING)OS)->sString : "" )
+   strcmp( sOString(OS1)->sString, sOString(OS2)->sString )
+#define sOString( OS )  ( OSTRING_from(OS)->sString ? OSTRING_from(OS)->sString : "" )
 
 
 #endif /* OSTRING_H */

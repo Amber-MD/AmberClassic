@@ -2,22 +2,6 @@
  *      File: oDouble.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -59,14 +43,26 @@
 */
 
 
-typedef struct  {
+typedef struct ODOUBLESTRUCT {
 	OBJEKTt         oSuper;
 	double          dValue;
 } ODOUBLEt;
 
 typedef ODOUBLEt	*ODOUBLE;
 
+#ifdef DEBUG
+static inline ODOUBLE double_from_double( ODOUBLE oD ) { return oD; }
+static inline OBJEKT objekt_from_double( ODOUBLE oD ) { return &(oD->oSuper); }
+static inline ODOUBLE double_from_objekt( OBJEKT o )
+        { assert(iObjectType(o)==ODOUBLEid); return (ODOUBLE)o; }
 
+#define ODOUBLE_from(x) _Generic((x), \
+    ODOUBLE: double_from_double, \
+    OBJEKT: double_from_objekt \
+)(x)
+#else
+#define ODOUBLE_from(x) ((ODOUBLE)(x))
+#endif
 
 /*
 ======================================================================
@@ -83,13 +79,13 @@ typedef ODOUBLEt	*ODOUBLE;
 /*      Define Create, Destroy, Describe methods */
 
 
-extern ODOUBLE		odODoubleCreate();
+extern ODOUBLE		odODoubleCreate(void);
 extern void		ODoubleDestroy(ODOUBLE *odPDbl);
 extern void		ODoubleDescribe(ODOUBLE odDbl);
 extern ODOUBLE		odODoubleDuplicate( ODOUBLE od );
 
-#define dODouble( OD )  ( ((ODOUBLE)OD)->dValue )
-#define ODoubleSet( OD, V ) ( ((ODOUBLE)OD)->dValue = (V) )
+#define dODouble( OD )  (ODOUBLE_from(OD)->dValue )
+#define ODoubleSet( OD, V ) ( ODOUBLE_from(OD)->dValue = (V) )
 
 
 #endif /* ODOUBLE_H */

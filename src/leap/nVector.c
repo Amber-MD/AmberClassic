@@ -2,22 +2,6 @@
  *      File:   nVector.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -60,23 +44,10 @@ NVECTOR nvNew;
                 /* one integer to store the number of elements */
 
 
-    MESSAGE(( "|||About to MALLOC nvNew\n" ));
-    TESTMEMORY();
-    MESSAGE(( "|||Passed\n" ));
-    MALLOC( nvNew, NVECTOR, sizeof(NVECTORt) + sizeof(double)*iElements-1 );
-    MESSAGE(( "|||Just MALLOC nvNew\n" ));
-    TESTMEMORY();
-    MESSAGE(( "|||Passed\n" ));
-
+    nvNew = (NVECTOR)MALLOC(sizeof(NVECTORt) + sizeof(double)*iElements-1 );
     nvNew->iSize = iElements;
-    MESSAGE(( "|||Just set number of elements\n" ));
-    TESTMEMORY();
-    MESSAGE(( "|||Passed\n" ));
     NVectorZero(nvNew);
-    MESSAGE(( "|||Just NVectorZero\n" ));
-    TESTMEMORY();
-    MESSAGE(( "|||Passed\n" ));
-    return(nvNew);
+    return nvNew;
 }
 
 
@@ -112,7 +83,7 @@ NVECTOR         nvNew;
     nvNew = nvNVectorCreate(iNVectorSize(nvVector));
     for ( i=0; i<iNVectorSize(nvVector); i++ ) 
         NVectorSetElement( nvNew, i, dNVectorElement( nvVector, i ) );
-    return(nvNew);
+    return nvNew;
 }
 
 
@@ -182,10 +153,10 @@ NVectorDescribe( NVECTOR nvVector )
 {
 int             i;
 
-    PRINTF(( "NVECTOR length=%d\n", iNVectorSize(nvVector) ));
+    PRINTF("NVECTOR length=%d\n", iNVectorSize(nvVector) );
     for ( i=0; i<iNVectorSize(nvVector); i++ ) 
-        PRINTF_NO_PREFIX(( "---[%d] = %lf\n", i, dNVectorElement(nvVector,i) ));
-    PRINTF_NO_PREFIX(( "\n" ));
+        PRINTF_NO_PREFIX("---[%d] = %lf\n", i, dNVectorElement(nvVector,i) );
+    PRINTF_NO_PREFIX("\n" );
 }
 
 
@@ -272,7 +243,7 @@ double          dDot;
     dDot = 0.0;
     for ( i=0; i<iNVectorSize(nvX); i++ )
         dDot += dNVectorElement( nvX, i ) * dNVectorElement( nvY, i );
-    return(dDot);
+    return dDot;
 }
 
 

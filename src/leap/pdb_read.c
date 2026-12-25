@@ -29,7 +29,10 @@ pdb_read_record(FILE *f)
         register struct pdb_sheet       *sh;
         register pdb_residue    *sha0, *sha1;
 
-                memset( &r, 0, sizeof(r) );
+        memset( &r, 0, sizeof(r) );
+#ifdef DEBUG
+        memset( buffer, ' ', sizeof(buffer) );
+#endif
 
         if (fgets(buffer, PDB_BUFSIZ, f) == NULL) {
                 /* at eof or error - default to eof */
@@ -105,11 +108,20 @@ pdb_read_record(FILE *f)
                         r.record_type = PDB_HET;
                 else if (STREQN(buffer + 1, "eli", 3))
                         r.record_type = PDB_HELIX;
+                else if (STREQN(buffer + 1, "etn", 3))
+                        r.record_type = PDB_HETNAM;
+                else if (STREQN(buffer + 1, "ets", 3))
+                        r.record_type = PDB_HETSYN;
                 break;
 
         case 'j':
                 if (STREQN(buffer + 1, "rnl", 3))
                         r.record_type = PDB_JRNL;
+                break;
+
+        case 'l':
+                if (STREQN(buffer + 1, "ink", 3))
+                        r.record_type = PDB_LINK;
                 break;
 
         case 'm':
@@ -231,8 +243,8 @@ HETATMA4CPY MG    MG 1A60P     323.184 175.418 297.328  1.00 30.00          MG
 ATOM  33998  CG  LYSag 338     210.492 325.105 205.495  1.00 43.06           C
 */
                 /* Default is hybrid36, which by design supports all standard integers */
-                int atom_overflow = isdigit(buffer[11]);
-                int residue_overflow = isdigit(buffer[26]);
+                int atom_overflow = isdigit((unsigned char)buffer[11]);
+                int residue_overflow = isdigit((unsigned char)buffer[26]);
                 r.pdb.atom.leap_expanded = atom_overflow || residue_overflow;
                 if (atom_overflow  &&  !residue_overflow) {
                         fmt = "%6 %6d%4s%c%3s%2c%4d%c   %8f%8f%8f%6f%6f          %2s%2s";
@@ -317,6 +329,12 @@ ATOM  33998  CG  LYSag 338     210.492 325.105 205.495  1.00 43.06           C
                         &r.pdb.het.het_grp.chain_id, &r.pdb.het.het_grp.seq_num,
                         &r.pdb.het.het_grp.insert_code, &r.pdb.het.num_atoms,
                         r.pdb.het.text);
+                break;
+
+        case PDB_HETNAM:
+        case PDB_HETSYN:
+                pdb_sscanf(buffer, fmt, &r.pdb.hetnam.serial_num,
+                        r.pdb.hetnam.het_id,r.pdb.hetnam.desc,r.pdb.hetnam.extra);
                 break;
 
         case PDB_MASTER:
@@ -427,34 +445,56 @@ ATOM  33998  CG  LYSag 338     210.492 325.105 205.495  1.00 43.06           C
         case PDB_SSBOND:
                 pdb_sscanf(buffer, fmt, &r.pdb.ssbond.seq_num,
                         r.pdb.ssbond.residues[0].name,
-                        &r.pdb.ssbond.residues[0].chain_id,
+                        r.pdb.ssbond.residues[0].chain_id,
                         &r.pdb.ssbond.residues[0].seq_num,
                         &r.pdb.ssbond.residues[0].insert_code,
                         r.pdb.ssbond.residues[1].name,
-                        &r.pdb.ssbond.residues[1].chain_id,
+                        r.pdb.ssbond.residues[1].chain_id,
                         &r.pdb.ssbond.residues[1].seq_num,
                         &r.pdb.ssbond.residues[1].insert_code,
-                        r.pdb.ssbond.comment);
+                        r.pdb.link.symop[0],
+                        r.pdb.link.symop[1],
+                        &r.pdb.link.distance);
+                break;
+
+        case PDB_LINK:
+                pdb_sscanf(buffer, fmt,
+                        r.pdb.link.name[0],
+                        &r.pdb.link.alt_loc[0],
+                        r.pdb.link.residues[0].name,
+                        r.pdb.link.residues[0].chain_id,
+                        &r.pdb.link.residues[0].seq_num,
+                        &r.pdb.link.residues[0].insert_code,
+                        r.pdb.link.name[1],
+                        &r.pdb.link.alt_loc[1],
+                        r.pdb.link.residues[1].name,
+                        r.pdb.link.residues[1].chain_id,
+                        &r.pdb.link.residues[1].seq_num,
+                        &r.pdb.link.residues[1].insert_code,
+                        r.pdb.link.symop[0],
+                        r.pdb.link.symop[1],
+                        &r.pdb.link.distance);
                 break;
 
         case PDB_TER:
-        {
-                /* Default is hybrid36, which by design supports all standard integers */
-                int atom_overflow = isdigit(buffer[11]);
-                int residue_overflow = isdigit(buffer[26]);
-                if (atom_overflow  &&  !residue_overflow) {
-                        fmt = "%6 %6h%5 %3s%2c%4d%c";
-                } else if (!atom_overflow  &&  residue_overflow) {
-                        fmt = "%6 %5h%6 %3s%2c%5d%c";
-                } else if (atom_overflow  &&  residue_overflow) {
-                        fmt = "%6 %6h%5 %3s%2c%5d%c";
+                if (strlen(buffer)>26) {
+                    /* Default is hybrid36, which by design supports all standard integers */
+                    int atom_overflow = isdigit((unsigned char)buffer[11]);
+                    int residue_overflow = isdigit((unsigned char)buffer[26]);
+                    if (atom_overflow  &&  !residue_overflow) {
+                            fmt = "%6 %6h%5 %3s%2c%4d%c";
+                    } else if (!atom_overflow  &&  residue_overflow) {
+                            fmt = "%6 %5h%6 %3s%2c%5d%c";
+                    } else if (atom_overflow  &&  residue_overflow) {
+                            fmt = "%6 %6h%5 %3s%2c%5d%c";
+                    }
                 }
                 pdb_sscanf(buffer, fmt, &r.pdb.ter.serial_num,
                         r.pdb.ter.residue.name, &r.pdb.ter.residue.chain_id,
                         &r.pdb.ter.residue.seq_num,
                         &r.pdb.ter.residue.insert_code);
                 break;
-        }
+
         case PDB_TURN:
                 pdb_sscanf(buffer, fmt, &r.pdb.turn.seq_num, r.pdb.turn.id,
                         r.pdb.turn.residues[0].name,

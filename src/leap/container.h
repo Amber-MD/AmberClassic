@@ -2,22 +2,6 @@
  *      File: container.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -58,7 +42,7 @@
 # include       "displayer.h"
 # include       "matrix.h"
 # include       "stringExtra.h"
-
+# include       "list.h"
 
 /*
  *-----------------------------------------------------------------------
@@ -67,6 +51,15 @@
  *        
  *        Object typedef MUST include the superclass object as
  *        its first structure element.
+ *
+ *        nPListNode tracks the "owner" list node. This is to speed up
+ *        RESIDUE and ATOM access for deletion in large structures, which
+ *        otherwise must traverse the entire list to find the node.
+ *        This is set only in ListDuplicate() because molecular and
+ *        solvent box UNITs are created with duplication. This
+ *        is the only safe way to define "owner". UNITs read directly
+ *        from files will not have the node cache, and will fall back
+ *        to list traversal if needed.
  */
 
 
@@ -77,21 +70,48 @@ typedef char    CONTAINERNAMEt[CONTAINERNAMELEN];
 typedef struct  CONTAINERSTRUCT {
         OBJEKTt                 oHeader;
         struct CONTAINERSTRUCT  *cCopy;
-        CONTAINERNAMEt          sName;
         struct CONTAINERSTRUCT  *cContainedBy;
-        int                     iNextChildsSequence;
+        struct CONTAINERSTRUCT  *cLoopNext;     /* Used for LOOPing over DIRECTCONTENTSBYSEQNUM */
+        struct NodeStruct       *nPListNode;  // points to member node in parent's lContents
+        LIST                    lContents;
+#ifdef ENABLE_GUI
         DISPLAYER               dDisp;
+#endif
+        CONTAINERNAMEt          sName;
         int                     iTempInt;
-        int                     iSequence;
-        struct CONTAINERSTRUCT  *cLoopNext;     /* Used for LOOPing */
-        OBJEKT                  lContents;
+        uint32_t                iNextChildsSequence;
+        uint32_t                iSequence;
 } CONTAINERt;
 
 typedef CONTAINERt      *CONTAINER;
 
+#ifdef DEBUG
+static inline CONTAINER container_from_objekt(OBJEKT o, const char *f ,int l) {
+  if (!o) return NULL;
+  assert_loc( bObjectInClass( o, CONTAINERid ),f,l);
+  return (CONTAINER)o;
+}
+static inline CONTAINER container_from_genp(void *p, const char *f,int l) {
+  if (!p) return NULL;
+  assert_loc(bIsObjekt(p),f,l);
+  assert_loc(bObjectInClass((OBJEKT)p,CONTAINERid),f,l);
+  return (CONTAINER)p;
+}
+static inline CONTAINER container_from_container(CONTAINER c, const char *f, int l) { return c; }
+static inline OBJEKT objekt_from_container(CONTAINER c) { return c ? &(c->oHeader) : NULL; }
 
-
-
+#define CONTAINER_from(x) _Generic((x), \
+    OBJEKT: container_from_objekt, \
+    CONTAINER: container_from_container, \
+    MOLECULE: container_from_molecule, \
+    UNIT: container_from_unit, \
+    RESIDUE: container_from_residue, \
+    ATOM: container_from_atom, \
+    GENP: container_from_genp \
+)(x,__FILE__,__LINE__)
+#else
+#define CONTAINER_from(x) ((CONTAINER)(x))
+#endif
 
 /*
 ======================================================================
@@ -104,56 +124,65 @@ typedef CONTAINERt      *CONTAINER;
         of this class that it will eventually make it into these routines.
 */
 
+#ifdef ENABLE_GUI
+#define CDU(c)  ContainerDisplayerUpdate(CONTAINER_from(c))
+#else
+#define ContainerDisplayerUpdate(c)
+#define CDU(c) ((void)0)
+#endif
 
-#define CDU(c)  ContainerDisplayerUpdate((CONTAINER)c)
-
-#define sContainerName( c )     ( ((CONTAINER)c)->sName )
-#define ContainerSetName( c, n ) ( StringCopyMax( ((CONTAINER)c)->sName, n,\
+#define sContainerName( c )     ( CONTAINER_from(c)->sName )
+#define ContainerSetName( c, n ) ( StringCopyMax( CONTAINER_from(c)->sName, n,\
                                         sizeof(CONTAINERNAMEt) ),CDU(c) )
-#define cContainerWithin( c )   ( ((CONTAINER)c)->cContainedBy )
-#define ContainerSetWithin( c, w ) (((CONTAINER)c)->cContainedBy = w,CDU(c) )
-#define cContainerContents( c )    (((CONTAINER)c)->lContents)
+#define cContainerWithin( c )   ( CONTAINER_from(c)->cContainedBy )
+#define ContainerSetWithin( c, w ) (CONTAINER_from(c)->cContainedBy = w,CDU(c) )
+#define cContainerContents( c )    (CONTAINER_from(c)->lContents)
+
 #define iContainerNumberOfChildren(c) (iListSize(cContainerContents(c)))
+// Convenience speed-up to grab the first object in a single-element container // JMK
+#define oContainerFirstObject( c ) (LIST_from(cContainerContents(c))->nPFirstNode->PObject)
+#define oContainerLastObject( c ) (LIST_from(cContainerContents(c))->nPLastNode->PObject)
 
 
                 /* If the copy is NULL then return the original */
                 /* otherwise return the copy                    */
 #define cContainerCopyPointer( c ) \
-( c == NULL ? NULL : ( ((((CONTAINER)c)->cCopy)!=NULL) ? \
-(CONTAINER)(((CONTAINER)c)->cCopy) : ((CONTAINER)c) ))
+( c == NULL ? NULL : ( ((CONTAINER_from(c)->cCopy)!=NULL) ? \
+(CONTAINER)(CONTAINER_from(c)->cCopy) : CONTAINER_from(c) ))
 
-#define ContainerSetCopyPointer( c, n )   (((CONTAINER)c)->cCopy=n)
+#define ContainerSetCopyPointer( c, n )   (CONTAINER_from(c)->cCopy=n)
 
-#define ContainerSetTempInt(c,i)        (((CONTAINER)(c))->iTempInt = i )
-#define iContainerTempInt(c)            (((CONTAINER)(c))->iTempInt)
-#define iContainerSequence( c )         (((CONTAINER)c)->iSequence)
-#define ContainerSetSequence( c,xn )    (((CONTAINER)c)->iSequence = xn,CDU(c))
+#define ContainerSetTempInt(c,i)        (CONTAINER_from(c)->iTempInt = i )
+#define iContainerTempInt(c)            (CONTAINER_from(c)->iTempInt)
+#define iContainerSequence( c )         (CONTAINER_from(c)->iSequence)
+#define ContainerSetSequence( c,xn )    (CONTAINER_from(c)->iSequence = xn,CDU(c))
 #define iContainerNextChildsSequenceInc( c ) \
-        (((CONTAINER)(c))->iNextChildsSequence++)
+        (CONTAINER_from(c)->iNextChildsSequence++)
 #define iContainerNextChildsSequence( c ) \
-        (((CONTAINER)(c))->iNextChildsSequence)
+        (CONTAINER_from(c)->iNextChildsSequence)
 #define ContainerSetNextChildsSequence( c, i ) \
-        (((CONTAINER)(c))->iNextChildsSequence = i,CDU(c))
+        (CONTAINER_from(c)->iNextChildsSequence = i,CDU(c))
 
 
-#define ContainerSetLoopNext( c, n )    ( ((CONTAINER)(c))->cLoopNext = n )
-#define cContainerLoopNext(c)           ( ((CONTAINER)(c))->cLoopNext )
+#define ContainerSetLoopNext( c, n )    ( CONTAINER_from(c)->cLoopNext = n )
+#define cContainerLoopNext(c)           ( CONTAINER_from(c)->cLoopNext )
 
-#define dContainerDisplayer(c)  (((CONTAINER)c)->dDisp)
+#define dContainerDisplayer(c)  (CONTAINER_from(c)->dDisp)
 
+#define sFullDescriptor(x,s) sContainerFullDescriptor(CONTAINER_from(x),s)
 
 extern CONTAINER        cContainerCreate( int iType );
 extern void             ContainerDestroy( CONTAINER *cPContainer );
 extern void             ContainerDescribe( CONTAINER cContainer  ) ;
 extern void             ContainerAdd( CONTAINER cContainer, OBJEKT oObject );
-extern BOOL             bContainerRemove( CONTAINER cContainer, 
+extern bool             bContainerRemove( CONTAINER cContainer, 
                                 OBJEKT oObject );
 extern CONTAINER        cContainerDuplicate( CONTAINER cOld );
 extern void             ContainerResetPointers( CONTAINER cContainer );
 extern CONTAINER        cContainerFindSequence( CONTAINER cCont, 
                                 int iContainerType, int iSeq );
 extern CONTAINER        cContainerFindName( CONTAINER cCont, 
-                                int iContainerType, char *sName );
+                                int iContainerType, const char *sName );
 extern VECTOR           vContainerGeometricCenter( CONTAINER cCont );
 extern void             ContainerBoundingBox( CONTAINER cCont, 
                                 VECTOR *vPMin, VECTOR *vPMax );
@@ -178,19 +207,23 @@ extern char             *sContainerFullDescriptor( CONTAINER cCont,
                                 char *sFullDesc );
 extern void             ContainerCheck( CONTAINER cCont, int *iPErrors, 
                                 int *iPWarnings );
-extern BOOL             bContainerContainedBy( CONTAINER cIn, CONTAINER cOut );
+extern bool             bContainerContainedBy( CONTAINER cIn, CONTAINER cOut );
 extern void             ContainerYouAreBeingRemoved( CONTAINER cCont ) ;
 extern void             ContainerIAmBeingRemoved( CONTAINER cCont, 
                                 CONTAINER cRemoved );
 extern void             ContainerSetAttribute( CONTAINER cCont, 
                                 STRINGref sAttribute, OBJEKT oValue );
+extern OBJEKT           oContainerGetAttribute( CONTAINER cCont,
+                                STRINGref sAttribute );
 extern void             ContainerTotalCharge( CONTAINER cCont, 
                                 double *dPCharge, double *dPPertCharge );
+#ifdef ENABLE_GUI
 extern void             ContainerDisplayerUpdate( CONTAINER cCont );
 extern void             ContainerTreeMakeInsensitive( CONTAINER cCont );
 extern void             ContainerTreeMakeSensitive( CONTAINER cCont );
+#endif
 extern void             ContainerResetAllCopyPointers( CONTAINER cTop );
-extern BOOL             bContainerSpaceConflict( CONTAINER cCont1, 
+extern bool             bContainerSpaceConflict( CONTAINER cCont1, 
                                 CONTAINER cCont2 );
 
 

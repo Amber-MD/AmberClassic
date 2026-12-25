@@ -2,22 +2,6 @@
  *      File: oDouble.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -60,13 +44,13 @@
  *      Create an ODOUBLE
  */
 ODOUBLE 
-odODoubleCreate()
+odODoubleCreate(void)
 {
 ODOUBLE         odNew;
 
-    MALLOC( odNew, ODOUBLE, sizeof(ODOUBLEt) );
+    odNew = (ODOUBLE)MALLOC(sizeof(ODOUBLEt) );
 
-    return(odNew);
+    return odNew;
 }
 
 
@@ -100,7 +84,7 @@ void
 ODoubleDescribe( ODOUBLE odDbl )
 {
 
-    VP0(( "%lf\n", dODouble(odDbl) ));
+    VP0("%lf\n", dODouble(odDbl) );
 }
 
 
@@ -122,6 +106,6 @@ ODOUBLE odNew;
 
     odNew = (ODOUBLE)oCreate(ODOUBLEid);
     ODoubleSet( odNew, dODouble(od) );
-    return(odNew);
+    return odNew;
 }
 

@@ -43,14 +43,14 @@ static int      gl_tab(char *buf, int offset, int *loc);
 
 /********************* exported interface ********************************/
 
-char           *tl_getline();		/* read a line of input */
+char           *tl_getline(char *prompt);		/* read a line of input */
 void            gl_setwidth(int w);		/* specify width of screen */
 void            gl_histadd(char *buf);		/* adds entries to hist */
 
-void		gl_strwidth(size_t (*func)());		/* to bind gl_strlen */
+void		gl_strwidth(size_t (*func)(const char *));		/* to bind gl_strlen */
 
-int 		(*gl_in_hook)() = 0;
-int 		(*gl_out_hook)() = 0;
+int 		(*gl_in_hook)(char *) = 0;
+int 		(*gl_out_hook)(char *) = 0;
 int 		(*gl_tab_hook)(char *, int, int *) = gl_tab;
 
 /******************** internal interface *********************************/
@@ -74,11 +74,11 @@ static char     gl_suspc = 0;		/* keyboard SIGTSTP char */
 static char     gl_dsuspc = 0;		/* delayed SIGTSTP char */
 static int      gl_search_mode = 0;	/* search mode flag */
 
-static void     gl_init();		/* prepare to edit a line */
-static void     gl_cleanup();		/* to undo gl_init */
-static void     gl_char_init();		/* get ready for no echo input */
-static void     gl_char_cleanup();	/* undo gl_char_init */
-static size_t 	(*gl_strlen)() = (size_t(*)())strlen; 
+static void     gl_init(void);		/* prepare to edit a line */
+static void     gl_cleanup(void);		/* to undo gl_init */
+static void     gl_char_init(void);		/* get ready for no echo input */
+static void     gl_char_cleanup(void);	/* undo gl_char_init */
+static size_t 	(*gl_strlen)(const char *) = strlen; 
 					/* returns printable prompt width */
 
 static void     gl_addchar(int c);		/* install specified char */
@@ -86,23 +86,23 @@ static void     gl_del(int loc);		/* del, either left (-1) or cur (0) */
 static void     gl_error(char *buf);		/* write error msg and die */
 static void     gl_fixup(char *prompt, int change, int cursor);
 					/* fixup state variables and screen */
-static int      gl_getc();		/* read one char from terminal */
+static int      gl_getc(void);		/* read one char from terminal */
 static void     gl_kill(int pos);		/* delete to EOL */
-static void     gl_newline();		/* handle \n or \r */
+static void     gl_newline(void);		/* handle \n or \r */
 static void     gl_putc(int c);		/* write one char to terminal */
 static void     gl_puts(char *buf);		/* write a line to terminal */
-static void     gl_redraw();		/* issue \n and redraw all */
-static void     gl_transpose();		/* transpose two chars */
-static void     gl_yank();		/* yank killed text */
+static void     gl_redraw(void);		/* issue \n and redraw all */
+static void     gl_transpose(void);		/* transpose two chars */
+static void     gl_yank(void);		/* yank killed text */
 static void     gl_word(int direction);		/* move a word */
 
-static void     hist_init();	/* initializes hist pointers */
-static char    *hist_next();	/* return ptr to next item */
-static char    *hist_prev();	/* return ptr to prev item */
+static void     hist_init(void);	/* initializes hist pointers */
+static char    *hist_next(void);	/* return ptr to next item */
+static char    *hist_prev(void);	/* return ptr to prev item */
 static char    *hist_save(char *p);	/* makes copy of a string, without NL */
 
 static void     search_addchar(int c);	/* increment search string */
-static void     search_term();		/* reset with current contents */
+static void     search_term(void);		/* reset with current contents */
 static void     search_back(int new_search);		/* look back for current string */
 static void     search_forw(int new_search);		/* look forw for current string */
 
@@ -152,7 +152,7 @@ struct termio   new_termio, old_termio;
 #endif	/* unix */
 
 static void
-gl_char_init()			/* turn off input echo */
+gl_char_init(void)			/* turn off input echo */
 {
 #ifdef unix
 #ifdef POSIX
@@ -205,7 +205,7 @@ gl_char_init()			/* turn off input echo */
 }
 
 static void
-gl_char_cleanup()		/* undo effects of gl_char_init */
+gl_char_cleanup(void)		/* undo effects of gl_char_init */
 {
 #ifdef unix
 #ifdef POSIX 
@@ -241,7 +241,7 @@ pc_keymap(int c)
 #endif /* MSDOS || __EMCX__ */
 
 static int
-gl_getc()
+gl_getc(void)
 /* get a character without echoing it to screen */
 {
     int             c;
@@ -315,7 +315,7 @@ gl_error(char *buf)
 }
 
 static void
-gl_init()
+gl_init(void)
 /* set up variables and terminal */
 {
     if (gl_init_done < 0) {		/* -1 only on startup */
@@ -329,7 +329,7 @@ gl_init()
 }
 
 static void
-gl_cleanup()
+gl_cleanup(void)
 /* undo effects of gl_init, as necessary */
 {
     if (gl_init_done > 0)
@@ -490,7 +490,9 @@ tl_getline(char *prompt)
 #endif
                     if (sig != 0) {
 	                gl_cleanup();
+#ifdef _POSIX_SOURCE
 	                kill(0, sig);
+#endif
 	                gl_init();
 	                gl_redraw();
 			c = 0;
@@ -529,7 +531,7 @@ gl_addchar(int c)
 }
 
 static void
-gl_yank()
+gl_yank(void)
 /* adds the kill buffer to the input buffer at current location */
 {
     int  i, len;
@@ -560,7 +562,7 @@ gl_yank()
 }
 
 static void
-gl_transpose()
+gl_transpose(void)
 /* switch character under cursor and to left of cursor */
 {
     int    c;
@@ -576,7 +578,7 @@ gl_transpose()
 }
 
 static void
-gl_newline()
+gl_newline(void)
 /*
  * Cleans up entire line before returning to caller. A \n is appended.
  * If line longer than screen, we redraw starting at beginning
@@ -655,7 +657,7 @@ gl_word(int direction)
 }
 
 static void
-gl_redraw()
+gl_redraw(void)
 /* emit a newline, reset and redraw prompt and current input line */
 {
     if (gl_init_done > 0) {
@@ -805,7 +807,7 @@ gl_tab(char *buf, int offset, int *loc)
 /******************* strlen stuff **************************************/
 
 void 
-gl_strwidth(size_t (*func)())
+gl_strwidth(size_t (*func)(const char *))
 {
     if (func != 0) {
 	gl_strlen = func;
@@ -822,7 +824,7 @@ static int      hist_pos = 0, hist_last = 0;
 static char    *hist_buf[HIST_SIZE];
 
 static void
-hist_init()
+hist_init(void)
 {
     int i;
 
@@ -864,7 +866,7 @@ gl_histadd(char *buf)
 }
 
 static char *
-hist_prev()
+hist_prev(void)
 /* loads previous hist entry into input buffer, sticks on first */
 {
     char *p = 0;
@@ -882,7 +884,7 @@ hist_prev()
 }
 
 static char *
-hist_next()
+hist_next(void)
 /* loads next hist entry into input buffer, clears on last */
 {
     char *p = 0;
@@ -908,7 +910,7 @@ hist_save(char *p)
 
     if (nl) {
         if ((s = malloc(len)) != 0) {
-            strncpy(s, p, len-1);
+            memcpy(s, p, len-1);
 	    s[len-1] = 0;
 	}
     } else {
@@ -989,7 +991,7 @@ search_addchar(int c)
 }
 
 static void     
-search_term()
+search_term(void)
 {
     gl_search_mode = 0;
     if (gl_buf[0] == 0)		/* not found, reset hist list */

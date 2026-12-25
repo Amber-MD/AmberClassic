@@ -2,22 +2,6 @@
  *	File:	utilWrapRes.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -85,23 +69,23 @@ int		iStart, iStop, i;
  *	Author:	Christian Schafmeister (1991)
  *
  *	Read a single resource from the input file.
- *	Return FALSE if there are no more.
+ *	Return false if there are no more.
  */
-BOOL	bReadResource( fIn, sResource )
+bool	bReadResource( fIn, sResource )
 FILE*		fIn;
 LONGSTRING	sResource;
 {
 LONGSTRING	sLine;
 int		i, j;
-BOOL		bOnlySpaces;
+bool		bOnlySpaces;
 
 
     strcpy( sResource, "" );
     do {
 	fgets( sLine, MAX_LONG_STRING, fIn );
-	if ( feof(fIn) ) return(FALSE);
+	if ( feof(fIn) ) return false;
 
-        bOnlySpaces = TRUE;
+        bOnlySpaces = true;
 
 		/* Look for comment characters */
 	for ( i=0; i<strlen(sLine); i++ ) {
@@ -115,7 +99,7 @@ BOOL		bOnlySpaces;
 		break;
 	    }
 
-	    if ( sLine[i] != ' ' && sLine[i] != '\t' ) bOnlySpaces = FALSE;
+	    if ( sLine[i] != ' ' && sLine[i] != '\t' ) bOnlySpaces = false;
 
 		/* Insert '\\' infront of every double quote */
 	    if ( sLine[i] == '"' ) {
@@ -137,29 +121,26 @@ BOOL		bOnlySpaces;
 
     } while ( 1==1 );
 
-    return(TRUE);
+    return true;
 }
 
 
 
 
 
-void main( argc, argv )
-int		argc;
-char*		argv[];
+int main(int argc, char *argv[] )
 {
 FILE*		fIn;
 FILE*		fOut;
 LONGSTRING	sResource;
-BOOL		bFirst;
+bool		bFirst;
 
 
     BasicsInitialize();
 
     if ( argc != 3 ) {
-	printf( "Usage: %s {resourcefile_in} {header_out}\n",
-		argv[0] );
-	exit(1);
+	printf( "Usage: %s {resourcefile_in} {header_out}\n", argv[0] );
+	return 1;
     }
 
     fIn = fopen( argv[1], "r" );
@@ -177,7 +158,7 @@ BOOL		bFirst;
     fprintf( fOut, "\n\n\n" );
     fprintf( fOut, "String	GsaResources[] = {\n" );
    
-    bFirst = TRUE; 
+    bFirst = true; 
     while ( bReadResource( fIn, sResource ) ) {
 	fprintf( fOut, "\"%s\", \n", sResource );
     }
@@ -185,4 +166,5 @@ BOOL		bFirst;
 
     fclose(fIn);
     fclose(fOut); 
+    return 0;
 }

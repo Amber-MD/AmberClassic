@@ -2,22 +2,6 @@
  *      File:   tools.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -55,14 +39,14 @@
 
 #define NOSHELL         999999.0
 
-extern BOOL     bToolGeometricCenter( OBJEKT oObjekt, VECTOR *vPCenter );
+extern bool     bToolGeometricCenter( OBJEKT oObjekt, VECTOR *vPCenter );
 extern int      iToolDistanceSearch( CONTAINER cCont, double dCloseness, 
-                        BOOL bAbsoluteDistance, int iOperation );
+                        bool bAbsoluteDistance, int iOperation );
 extern LIST     lToolListOfResidues( UNIT uUnit, LIST lResidues );
-extern void     ToolCenterUnitByRadii( UNIT uUnit, BOOL bOrient );
+extern void     ToolCenterUnitByRadii( UNIT uUnit, bool bOrient );
 extern void     ToolInitSolventPotential( UNIT uUnit, VARARRAY vaSolvent,
                         int *iPMinPotRes, int *iPMaxPotRes );
-extern void     ToolOctBoxCheck( UNIT uSolute, double *dPBuf, BOOL bMsg, BOOL bIsotropic );
+extern void     ToolOctBoxCheck( UNIT uSolute, double *dPBuf, bool bMsg, bool bIsotropic );
 extern void     ToolOrientPrincipleAxisAlongCoordinateAxis( UNIT uUnit );
 extern void     ToolReplaceSolvent( UNIT uUnit, VARARRAY vaSolvent, int iSolv,
                         UNIT uIon, double dCharge, 
@@ -71,8 +55,11 @@ extern void     ToolSanityCheckBox( UNIT uUnit );
 extern UNIT     zToolSetupSolvent( UNIT uSolvent );
 extern void     zToolSolvateAndShell( UNIT uSolute, UNIT uSolvent,
                         double dXW, double dYW, double dZW, double dCloseness,
-                        double dFarness, BOOL bShell, BOOL bClip, BOOL bOct,
-                        BOOL bIsotropic );
+                        double dFarness, bool bShell, bool bClip, bool bOct,
+                        bool bIsotropic );
+extern void     ToolSolvateCell( UNIT uSolute, UNIT uSolvent, double dCloseness);
+extern void     BuildFractionalTransforms( UNIT uUnit, MATRIX M, MATRIX Mi );
+
 extern void     zToolSolvateInSphere( UNIT uSolute, UNIT uSolvent, 
                         VECTOR *vPCenter, double dRadius, double dCloseness );
 extern void     ToolSetUnitBoxByCenters( UNIT uUnit );

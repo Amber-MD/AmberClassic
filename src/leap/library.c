@@ -2,22 +2,6 @@
  *      File:   library.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -109,15 +93,15 @@ DATABASE	dbDatabase;
     dbDatabase = dbDBRndOpen( sName, iOpenMode );
     if ( !dbDatabase ) {
 	if ( iDBLastError() == DB_ERROR_INVALID_FILE ) {
-	    VPFATALEXIT(( "Could not open database: %s\n", sName ));
+	    VPFATALEXIT("Could not open database: %s\n", sName );
 	} else if ( iDBLastError() == DB_ERROR_INVALID_DATABASE ) {
-	    VPFATALEXIT(( "File (%s) is not a valid database.\n",
-	            GsBasicsFullName ));
+	    VPFATALEXIT("File (%s) is not a valid database.\n",
+	            GsBasicsFullName );
 	}
-	return(NULL);
+	return NULL;
     }
    
-    MALLOC( ul, LIBRARY, sizeof(LIBRARYt) );
+    ul = (LIBRARY)MALLOC(sizeof(LIBRARYt) );
     
     ul->dLibrary = dDictionaryCreate();
     ul->dbLibrary = dbDatabase;
@@ -140,7 +124,7 @@ DATABASE	dbDatabase;
         VarArrayDestroy( &vaIndex );
     }
     
-    return(ul);
+    return ul;
 }
 
 
@@ -164,7 +148,7 @@ OBJEKT          oObj;
                 /* Check if the UNIT is even in the library */
 
     if ( yPDictionaryFind( ul->dLibrary, sName ) == NULL ) 
-	return(NULL);
+	return NULL;
 
     strcpy( sPrefix, "entry." );
     strcat( sPrefix, sName );
@@ -178,12 +162,12 @@ OBJEKT          oObj;
 	goto DONE;
     oObj = (OBJEKT)psParmSetLoad( ul->dbLibrary );
     if ( oObj == NULL){
-	   VPWARN(( "%s: nothing loaded\n", sName ));
+	   VPWARN("%s: nothing loaded\n", sName );
     }
 
 DONE:
     DBPopPrefix( ul->dbLibrary );
-    return(oObj);
+    return oObj;
 }
 
 
@@ -236,13 +220,13 @@ STRING          sPrefix;
  *
  *	Remove an entry from the library.
  */
-BOOL	
+bool	
 bLibraryRemove( LIBRARY ul, char *sName )
 {
 STRING		sPrefix, sEntry;
 
     if ( yPDictionaryFind( ul->dLibrary, sName ) == NULL ) {
-	return(FALSE);
+	return false;
     }
 
     strcpy( sPrefix, "entry." );
@@ -262,7 +246,7 @@ STRING		sPrefix, sEntry;
 	bDBRndDeleteEntry( ul->dbLibrary, sEntry );
     }
 
-    return(TRUE);
+    return true;
 }
 
 
@@ -297,7 +281,7 @@ char *
 sLibraryNext( LIBRARY ul )
 {
     yPDictionaryNext( ul->dLibrary, &(ul->dlContents) );
-    if ( ul->dlContents == NULL ) return(NULL);
+    if ( ul->dlContents == NULL ) return NULL;
     return(sDictLoopKey( ul->dlContents ));
 }
 
@@ -334,9 +318,9 @@ LibraryClose( LIBRARY *lPLibrary )
  *
  *	Return the prefix used to access the 
  *	object whose name is (sStr).
- *	Return TRUE if the object is found, otherwise FALSE.
+ *	Return true if the object is found, otherwise false.
  */
-BOOL
+bool
 bLibraryDBPrefix( LIBRARY lLib, char *cPResult, char *sStr )
 {
 STRING          sPrefix;
@@ -344,13 +328,13 @@ STRING          sPrefix;
                 /* Check if the UNIT is even in the library */
 
     if ( yPDictionaryFind( lLib->dLibrary, sStr ) == NULL ) 
-	return(FALSE);
+	return false;
 
     strcpy( sPrefix, "entry." );
     strcat( sPrefix, sStr );
     strcat( sPrefix, "." );
     strcpy( cPResult, sPrefix );
-    return(TRUE);
+    return true;
 }
 
     

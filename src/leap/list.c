@@ -2,22 +2,6 @@
  *	File:	list.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -34,6 +18,16 @@
  *	Description:
  *		List is a doubly linked list of OBJEKTS.
  *
+ *      **NOTE**: The original design did not free object references
+ *              in ListDestroy() (I don't know why). This means that
+ *              DEREF(list) will cause memory leaks esp in parser
+ *              list arguments where a general object can be a list.
+ *              Set bFreeChildren=true for automatic content DEREF()
+ *
+ *	Note:
+ *	        ListAdd() inserts at the head node, reversing
+ *		order. Use ListAddToEnd() to maintain insertion order.
+ *
  *	WARNING:
  *		NEVER NEVER NEVER remove OBJEKTs from
  *		a LIST that you are currently looping over.
@@ -43,6 +37,7 @@
  *		to the next element in the list instead
  *		of just to the current one which is to
  *		be Removed from the list.
+ *
  *TODO:	Change LISTLOOP to contain the pointer to the next
  *TODO:	element in the list.
  */
@@ -53,6 +48,7 @@
 #include	"basics.h"
 
 #include	"classes.h"
+#include        "defaults.h"
 
 
 /*
@@ -70,26 +66,13 @@
  *	argument.  Return a pointer to the pointer to the node
  *	which points to the object.
  */
-static NODEP *
-searchList( NODEP *nPPList, OBJEKT oObj, NODEP *nPPPrevious )
+static NODEP
+searchList( NODEP nPPList, OBJEKT oObj )
 {
-NODEP   nPCur, *nPPPrev;
-
-        nPPPrev = nPPList;
-        nPCur = (*nPPPrev);
-	*nPPPrevious = NULL;
-                /* search for the node that contains the object */
-        while ( nPCur != NULL ) {
-                if ( nPCur->PObject == oObj ) break;
-		*nPPPrevious = nPCur;
-                nPPPrev = &(nPCur->nPNextNode);
-                nPCur = (*nPPPrev);
-        }
-
-        if ( nPCur == NULL ) return(NULL);
-        return(nPPPrev);
+        for (NODEP nPCur = nPPList; nPCur; nPCur = nPCur->nPNextNode)
+            if ( nPCur->PObject == oObj ) return nPCur;
+        return NULL;
 }
-
         
 
 
@@ -109,15 +92,12 @@ NODEP   nPCur, *nPPPrev;
  *	Return a new list.
  */
 LIST
-lListCreate()
+lListCreate(void)
 {
 LIST    lList;
 
-        MALLOC( lList, LIST, sizeof(LISTt) );
-        CollectionSetSize( lList, 0 );
-        lList->nPFirstNode = NULL;
-        lList->nPLastNode = NULL;
-        return(lList);
+        lList = (LIST)CALLOC(sizeof(LISTt) );
+        return lList;
 }
 
 
@@ -127,27 +107,28 @@ LIST    lList;
  *	Author:	Christian Schafmeister (1991)
  *
  *      Destroy the list.  The caller is responsible for destroying the
- *      contents of the list.
+ *      contents of the list. UNLESS bFreeChildren has been set.
  */
 void
 ListDestroy( LIST *lPList )
 {
-NODEP   nPTempPtr, nPFree;
+NODEP   nPNext, nPFree;
+LIST    l = *lPList;
 
         /* Destroy the LIST nodes */
 
-    nPTempPtr = (*lPList)->nPFirstNode;
-    while ( nPTempPtr != NULL ) {
-        nPFree = nPTempPtr;
-        nPTempPtr = nPTempPtr->nPNextNode;
+    nPNext = l->nPFirstNode;
+    while ( nPNext != NULL ) {
+        if (l->bFreeChildren && nPNext->PObject) DEREF(nPNext->PObject);
+        nPFree = nPNext;
+        nPNext = nPNext->nPNextNode;
         
                 /* Free the node memory. */
         FREE(nPFree);
     }
 
         /* Now destroy the LIST itself */
-
-    FREE( *lPList );
+    FREE( l );
     *lPList = NULL;
 
 }
@@ -174,16 +155,18 @@ NODEP   nPTempList;
                 /* Insert the new node at the head of the list */
 
     nPTempList = lList->nPFirstNode;
-    MALLOC( lList->nPFirstNode, NODEP, sizeof(NODE) );
+    lList->nPFirstNode = (NODEP)MALLOC(sizeof(NODE) );
 
                 /* Keep up to date the last node of the list */
 
     if ( nPTempList == NULL ) {
         lList->nPLastNode = lList->nPFirstNode;
     }
+    else nPTempList->nPPrevNode = lList->nPFirstNode;
 
     (lList->nPFirstNode)->PObject = oObj;
     (lList->nPFirstNode)->nPNextNode = nPTempList;
+    (lList->nPFirstNode)->nPPrevNode = NULL;
     CollectionSetSize( lList, iCollectionSize(lList)+1 );
 
                 /* Reference the object because it is being added */
@@ -214,7 +197,7 @@ NODEP   nPTempList;
                 /* Insert the new node at the tail of the list */
 
     nPTempList = lList->nPLastNode;
-    MALLOC( lList->nPLastNode, NODEP, sizeof(NODE) );
+    lList->nPLastNode = (NODEP)MALLOC(sizeof(NODE) );
 
                 /* Keep up to date the last node of the list */
 
@@ -226,6 +209,7 @@ NODEP   nPTempList;
 
     (lList->nPLastNode)->PObject = oObj;
     (lList->nPLastNode)->nPNextNode = NULL;
+    (lList->nPLastNode)->nPPrevNode = nPTempList;
     CollectionSetSize( lList, iCollectionSize(lList)+1 );
 
                 /* Reference the object because it is being added */
@@ -244,11 +228,11 @@ NODEP   nPTempList;
  *	there.
  */
 void
-ListAddUnique( LIST lList, GENP PData )
+ListAddUnique( LIST lList, OBJEKT oObject )
 {
-    if ( bListContains( lList, PData ) ) 
+    if ( bListContains( lList, oObject ) ) 
 	return;
-    ListAddToEnd( lList, (OBJEKT)PData );
+    ListAddToEnd( lList, oObject);
 }
 
 
@@ -269,9 +253,9 @@ ListConcat( LIST lList1, LIST lList2 )
     VERIFYOBJEKT( lList1, LISTid );
     VERIFYOBJEKT( lList2, LISTid );
 
-    MESSAGE(( "Before concat List1 size = %d,    List2 size = %d\n",
+    MESSAGE("Before concat List1 size = %d,    List2 size = %d\n",
 		iCollectionSize(lList1),
-		iCollectionSize(lList2) ));
+		iCollectionSize(lList2) );
 
     if ( iListSize(lList2) == 0 ) return;
 
@@ -284,6 +268,7 @@ ListConcat( LIST lList1, LIST lList2 )
 
     if ( lList1->nPLastNode != NULL ) {
 	lList1->nPLastNode->nPNextNode = lList2->nPFirstNode;
+	lList2->nPFirstNode->nPPrevNode = lList1->nPLastNode;
     } else {
 	lList1->nPFirstNode = lList2->nPFirstNode;
     }
@@ -296,9 +281,9 @@ ListConcat( LIST lList1, LIST lList2 )
     lList2->nPLastNode = NULL;
     CollectionSetSize( lList2, 0 );
 
-    MESSAGE(( "After concat List1 size = %d,    List2 size = %d\n",
+    MESSAGE("After concat List1 size = %d,    List2 size = %d\n",
 		iCollectionSize(lList1),
-		iCollectionSize(lList2) ));
+		iCollectionSize(lList2) );
 
     
 }
@@ -323,15 +308,16 @@ int             iSize;
 LISTLOOP        llL;
 
     iSize = iCollectionSize(lList);
-    VP0(( "List size=%d\n", iSize ));
+    VP0("List size=%d\n", iSize );
     llL = (LISTLOOP)PCollectionLoop( (COLLECTION)lList );
     if ( llL == NULL ) 
 	return;
+    VP0("--list contents:\n" );
     while ( (oObj = oCollectionNext( (COLLECTION)lList, (GENP *)&llL )) 
 								!= NULL ) {
         Describe( oObj );
     }
-    VP0(( "--End of list\n" ));
+    VP0("--End of list\n" );
 }
 
 
@@ -348,33 +334,33 @@ LISTLOOP        llL;
  *      no more references to it.
  *      
  *      Return:
- *              FALSE if the element is not in the list.
+ *              false if the element is not in the list.
  */
-BOOL
-bListRemove( LIST lList, GENP PPtr )
+bool
+bListRemove( LIST lList, OBJEKT oObject )
 {
-NODEP   *nPPPrev;
 NODEP   nPNode;
-NODEP	nPPrevious;
 
                 /* If the list is empty then return */
 
-    if ( lList->nPFirstNode==NULL ) return(FALSE);
-
+    if ( lList->nPFirstNode==NULL ) return false;
+    if (bObjectInClass( oObject, CONTAINERid ) && CONTAINER_from(oObject)->nPListNode ) {
+        nPNode = CONTAINER_from(oObject)->nPListNode;
+    } else {
                 /* Search the list for the object */
-    nPPPrev = searchList( &(lList->nPFirstNode), (OBJEKT)PPtr, &nPPrevious );
-    if ( nPPPrev == NULL ) return(FALSE);
-
-                /* Now actually remove the object from the list */
-    nPNode = *nPPPrev;
-    (*nPPPrev) = (*nPPPrev)->nPNextNode;
-
-                /* If the node is the last node then update the last node */
-
-    if ( nPNode == lList->nPLastNode ) {
-	if ( *nPPPrev == NULL ) lList->nPLastNode = nPPrevious;
-	else 			lList->nPLastNode = *nPPPrev;
+        nPNode = searchList( lList->nPFirstNode, oObject);
+        if ( !nPNode ) return false;
     }
+
+                /* Now remove the object from the list */
+    if ( nPNode == lList->nPFirstNode ) {
+        lList->nPFirstNode = nPNode->nPNextNode;
+        if (nPNode->nPNextNode) nPNode->nPNextNode->nPPrevNode = NULL;
+    } else nPNode->nPPrevNode->nPNextNode = nPNode->nPNextNode;
+    if ( nPNode == lList->nPLastNode ) {
+        lList->nPLastNode = nPNode->nPPrevNode;
+        if (nPNode->nPPrevNode) nPNode->nPPrevNode->nPNextNode = NULL;
+    } else nPNode->nPNextNode->nPPrevNode = nPNode->nPPrevNode;
 
                 /* Destroy the node itself */
     FREE(nPNode);
@@ -382,10 +368,9 @@ NODEP	nPPrevious;
     CollectionSetSize( lList, iCollectionSize(lList) - 1 );
 
                 /* DEREF the object */
+    DEREF( oObject );
 
-    DEREF( PPtr );
-
-    return(TRUE);
+    return true;
 }
 
 
@@ -401,22 +386,16 @@ NODEP	nPPrevious;
  *      Find out if a list contains a particular object.
  *      
  *      Return:
- *              FALSE if the element is not in the list.
+ *              false if the element is not in the list.
  */
-BOOL
-bListContains( LIST lList, GENP PPtr )
+bool
+bListContains( LIST lList, OBJEKT oObject )
 {
-NODEP   *nPPPrev;
-NODEP	nPPrevious;
-
                 /* If the list is empty then return */
-
-    if ( lList->nPFirstNode==NULL ) return(FALSE);
+    if ( lList->nPFirstNode==NULL ) return false;
 
                 /* Search the list for the object */
-    nPPPrev = searchList( &(lList->nPFirstNode), (OBJEKT)PPtr, &nPPrevious );
-    if ( nPPPrev == NULL ) return(FALSE);
-    return(TRUE);
+    return searchList( lList->nPFirstNode, oObject ) != NULL;
 }
 
 
@@ -434,8 +413,8 @@ LISTLOOP
 llListLoop( LIST lList )
 {
     if ( lList == NULL )
-	DFATAL(( "llListLoop called with NULL list\n" ));
-    return(lList->nPFirstNode);
+	DFATAL("llListLoop called with NULL list\n" );
+    return lList->nPFirstNode;
 }
 
 
@@ -455,10 +434,10 @@ oListNext( LISTLOOP *llPListLoop )
 NODEP   nPNode;
 
     if ( *llPListLoop == NULL ) 
-	return(NULL);
+	return NULL;
     nPNode = *llPListLoop;
     *llPListLoop = (*llPListLoop)->nPNextNode;
-    return(nPNode->PObject);
+    return nPNode->PObject;
 }
 
 
@@ -488,7 +467,14 @@ LISTLOOP        llLoop;
     llLoop = llListLoop(lOld);
     while ( ( oObj = oListNext(&llLoop) ) != NULL ) {
         oNew = oObjectDuplicate(oObj);
-        ListAdd( (LIST)lNew, oNew );
+        /* Call ListAddTeEnd() to maintain the same order! JMK 2026 */
+        if (GDefaults.bCompatible) {
+            ListAdd( (LIST)lNew, oNew );
+            CONTAINER_from(oNew)->nPListNode = LIST_from(lNew)->nPFirstNode;
+        } else {
+            ListAddToEnd( (LIST)lNew, oNew );
+            CONTAINER_from(oNew)->nPListNode = LIST_from(lNew)->nPLastNode;
+        }
 	oNew->iReferences = 1;	/* since ListAdd() increments */
     }
     return((LIST)lNew);

@@ -2,22 +2,6 @@
  *      File:   build.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -42,9 +26,6 @@
  *		
  */
 
-
-
-
 #include	"basics.h"
 
 #include        "vector.h"
@@ -62,6 +43,362 @@
 #include        "graphUtil.h"
 
 #define         MAXNEWTONSTEPS  20
+
+struct ROTAMERSTRUCT {
+  char *sResName;
+  char *sRotamerName;
+  int  iPercent;
+  float fChi[4];
+} rsRotamers[] = {
+    { "ARG", "mtt180", 9, { -67, 180, 180, 180 }},
+    { "ARG", "mtm-85", 6, { -67, -167, -65, -85 }},
+    { "ARG", "mtt-85", 6, { -67, 180, 180, -85 }},
+    { "ARG", "mtm180", 5, { -67, 180, -65, 175 }},
+    { "ARG", "mtp180", 5, { -67, 180, 65, -175 }},
+    { "ARG", "mtt85", 4, { -67, 180, 180, 85 }},
+    { "ARG", "ttp85", 4, { -177, 180, 65, 85 }},
+    { "ARG", "ttt180", 4, { -177, 180, 180, 180 }},
+    { "ARG", "ttm-85", 3, { -177, 180, -65, -85 }},
+    { "ARG", "ttp180", 3, { -177, 180, 65, -175 }},
+    { "ARG", "ttt-85", 3, { -177, 180, 180, -85 }},
+    { "ARG", "mmm-85", 2, { -62, -68, -65, -85 }},
+    { "ARG", "mmt180", 2, { -62, -68, 180, 180 }},
+    { "ARG", "mmt-85", 2, { -62, -68, 180, -85 }},
+    { "ARG", "mtm105", 2, { -67, 180, -65, 105 }},
+    { "ARG", "mtp85", 2, { -67, 180, 65, 85 }},
+    { "ARG", "ptt180", 2, { 62, 180, 180, 180 }},
+    { "ARG", "ptt-85", 2, { 62, 180, 180, -85 }},
+    { "ARG", "ptt85", 2, { 62, 180, 180, 85 }},
+    { "ARG", "tpt180", 2, { -177, 65, 180, 180 }},
+    { "ARG", "tpt85", 2, { -177, 65, 180, 85 }},
+    { "ARG", "ttt85", 2, { -177, 180, 180, 85 }},
+    { "ARG", "mmm180", 1, { -62, -68, -65, 175 }},
+    { "ARG", "mmt85", 1, { -62, -68, 180, 85 }},
+    { "ARG", "mtp-105", 1, { -67, 180, 65, -105 }},
+    { "ARG", "ptm180", 1, { 62, 180, -65, 175 }},
+    { "ARG", "ptm-85", 1, { 62, 180, -65, -85 }},
+    { "ARG", "ptp180", 1, { 62, 180, 65, -175 }},
+    { "ARG", "tpp180", 1, { -177, 65, 65, -175 }},
+    { "ARG", "tpp85", 1, { -177, 65, 65, 85 }},
+    { "ARG", "ttm105", 1, { -177, 180, -65, 105 }},
+    { "ARG", "ttm180", 1, { -177, 180, -65, 175 }},
+    { "ARG", "ttp-105", 1, { -177, 180, 65, -105 }},
+    { "ARG", "ptp85", 0, { 62, 180, 65, 85 }},
+    { "ASN", "m-20", 39, { -65, -20 }},
+    { "ASN", "t30", 15, { -177, 30 }},
+    { "ASN", "t-20", 12, { -174, -20 }},
+    { "ASN", "p30", 9, { 62, 30 }},
+    { "ASN", "m-80", 8, { -65, -75 }},
+    { "ASN", "p-10", 7, { 62, -10 }},
+    { "ASN", "m120", 4, { -65, 120 }},
+    { "ASP", "m-20 ", 51, { -70, -15 }},
+    { "ASP", "t 0 ", 21, { -177 }},
+    { "ASP", "p-10", 10, { 62, -10 }},
+    { "ASP", "p30", 9, { 62, 30 }},
+    { "ASP", "t70", 6, { -177, 65 }},
+    { "CYS", "m", 50, { -65 }},
+    { "CYS", "t", 26, { -177 }},
+    { "CYS", "p", 23, { 62 }},
+    { "GLN", "mt -30 ", 35, { -67, 180, -25 }},
+    { "GLN", "tt 0 ", 16, { -177, 180 }},
+    { "GLN", "mm-40", 15, { -65, -65, -40 }},
+    { "GLN", "tp60", 9, { -177, 65, 60 }},
+    { "GLN", "pt 20 ", 4, { 62, 180, 20 }},
+    { "GLN", "mm100", 3, { -65, -65, 100 }},
+    { "GLN", "mp0", 3, { -65, 85 }},
+    { "GLN", "pm0", 2, { 70, -75 }},
+    { "GLN", "tp-100", 2, { -177, 65, -100 }},
+    { "GLU", "mt-10 ", 33, { -67, 180, -10 }},
+    { "GLU", "tt 0 ", 24, { -177, 180 }},
+    { "GLU", "mm-40", 13, { -65, -65, -40 }},
+    { "GLU", "mp0", 6, { -65, 85 }},
+    { "GLU", "tp10", 6, { -177, 65, 10 }},
+    { "GLU", "pt-20 ", 5, { 62, 180, -20 }},
+    { "GLU", "pm0", 2, { 70, -80 }},
+    { "GLU", "tm-20", 1, { -177, -80, -25 }},
+    { "HIS", "m-70", 29, { -65, -69 }},
+    { "HIS", "t60", 16, { -177, 62 }},
+    { "HIS", "m80", 13, { -65, 83 }},
+    { "HIS", "t-80", 11, { -177, -81 }},
+    { "HIS", "p-80", 9, { 62, -75 }},
+    { "HIS", "m170", 7, { -65, 165 }},
+    { "HIS", "t-160", 5, { -177, -163 }},
+    { "HIS", "p80", 4, { 62, 78 }},
+    { "ILE", "mt", 60, { -65, 170 }},
+    { "ILE", "mm", 15, { -57, -59 }},
+    { "ILE", "pt", 13, { 62, 170 }},
+    { "ILE", "tt", 8, { -177, 170 }},
+    { "ILE", "tp", 2, { -177, 66 }},
+    { "ILE", "mp", 1, { -65, 100 }},
+    { "ILE", "pp", 1, { 62, 100 }},
+    { "LEU", "mt", 59, { -65, 174 }},
+    { "LEU", "tp", 29, { -177, 65 }},
+    { "LEU", "mp", 2, { -85, 65 }},
+    { "LEU", "tt", 2, { -172, 147 }},
+    { "LEU", "pp", 1, { 62, 80 }},
+    { "LYS", "mttt", 20, { -67, 180, 180, 180 }},
+    { "LYS", "tttt", 13, { -177, 180, 180, 180 }},
+    { "LYS", "mmtt", 6, { -62, -68, 180, 180 }},
+    { "LYS", "mttm", 5, { -67, 180, 180, -65 }},
+    { "LYS", "tttp", 4, { -177, 180, 180, 65 }},
+    { "LYS", "mtmt", 3, { -67, 180, -68, 180 }},
+    { "LYS", "mtpt", 3, { -67, 180, 68, 180 }},
+    { "LYS", "mttp", 3, { -67, 180, 180, 65 }},
+    { "LYS", "tptt", 3, { -177, 68, 180, 180 }},
+    { "LYS", "tttm", 3, { -177, 180, 180, -65 }},
+    { "LYS", "pttt", 2, { 62, 180, 180, 180 }},
+    { "LYS", "ttmt", 2, { -177, 180, -68, 180 }},
+    { "LYS", "ttpt", 2, { -177, 180, 68, 180 }},
+    { "LYS", "mmmt", 1, { -62, -68, -68, 180 }},
+    { "LYS", "mmtm", 1, { -62, -68, 180, -65 }},
+    { "LYS", "mmtp", 1, { -62, -68, 180, 65 }},
+    { "LYS", "mtmm", 1, { -67, 180, -68, -65 }},
+    { "LYS", "mtpp", 1, { -67, 180, 68, 65 }},
+    { "LYS", "ptpt", 1, { 62, 180, 68, 180 }},
+    { "LYS", "pttm", 1, { 62, 180, 180, -65 }},
+    { "LYS", "pttp", 1, { 62, 180, 180, 65 }},
+    { "LYS", "tptm", 1, { -177, 68, 180, -65 }},
+    { "LYS", "tptp", 1, { -177, 68, 180, 65 }},
+    { "LYS", "ttpp", 1, { -177, 180, 68, 65 }},
+    { "LYS", "mptt", 0, { -90, 68, 180, 180 }},
+    { "LYS", "ptmt", 0, { 62, 180, 68, 180 }},
+    { "LYS", "ttmm", 0, { -177, 180, -68, -65 }},
+    { "MET", "mmm", 19, { -65, -65, -70 }},
+    { "MET", "mtp", 17, { -67, 180, 75 }},
+    { "MET", "mtm", 11, { -67, 180, -75 }},
+    { "MET", "mtt", 8, { -67, 180, 180 }},
+    { "MET", "ttm", 7, { -177, 180, -75 }},
+    { "MET", "tpp", 5, { -177, 65, 75 }},
+    { "MET", "ttp", 5, { -177, 180, 75 }},
+    { "MET", "mmp", 3, { -65, -65, 103 }},
+    { "MET", "ptm", 3, { 62, 180, -75 }},
+    { "MET", "ttt", 3, { -177, 180, 180 }},
+    { "MET", "mmt", 2, { -65, -65, 180 }},
+    { "MET", "ptp", 2, { 62, 180, 75 }},
+    { "MET", "tpt", 2, { -177, 65, 180 }},
+    { "MSE", "mmm", 19, { -65, -65, -70 }},
+    { "MSE", "mtp", 17, { -67, 180, 75 }},
+    { "MSE", "mtm", 11, { -67, 180, -75 }},
+    { "MSE", "mtt", 8, { -67, 180, 180 }},
+    { "MSE", "ttm", 7, { -177, 180, -75 }},
+    { "MSE", "tpp", 5, { -177, 65, 75 }},
+    { "MSE", "ttp", 5, { -177, 180, 75 }},
+    { "MSE", "mmp", 3, { -65, -65, 103 }},
+    { "MSE", "ptm", 3, { 62, 180, -75 }},
+    { "MSE", "ttt", 3, { -177, 180, 180 }},
+    { "MSE", "mmt", 2, { -65, -65, 180 }},
+    { "MSE", "ptp", 2, { 62, 180, 75 }},
+    { "MSE", "tpt", 2, { -177, 65, 180 }},
+    { "PHE", "m-85", 44, { -65, -85 }},
+    { "PHE", "t80", 33, { -177, 80 }},
+    { "PHE", "p90", 13, { 62, 90 }},
+    { "PHE", "m -30 ", 9, { -65, -30 }},
+    { "PRO", "Cg endo", 44, { 30, -37.5 }},
+    { "PRO", "Cg exo", 43, { -30, 37.5 }},
+    { "PRO", "cis Cg endo", 6, { 30, -37.5 }},
+    { "SER", "p", 48, { 62 }},
+    { "SER", "m", 29, { -65 }},
+    { "SER", "t", 22, { -177 }},
+    { "THR", "p", 49, { 62 }},
+    { "THR", "m", 43, { -65 }},
+    { "THR", "t", 7, { -175 }},
+    { "TRP", "m95", 32, { -65, 95 }},
+    { "TRP", "t90", 18, { -177, 90 }},
+    { "TRP", "t-105", 16, { -177, -105 }},
+    { "TRP", "p-90", 11, { 62, -90 }},
+    { "TRP", "m0", 8, { -65, -4 }},
+    { "TRP", "p90", 6, { 62, 90 }},
+    { "TRP", "m-90", 5, { -65, -90 }},
+    { "TYR", "m-85", 43, { -65, -85 }},
+    { "TYR", "t80", 34, { -177, 80 }},
+    { "TYR", "p90", 13, { 62, 90 }},
+    { "TYR", "m -30 ", 9, { -65, -30 }},
+    { "VAL", "t", 73, { 175 }},
+    { "VAL", "m", 20, { -60 }},
+    { "VAL", "p", 6, { 63 }},
+    { NULL }
+};
+
+static int
+iChiIndex(char *name) {
+    int result;
+    if (!strcmp(name,"N")) result = 0; // Richardsons, IUPAC use N, some systems use C here
+    else if (!strcmp(name,"CA")) result = 1;
+    else if (!strcmp(name,"CB")) result = 2;
+    else if (name[1]=='G' && (name[2]==0 || name[2]=='1')) result = 3;
+    else if (name[1]=='D' && (name[2]==0 || name[2]=='1')) result = 4;
+    else if (name[1]=='E' && (name[2]==0 || name[2]=='1')) result = 5;
+    else if (name[1]=='Z' && name[2]==0) result = 6;
+    else result = -1;
+    return result;
+}
+
+
+// Returns true if rotamer was built
+// Failure is normally because iRotamer >= rotamer count for the residue
+// bRebuild = rebuild ATOMPOSITIONBUILT, else rebuild entire side chain
+// This requires 3 loops over rRes content: 1) find primary Chi torsions,
+// 2) modify all Chi-aligned torsions, and 3) reset atom built flags
+// And then finally the rebuild phase als loops over atoms and internals
+bool
+BuildRotamer(RESIDUE rRes, int iRotamer, bool bRebuild, const char **sRotamerName) {
+    INTERNAL iTorsion;
+    INTERNAL iChi[4] = { NULL };
+    double dDelta[4] = { 0.0 };
+    int iCount=0;
+    int iIndex;
+    for (iIndex = 0; rsRotamers[iIndex].sResName; iIndex++) {
+        if (!strcmp(rsRotamers[iIndex].sResName, sContainerName(rRes))) break;
+    }
+    iIndex += iRotamer;
+    if (iIndex >= sizeof(rsRotamers)/sizeof(*rsRotamers)-1) return false;
+    if (strcmp(rsRotamers[iIndex].sResName, sContainerName(rRes))) return false;
+    if (sRotamerName) *sRotamerName = rsRotamers[iIndex].sRotamerName;
+    LOOPOVERALL(rRes, INTERNALS, iTorsion, lInternals) {
+        if ( iInternalType(iTorsion)!=INTERNALTORSION ) continue;
+        int i1 = iChiIndex(aInternalAtom1(iTorsion)->cHeader.sName);
+        if (i1<0) continue;
+        int i2 = iChiIndex(aInternalAtom2(iTorsion)->cHeader.sName);
+        if (i2<0) continue;
+        int i3 = iChiIndex(aInternalAtom3(iTorsion)->cHeader.sName);
+        if (i3<0) continue;
+        int i4 = iChiIndex(aInternalAtom4(iTorsion)->cHeader.sName);
+        if (i4<0) continue;
+        if (i2 > i3) {
+            int j = i3; i3 = i2; i2 = j;
+            j = i4; i4 = i1; i1 = j;
+        }
+        if (i2 != i1+1 || i3 != i2+1 || i4 != i3+1) continue;
+        if (iChi[i1]) continue;
+        iChi[i1] = iTorsion;
+        if (++iCount == 4) break;
+    }
+    for (int i=0;i<4;i++) {
+        iTorsion = iChi[i];
+        if (!iTorsion) continue;
+        double dAngle = dVectorAtomTorsion(
+                &vAtomPosition(aInternalAtom1(iTorsion)),
+                &vAtomPosition(aInternalAtom2(iTorsion)),
+                &vAtomPosition(aInternalAtom3(iTorsion)),
+                &vAtomPosition(aInternalAtom4(iTorsion)));
+        dDelta[i] = (double)rsRotamers[iIndex].fChi[i]*DEGTORAD - dAngle;
+    }
+    LOOPOVERALL(rRes, INTERNALS, iTorsion, lInternals) {
+        OBJEKT oOwner = lInternals.oaSubLoopOver[lInternals.iCurSubLoop];
+        if ( iInternalType(iTorsion)!=INTERNALTORSION ) continue;
+        if ((OBJEKT)aInternalAtom2(iTorsion) != oOwner) continue;
+        int i2 = iChiIndex(aInternalAtom2(iTorsion)->cHeader.sName);
+        if (i2<0) continue;
+        int i3 = iChiIndex(aInternalAtom3(iTorsion)->cHeader.sName);
+        if (i3<0) continue;
+        if (i2 > i3) {
+            int j = i3; i3 = i2; i2 = j;
+        }
+        if (i3 != i2+1 || i2<1 || i2>4) continue;
+        dInternalValue(iTorsion) += dDelta[i2-1];
+    }
+    ATOM aAtom;
+    LOOPOVERALL(rRes, ATOMS, aAtom, lAtoms) {
+        if (bRebuild) {
+            if (bAtomFlagsSet(aAtom,ATOMPOSITIONBUILT)) {
+                AtomResetFlags(aAtom, ATOMPOSITIONBUILT|ATOMPOSITIONKNOWN);
+                //AtomSetFlags(aAtom, ATOMNEEDSBUILD);
+            }
+        } else {
+            const char *backbone[] = { "N","CA","CB","C","O","H","HA", NULL };
+            bool bFound = false;
+            for (const char **sName = backbone; *sName; sName++) {
+                if (!strcmp(*sName,sContainerName(aAtom))) {
+                    bFound = true;
+                    break;
+                }
+            }
+            if (bFound) AtomResetFlags(aAtom, ATOMPOSITIONBUILT|ATOMPOSITIONKNOWN);
+        }
+    }
+    int iAddH=0, iAddHeavy=0, iAddUnk=0; // Untracked
+    BuildCoordinatesForContainer((CONTAINER)rRes, &iAddH, &iAddHeavy, &iAddUnk);
+    return true;
+}
+
+
+
+/*
+ *      BuildCoordinatesForContainer
+ *
+ *      Author: Christian Schafmeister (1991)
+ *
+ *      Search through the CONTAINER for ATOMs that do not have
+ *      ATOMPOSITIONKNOWN and build external coordinates for those.
+ *      Also search through ATOMs that are bonded to ATOMs that have
+ *      ATOMPOSITIONKNOWN and build those that do not have ATOMPOSITIONKNOWN
+ *      This will guarantee that all ATOMs bonded to ATOMs within the
+ *      CONTAINER will be built.
+ *
+ *      NOTE: caller must build internals before the call, and destroy after.
+ *      This was done to enable internals persistence for rotamer buidling.
+ */
+void
+BuildCoordinatesForContainer(CONTAINER cCont, int *iPAddH,
+        int *iPAddHeavy, int *iPAddUnk )
+{
+LOOP            lSpan;
+ATOM            aAtom, aTemp, aSpan;
+int             i;
+#ifdef DEBUG
+STRING          sTemp;
+#endif
+
+                /* Loop through all ATOMs looking for those that */
+                /* do not have positions known and build externals */
+                /* for them and neighbors that are bonded to them */
+    LOOPOVERALL(cCont,ATOMS,aAtom,lAtoms) {
+        if ( !bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) ) {
+            lSpan = lLoop( (OBJEKT)aAtom, SPANNINGTREE );
+            LoopDefineInvisibleAtoms( &lSpan, ATOMPOSITIONKNOWN );
+
+                /* Look for a collision with an ATOM whose */
+                /* ATOMPOSITIONKNOWN flag is set */
+                /* NOTE: collision here means connected by a bond */
+            aSpan = NULL;
+            while ( (aTemp = (ATOM)oNext(&lSpan)) ) {
+                if ( aSpan == NULL ) aSpan = aTemp;
+                if ( aLoopLastCollisionAtom(&lSpan) != NULL ) {
+                    aSpan = aLoopLastCollisionAtom(&lSpan);
+                    break;
+                }
+            }
+
+            MESSAGE("Building externals from: %s\n",
+                        sContainerFullDescriptor( (CONTAINER)aSpan, sTemp ) );
+
+                        /* Build external coordinates */
+            lSpan = lLoop( (OBJEKT)aSpan, SPANNINGTREE );
+            LoopDefineInvisibleAtoms( &lSpan, ATOMPOSITIONKNOWN );
+            BuildExternalsUsingFlags( &lSpan,
+                                        0, ATOMPOSITIONKNOWN,
+                                        ATOMPOSITIONKNOWN|ATOMPOSITIONBUILT, 0,
+                                        iPAddH, iPAddHeavy, iPAddUnk, true );
+        } else {
+            for ( i=0; i<iAtomCoordination(aAtom); i++ ) {
+                aSpan = aAtomBondedNeighbor(aAtom,i);
+                if ( !bAtomFlagsSet( aSpan, ATOMPOSITIONKNOWN ) ) {
+                    MESSAGE("Building externals from: %s\n",
+                        sContainerFullDescriptor( (CONTAINER)aSpan, sTemp ) );
+                    lSpan = lLoop( (OBJEKT)aSpan, SPANNINGTREE );
+                    LoopDefineInvisibleAtoms( &lSpan, ATOMPOSITIONKNOWN );
+                    BuildExternalsUsingFlags( &lSpan,
+                                                0, ATOMPOSITIONKNOWN,
+                                                ATOMPOSITIONKNOWN|ATOMPOSITIONBUILT, 0,
+                                                iPAddH, iPAddHeavy, iPAddUnk,
+                                                true );
+                }
+            }
+        }
+    }
+}
+
+
 
 /*
 ------------------------------------------------------------------
@@ -92,10 +429,10 @@ ATOM		aNeighbor;
 	aNeighbor = aAtomBondedNeighbor( aA, i );
 	if ( aNeighbor == aB ) continue;
 	if ( strcmp(sName,sContainerName(aNeighbor)) == 0 ) {
-	    return(aNeighbor);
+	    return aNeighbor;
 	}
     }
-    return(NULL);
+    return NULL;
 }
 
 
@@ -138,15 +475,15 @@ STRING		s1, s2, s3, s4;
     dAngle = dInternalValue(iAngle);
     dTorsion = dInternalValue(iTorsion);
  
-    MESSAGE(( "Building atom %s using torsion/angle/bond\n",
-		sContainerFullDescriptor((CONTAINER)aAtom,s1) ));
-    MESSAGE(( "Using - %s - %s - %s\n",
+    MESSAGE("Building atom %s using torsion/angle/bond\n",
+		sContainerFullDescriptor((CONTAINER)aAtom,s1) );
+    MESSAGE("Using - %s - %s - %s\n",
 		sContainerFullDescriptor((CONTAINER)aAtom2,s2),
                 sContainerFullDescriptor((CONTAINER)aAtom3,s3), 
-		sContainerFullDescriptor((CONTAINER)aAtom4,s4) ));
-    MESSAGE(( "Torsion = %lf\n", dTorsion/DEGTORAD ));
-    MESSAGE(( "Angle   = %lf\n", dAngle/DEGTORAD ));
-    MESSAGE(( "Bond    = %lf\n", dRadius ));
+		sContainerFullDescriptor((CONTAINER)aAtom4,s4) );
+    MESSAGE("Torsion = %lf\n", dTorsion*RADTODEG );
+    MESSAGE("Angle   = %lf\n", dAngle*RADTODEG );
+    MESSAGE("Bond    = %lf\n", dRadius );
 
     ZMatrixBondAngleTorsion( &vNew, &vAtom2, &vAtom3, &vAtom4, 
                                 dRadius, dAngle, dTorsion );
@@ -180,7 +517,7 @@ double  dOrient;
     else if ( aNew == aAtomB ) dOrient = - dChirality;
     else if ( aNew == aAtomC ) dOrient = dChirality;
     else if ( aNew == aAtomD ) dOrient = - dChirality;
-    return(dOrient);
+    return dOrient;
 }
    
 
@@ -203,7 +540,6 @@ ATOM            aAtomC, aAtomA, aAtomB;
 VECTOR          vAtomC, vAtomA, vAtomB;
 double          dBond, dAngleA, dAngleB;
 INTERNAL        iChirality;
-LOOP            lInternals;
 double          dChirality, dOrient;
 VECTOR          vNew;
 
@@ -226,12 +562,12 @@ STRING		s1, s2, s3;
     if ( aAtom == aInternalAtom1(iAngleB)) aAtomB = aInternalAtom3(iAngleB);
     else                                   aAtomB = aInternalAtom1(iAngleB);
 
-    MESSAGE(( "Building atom %s using two angles\n",
-		sContainerFullDescriptor((CONTAINER)aAtom,s1) ));
-    MESSAGE(( "Using first-center-second %s - %s - %s\n",
+    MESSAGE("Building atom %s using two angles\n",
+		sContainerFullDescriptor((CONTAINER)aAtom,s1) );
+    MESSAGE("Using first-center-second %s - %s - %s\n",
                 sContainerFullDescriptor((CONTAINER)aAtomA,s1), 
 		sContainerFullDescriptor((CONTAINER)aAtomC,s2),
-                sContainerFullDescriptor((CONTAINER)aAtomB,s3) ));
+                sContainerFullDescriptor((CONTAINER)aAtomB,s3) );
 
     vAtomC = vAtomPosition(aAtomC);
     vAtomA = vAtomPosition(aAtomA);
@@ -239,9 +575,9 @@ STRING		s1, s2, s3;
     dBond = dInternalValue(iBond);
     dAngleA = dInternalValue(iAngleA);
     dAngleB = dInternalValue(iAngleB);
-    MESSAGE(( "AngleA  = %lf\n", dAngleA/DEGTORAD ));
-    MESSAGE(( "AngleB  = %lf\n", dAngleB/DEGTORAD ));
-    MESSAGE(( "Bond    = %lf\n", dBond ));
+    MESSAGE("AngleA  = %lf\n", dAngleA*RADTODEG );
+    MESSAGE("AngleB  = %lf\n", dAngleB*RADTODEG );
+    MESSAGE("Bond    = %lf\n", dBond );
     
                 /* Calculate the chirality of aAtomC */
                 /* If it already has a chirality then make sure the new */
@@ -251,18 +587,17 @@ STRING		s1, s2, s3;
     
     dChirality = dChiralityForAtom( aAtomC );
     if ( dChirality != 0.0 ) {
-	MESSAGE(( "Got EXTERNAL chirality: %lf\n", dChirality ));
+	MESSAGE("Got EXTERNAL chirality: %lf\n", dChirality );
         dOrient = zdBuildCalculateOrientation( aAtomC, aAtom, dChirality );
     } else {
 	dChirality = 1.0;
                 /* Check to see if aAtomC has an internal chirality defined */
 
-        lInternals = lLoop( (OBJEKT)aAtomC, INTERNALS );
-        while ( (iChirality = (INTERNAL)oNext(&lInternals)) ) {
+        LOOPOVERALL(aAtomC, INTERNALS, iChirality, lInternals) {
             if ( iInternalType(iChirality) == INTERNALCHIRALITY ) {
                 dChirality = dInternalValue(iChirality);
-		MESSAGE(( "Got INTERNAL chirality: %lf\n", 
-				dChirality ));
+		MESSAGE("Got INTERNAL chirality: %lf\n", 
+				dChirality );
 	    }
         }
     }
@@ -273,8 +608,8 @@ STRING		s1, s2, s3;
     dOrient = dChiralityToOrientation( dChirality, aAtomC, aAtomA, aAtomB,
 						aAtom, NULL );
 
-    MESSAGE(( "The chirality of the ATOM to build is: %lf\n", dChirality ));
-    MESSAGE(( "The orientation of the atom to build is: %lf\n", dOrient ));
+    MESSAGE("The chirality of the ATOM to build is: %lf\n", dChirality );
+    MESSAGE("The orientation of the atom to build is: %lf\n", dOrient );
 
                 /* Now that the orientation is calculated calculate the */
                 /* coordinate */
@@ -321,19 +656,19 @@ STRING		s1, s2, s3;
     else
 	aAtom3 = aInternalAtom1(iAngle);
 
-    MESSAGE(( "Building atom %s using angle/bond\n",
-		sContainerFullDescriptor((CONTAINER)aAtom,s1) ));
-    MESSAGE(( "Using - %s - %s\n",
+    MESSAGE("Building atom %s using angle/bond\n",
+		sContainerFullDescriptor((CONTAINER)aAtom,s1) );
+    MESSAGE("Using - %s - %s\n",
 		sContainerFullDescriptor((CONTAINER)aAtom2,s2),
-                sContainerFullDescriptor((CONTAINER)aAtom3,s3) ));
+                sContainerFullDescriptor((CONTAINER)aAtom3,s3) );
 
     vAtom2 = vAtomPosition(aAtom2);
     vAtom3 = vAtomPosition(aAtom3);
     dRadius = dInternalValue(iBond);
     dAngle = dInternalValue(iAngle);
 
-    MESSAGE(( "Angle    = %lf\n", dAngle/DEGTORAD ));
-    MESSAGE(( "Bond     = %lf\n", dRadius ));
+    MESSAGE("Angle    = %lf\n", dAngle*RADTODEG );
+    MESSAGE("Bond     = %lf\n", dRadius );
 
     ZMatrixBondAngle( &vNew, &vAtom2, &vAtom3, dRadius, dAngle );
     AtomSetPosition( aAtom, vNew );
@@ -367,15 +702,15 @@ STRING		s1, s2;
     if ( aAtom == aInternalAtom1(iBond)  ) aAtom2 = aInternalAtom2(iBond);
     else                                   aAtom2 = aInternalAtom1(iBond);
 
-    MESSAGE(( "Building atom %s using bond\n",
-		sContainerFullDescriptor((CONTAINER)aAtom,s1) ));
-    MESSAGE(( "Using - %s\n",
-		sContainerFullDescriptor((CONTAINER)aAtom2,s2) ));
+    MESSAGE("Building atom %s using bond\n",
+		sContainerFullDescriptor((CONTAINER)aAtom,s1) );
+    MESSAGE("Using - %s\n",
+		sContainerFullDescriptor((CONTAINER)aAtom2,s2) );
 
     vAtom2 = vAtomPosition(aAtom2);
     dBond = dInternalValue(iBond);
 
-    MESSAGE(( "Bond     = %lf\n", dBond ));
+    MESSAGE("Bond     = %lf\n", dBond );
 
     ZMatrixBond( &vNew, &vAtom2, dBond );
     AtomSetPosition( aAtom, vNew );
@@ -406,10 +741,9 @@ STRING		s1, s2, s3;
 #endif
 int		i, j, iTorsions, iShouldBe;
 double		dValue;
-LOOP		lTemp;
 
-    MESSAGE(( "Building internals for: %s\n", 
-		sContainerFullDescriptor((CONTAINER)aAtom,sTemp) ));
+    MESSAGE("Building internals for: %s\n", 
+		sContainerFullDescriptor((CONTAINER)aAtom,sTemp) );
 
                 /* Build torsion angles */
 		/* These have to be built a special way, because */
@@ -423,10 +757,10 @@ LOOP		lTemp;
 	for ( j=0; j<iAtomCoordination(aB); j++ ) {
 	    aC = aAtomBondedNeighbor( aB, j );
 	    if ( aC == aAtom ) continue;
-	    MESSAGE(( "Building torsion INTERNALs for: %s  around: %s - %s\n",
+	    MESSAGE("Building torsion INTERNALs for: %s  around: %s - %s\n",
 			sContainerFullDescriptor((CONTAINER)aAtom,s1),
 			sContainerFullDescriptor((CONTAINER)aB,s2),
-			sContainerFullDescriptor((CONTAINER)aC,s3) ));
+			sContainerFullDescriptor((CONTAINER)aC,s3) );
 	    if ( aC==aAtom ) continue;
 	    iTorsions = iInternalFindAllTorsionInternalsAround( 
 					aB, aC, iaTorsions );
@@ -438,12 +772,12 @@ LOOP		lTemp;
     }
 		/* Build bond angles */
 
-    LOOPOVERALL( aAtom, ANGLES|ALLOWDUPLICATES, aTemp, ATOM, lTemp ) {
+    LOOPOVERALL( aAtom, ANGLES|ALLOWDUPLICATES, aTemp, lTemp ) {
 	LoopGetAngle( &lTemp, &a1, &a2, &a3 );
-	MESSAGE(( "Building angle INTERNAL for: %s - %s - %s\n",
+	MESSAGE("Building angle INTERNAL for: %s - %s - %s\n",
 			sContainerFullDescriptor( (CONTAINER)a1, s1 ),
 			sContainerFullDescriptor( (CONTAINER)a2, s2 ),
-			sContainerFullDescriptor( (CONTAINER)a3, s3 ) ));
+			sContainerFullDescriptor( (CONTAINER)a3, s3 ) );
 	if ( !iInternalFindAngle( a1, a2, a3 ) ) {
 	    if ( bAtomFlagsSet( a1, ATOMPOSITIONKNOWN ) &&
 		 bAtomFlagsSet( a2, ATOMPOSITIONKNOWN ) &&
@@ -451,46 +785,46 @@ LOOP		lTemp;
 		dValue = dVectorAtomAngle( &vAtomPosition(a1),
 					   &vAtomPosition(a2),
 					   &vAtomPosition(a3) );
-		MESSAGE(( "Got bond angle from externals\n" ));
+		MESSAGE("Got bond angle from externals\n" );
 	    } else {
 		dValue = dModelBondAngle( a1, a2, a3 );
-		MESSAGE(( "Got bond angle from model builder\n" ));
+		MESSAGE("Got bond angle from model builder\n" );
 	    }
-	    MESSAGE(( "++++Angle INTERNAL: %lf  for %s - %s - %s\n", 
-		dValue/DEGTORAD,
+	    MESSAGE("++++Angle INTERNAL: %lf  for %s - %s - %s\n", 
+		dValue*RADTODEG,
 		sContainerFullDescriptor((CONTAINER)a1,s1),
 		sContainerFullDescriptor((CONTAINER)a2,s2),
-		sContainerFullDescriptor((CONTAINER)a3,s3) ));
+		sContainerFullDescriptor((CONTAINER)a3,s3) );
 	    iInternalAngle( a1, a2, a3, dValue );
 	} else {
-	    MESSAGE(( "Angle INTERNAL was already defined\n" ));
+	    MESSAGE("Angle INTERNAL was already defined\n" );
 	}
     }
 
 		/* Build bond internals */
 
-    LOOPOVERALL( aAtom, BONDS|ALLOWDUPLICATES, aTemp, ATOM, lTemp ) {
+    LOOPOVERALL( aAtom, BONDS|ALLOWDUPLICATES, aTemp, lTemp ) {
 	LoopGetBond( &lTemp, &a1, &a2 );
-	MESSAGE(( "Building bond INTERNAL for: %s - %s\n",
+	MESSAGE("Building bond INTERNAL for: %s - %s\n",
 			sContainerFullDescriptor( (CONTAINER)a1, s1 ),
-			sContainerFullDescriptor( (CONTAINER)a2, s2 ) ));
+			sContainerFullDescriptor( (CONTAINER)a2, s2 ) );
 	if ( !iInternalFindBond( a1, a2 ) ) {
             if ( bAtomFlagsSet( a1, ATOMPOSITIONKNOWN ) &&
                  bAtomFlagsSet( a2, ATOMPOSITIONKNOWN ) ) {
 		dValue = dVectorAtomLength( &vAtomPosition(a1),
 					    &vAtomPosition(a2) );
-	        MESSAGE(( "Got bond length from externals\n" ));
+	        MESSAGE("Got bond length from externals\n" );
 	    } else {
                 dValue = dModelBondLength( a1, a2 );
-		MESSAGE(( "Got bond length from the model builder\n" ));
+		MESSAGE("Got bond length from the model builder\n" );
 	    }
             iInternalBond( a1, a2, dValue );
-	    MESSAGE(( "++++Bond INTERNAL: %lf  for %s - %s\n", 
+	    MESSAGE("++++Bond INTERNAL: %lf  for %s - %s\n", 
 		dValue,
 		sContainerFullDescriptor((CONTAINER)a1,s1),
-		sContainerFullDescriptor((CONTAINER)a2,s2) ));
+		sContainerFullDescriptor((CONTAINER)a2,s2) );
 	} else {
-	    MESSAGE(( "Bond length INTERNAL already defined\n" ));
+	    MESSAGE("Bond length INTERNAL already defined\n" );
 	}
     }
 
@@ -503,15 +837,15 @@ LOOP		lTemp;
 	dValue = dChiralityForAtom(aAtom);
 	if ( dValue != 0.0 ) {
 	    iInternalChirality( aAtom, dValue );
-	    MESSAGE(( "Got chirality from external coordinates\n" ));
-	    MESSAGE(( "++++Chirality INTERNAL: %lf  for %s\n", 
+	    MESSAGE("Got chirality from external coordinates\n" );
+	    MESSAGE("++++Chirality INTERNAL: %lf  for %s\n", 
 		dValue,
-		sContainerFullDescriptor((CONTAINER)a1,s1) ));
+		sContainerFullDescriptor((CONTAINER)aAtom,s1) );
 	} else {
-	    MESSAGE(( "Left chirality undefined\n" ));
+	    MESSAGE("Left chirality undefined\n" );
 	}
     } else {
-	MESSAGE(( "Chirality is already defined\n" ));
+	MESSAGE("Chirality is already defined\n" );
     }
 }
 
@@ -536,7 +870,6 @@ LOOP		lTemp;
 static void
 BuildExternalForOneAtom( ATOM aAtom )
 {
-LOOP            lInternals;
 INTERNAL        iTemp, iBond, iAngle, iTorsion;
 INTERNAL        iAngle1, iAngle2;
 VECTOR          vPos;
@@ -545,7 +878,7 @@ STRING		s1;
 #endif
 
     if ( !bAtomFlagsSet( aAtom, ATOMPOSITIONFIXED ) ) {
-	MESSAGE(( "Building one atom\n" ));
+	MESSAGE("Building one atom\n" );
         iBond = NULL;
         iAngle = NULL;
         iAngle1 = NULL;
@@ -557,9 +890,7 @@ STRING		s1;
                 /* the other three with their coordinates specified. */
                 /* Then find the angle and bond that share this atom and */
                 /* that lie on the torsion */
-                
-        lInternals = lLoop( (OBJEKT)aAtom, INTERNALS );
-        while ( (iTemp = (INTERNAL)oNext(&lInternals)) ) {
+        LOOPOVERALL(aAtom, INTERNALS, iTemp, lInternals) {
             if ( iInternalType(iTemp)==INTERNALTORSION ) {
                 if ( bInternalGoodTorsion( iTemp, aAtom,
 					&iTorsion, &iAngle, &iBond )) break;
@@ -577,8 +908,7 @@ STRING		s1;
                 /* the terminal and shares the center atom with the first */
                 /* angle and also has all of its coordinates specified */
         
-        lInternals = lLoop( (OBJEKT)aAtom, INTERNALS );
-        while ( (iTemp = (INTERNAL)oNext(&lInternals)) ) {
+        LOOPOVERALL(aAtom, INTERNALS, iTemp, lInternals) {
             if ( iInternalType(iTemp)==INTERNALANGLE ) {
                 if ( bInternalGoodPairOfAngles( iTemp, aAtom, &iAngle1,
                                                 &iAngle2, &iBond )) break;
@@ -595,8 +925,7 @@ STRING		s1;
                 /* Then find the bond that shares */
                 /* this atom and that lies on the angle */
         
-        lInternals = lLoop( (OBJEKT)aAtom, INTERNALS );
-        while ( (iTemp = (INTERNAL)oNext(&lInternals)) ) {
+        LOOPOVERALL(aAtom, INTERNALS, iTemp, lInternals) {
             if ( iInternalType(iTemp)==INTERNALANGLE ) {
                 if ( bInternalGoodAngle( iTemp, aAtom, &iAngle, &iBond ))
                     break;
@@ -611,8 +940,7 @@ STRING		s1;
                 /* Loop over all internals involving this atom and look */
                 /* for a bond that has this atom as a terminal atom*/
                 
-        lInternals = lLoop( (OBJEKT)aAtom, INTERNALS );
-        while ( (iTemp = (INTERNAL)oNext(&lInternals)) ) {
+        LOOPOVERALL(aAtom, INTERNALS, iTemp, lInternals) {
             if ( iInternalType(iTemp)==INTERNALBOND ) {
                 if ( bInternalGoodBond( iTemp, aAtom, &iBond )) break;
             }
@@ -625,8 +953,8 @@ STRING		s1;
                 /* No internal coordinates can be used to determine the */
                 /* external coordinate for this atom, so by default */
                 /* place it at the origin */
-        MESSAGE(( "--Building with nothing, placing %s at origin\n",
-			sContainerFullDescriptor( (CONTAINER)aAtom, s1 ) ));
+        MESSAGE("--Building with nothing, placing %s at origin\n",
+			sContainerFullDescriptor( (CONTAINER)aAtom, s1 ) );
 
         ZMatrixNothing( &vPos );
         AtomSetPosition( aAtom, vPos );
@@ -649,10 +977,8 @@ STRING		s1;
 static void
 zBuildVerifyInternals( LOOP lAtoms )
 {
-LOOP		lTemp;
 ATOM		a1, a2, a3, a4;
 //STRING		s1, s2, s3, s4;
-LOOP		lInternals;
 INTERNAL	iInt;
 int		iCount;
 ATOM		aAtom;
@@ -665,17 +991,16 @@ ATOM		aAtom;
     while ( oNext(&lTemp) ) {
 	LoopGetBond( &lTemp, &a1, &a2 );
 	iCount = 0;
-	lInternals = lLoop( (OBJEKT)a1, INTERNALS );
-	while ( (iInt = (INTERNAL)oNext(&lInternals)) ) {
+        LOOPOVERALL(aAtom, INTERNALS, iInt, lInternals) {
 	    if ( iInternalType(iInt) == INTERNALBOND && 
 		 ( aInternalAtom1(iInt) == a2 ||
 		   aInternalAtom2(iInt) == a2 ) ) iCount++;
 	}
 	if ( iCount != 1 ) {
-	    MESSAGE(( "!!!! %d INTERNALBONDs between: %s - %s\n",
+	    MESSAGE("!!!! %d INTERNALBONDs between: %s - %s\n",
 			iCount,
 			sContainerFullDescriptor((CONTAINER)a1,s1),
-			sContainerFullDescriptor((CONTAINER)a2,s2) ));
+			sContainerFullDescriptor((CONTAINER)a2,s2) );
 	}
     }
 
@@ -685,19 +1010,18 @@ ATOM		aAtom;
     while ( oNext(&lTemp) ) {
 	LoopGetAngle( &lTemp, &a1, &a2, &a3 );
 	iCount = 0;
-	lInternals = lLoop( (OBJEKT)a1, INTERNALS );
-	while ( (iInt = (INTERNAL)oNext(&lInternals)) ) {
+        LOOPOVERALL(aAtom, INTERNALS, iInt, lInternals) {
 	    if ( iInternalType(iInt) == INTERNALANGLE && 
 		 aInternalAtom2(iInt) == a2 && 
 		( aInternalAtom1(iInt) == a3 ||
 		  aInternalAtom3(iInt) == a3 ) ) iCount++;
 	}
 	if ( iCount != 1 ) {
-	    MESSAGE(( "!!!! %d INTERNALANGLEs between: %s-%s-%s\n",
+	    MESSAGE("!!!! %d INTERNALANGLEs between: %s-%s-%s\n",
 			iCount,
 			sContainerFullDescriptor((CONTAINER)a1,s1),
 			sContainerFullDescriptor((CONTAINER)a2,s2),
-			sContainerFullDescriptor((CONTAINER)a3,s3) ));
+			sContainerFullDescriptor((CONTAINER)a3,s3) );
 	}
     }
 
@@ -707,8 +1031,7 @@ ATOM		aAtom;
     while ( oNext(&lTemp) ) {
 	LoopGetTorsion( &lTemp, &a1, &a2, &a3, &a4 );
 	iCount = 0;
-	lInternals = lLoop( (OBJEKT)a1, INTERNALS );
-	while ( (iInt = (INTERNAL)oNext(&lInternals)) ) {
+        LOOPOVERALL(aAtom, INTERNALS, iInt, lInternals) {
 	    if ( iInternalType(iInt) == INTERNALTORSION &&
 		( ( aInternalAtom2(iInt) == a2 &&
 		    aInternalAtom3(iInt) == a3 &&
@@ -718,12 +1041,12 @@ ATOM		aAtom;
 		    aInternalAtom1(iInt) == a4 ) ) ) iCount++; 
 	}
 	if ( iCount != 1 ) {
-	    MESSAGE(( "!!!! %d INTERNALTORSIONs between: %s-%s-%s-%s\n",
+	    MESSAGE("!!!! %d INTERNALTORSIONs between: %s-%s-%s-%s\n",
 			iCount,
 			sContainerFullDescriptor((CONTAINER)a1,s1),
 			sContainerFullDescriptor((CONTAINER)a2,s2),
 			sContainerFullDescriptor((CONTAINER)a3,s3),
-			sContainerFullDescriptor((CONTAINER)a4,s4) ));
+			sContainerFullDescriptor((CONTAINER)a4,s4) );
 	}
     }
   }
@@ -744,23 +1067,23 @@ ATOM		aAtom;
  *	and all ATOMs are SP2 or SP3 then build
  *	INTERNAL torsions for BENZENE or CYCLOHEXANE.
  */
-static BOOL
+static bool
 zbBuildTorsionInternalsForRingGroupMaybe( LIST lRingGroup )
 {
 int		iHybridization, i;
-BOOL		bAllSame;
+bool		bAllSame;
 ATOM		aAtom;
 ATOM		aaA[6];
 int		iKnown;
 LISTLOOP	llList;
 INTERNAL	iRing;
 
-    if ( iListSize(lRingGroup) != 1 ) return(FALSE);
+    if ( iListSize(lRingGroup) != 1 ) return false;
 
 		/* Get the single ring in the ring group */
 
     llList = llListLoop(lRingGroup);
-    iRing = (INTERNAL)oListNext(&llList);
+    iRing = INTERNAL_from(oListNext(&llList));
 
 		/* Loop over all ATOMs, find the hybridization */
 		/* and count the number of ATOMs with */
@@ -768,29 +1091,29 @@ INTERNAL	iRing;
 
     iKnown = 0;
     iHybridization = HUNDEFINED;
-    bAllSame = TRUE;
+    bAllSame = true;
     i = 0;
 
     InternalRingLoopAtoms(iRing);
     while ( (aAtom = aInternalRingNextAtom(iRing)) ) {
-	MESSAGE(( "Looking at atom: %s\n", sContainerName(aAtom) ));
+	MESSAGE("Looking at atom: %s\n", sContainerName(aAtom) );
 	aaA[i] = aAtom;
 	i++;
 	if ( iHybridization == HUNDEFINED ) {
 	    iHybridization = iAtomHybridization(aAtom);
 	}
-	if ( iHybridization != iAtomHybridization(aAtom) ) bAllSame = FALSE;
+	if ( iHybridization != iAtomHybridization(aAtom) ) bAllSame = false;
 	if ( bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) ) iKnown++;
     }
 
-    if ( iKnown > 1 ) return(FALSE);
-    if ( !bAllSame ) return(FALSE);
-    if ( i != 6 ) return(FALSE);
+    if ( iKnown > 1 ) return false;
+    if ( !bAllSame ) return false;
+    if ( i != 6 ) return false;
 
 		/* If SP2 ring then create INTERNALs for a BENZENE skeleton */
 
     if ( iHybridization == HSP2 ) {
-	MESSAGE(( "Building BENZENE skeleton\n" ));
+	MESSAGE("Building BENZENE skeleton\n" );
 	iInternalTorsion( aaA[0], aaA[1], aaA[2], aaA[3], 0.0 );
 	iInternalTorsion( aaA[1], aaA[2], aaA[3], aaA[4], 0.0 );
 	iInternalTorsion( aaA[2], aaA[3], aaA[4], aaA[5], 0.0 );
@@ -798,13 +1121,13 @@ INTERNAL	iRing;
 	iInternalTorsion( aaA[4], aaA[5], aaA[0], aaA[1], 0.0 );
 	iInternalTorsion( aaA[5], aaA[0], aaA[1], aaA[2], 0.0 );
 
-        return(TRUE);
+        return true;
     }
 
 		/* If SP3 ring then create INTERNALs for a CYCLOHEXANE */
 
     if ( iHybridization == HSP3 ) {
-	MESSAGE(( "Building CYCLOHEXANE skeleton\n" ));
+	MESSAGE("Building CYCLOHEXANE skeleton\n" );
 
 	iInternalTorsion( aaA[0], aaA[1], aaA[2], aaA[3],  60.0*DEGTORAD );
 	iInternalTorsion( aaA[1], aaA[2], aaA[3], aaA[4], -60.0*DEGTORAD );
@@ -813,9 +1136,9 @@ INTERNAL	iRing;
 	iInternalTorsion( aaA[4], aaA[5], aaA[0], aaA[1],  60.0*DEGTORAD );
 	iInternalTorsion( aaA[5], aaA[0], aaA[1], aaA[2], -60.0*DEGTORAD );
 
-	return(TRUE);
+	return true;
     }
-    return(FALSE);
+    return false;
 }
 	
 
@@ -907,14 +1230,14 @@ void
 BuildExternalsUsingFlags( LOOP *lPLoop, FLAGS fForSet, FLAGS fForReset,
 					FLAGS fSetFlags, FLAGS fResetFlags,
 					int *iPAddH, int *iPAddHeavy, 
-					int *iPAddUnk, BOOL bMsg )
+					int *iPAddUnk, bool bMsg )
 {
 ATOM	aAtom;
 STRING	sTemp;
 
                 /* Go through each atom and build its coordinates */
 
-    LoopUseMemory(lPLoop); 
+    //LoopUseMemory(lPLoop); 
 
     while ( (aAtom=(ATOM)oNext(lPLoop))!= NULL ) {
 	if ( bAtomFlagsSet( aAtom, fForSet ) &&
@@ -927,26 +1250,31 @@ STRING	sTemp;
 	    else {
 		(*iPAddHeavy)++;
 		if ( bMsg )
-		    VP0(("  Added missing heavy atom: %s\n",
-			sContainerFullDescriptor( (CONTAINER)aAtom, sTemp ) ));
+		    //VP0("  Added missing heavy atom: %s\n",
+		    VP0("  Coordinates built for heavy atom: %s\n",
+			sContainerFullDescriptor( (CONTAINER)aAtom, sTemp ) );
 	    }
+            // FIXME: below does not work because building modifies BUILD/BUILT flags
+	    AtomSetFlags( aAtom, fSetFlags );
+	    AtomResetFlags( aAtom, fResetFlags );
 	}
     }
-
+#if 0
 		/* Change the flags */
 
     LoopRewindMemory(lPLoop);
     while ( (aAtom=(ATOM)oNext(lPLoop)) ) {
 	if ( bAtomFlagsSet( aAtom, fForSet ) &&
 		bAtomFlagsReset( aAtom, fForReset ) ) {
-	    MESSAGE(( "Updating flags for: %s\n",
-			sContainerFullDescriptor((CONTAINER)aAtom,sTemp) ));
+	    MESSAGE("Updating flags for: %s\n",
+			sContainerFullDescriptor((CONTAINER)aAtom,sTemp) );
 	    AtomSetFlags( aAtom, fSetFlags );
 	    AtomResetFlags( aAtom, fResetFlags );
 	}
     }
 
     LoopDestroyMemory(lPLoop);
+#endif
 }
 
 
@@ -961,7 +1289,7 @@ STRING	sTemp;
  *	Set all of the (fSet) flags on all the ATOMs and reset all of
  *	the (fReset) flags.
  *
- *	This routine is much faster than BuildInternalsWithFlags
+ *	This routine is much faster than BuildInternalsUsingFlags
  *	because it does not worry about duplicating INTERNALs
  *	because it loops over all internals in the CONTAINER,
  *	not all internals on each ATOM.
@@ -969,16 +1297,15 @@ STRING	sTemp;
 void	
 BuildInternalsForContainer( CONTAINER cCont, FLAGS fSet, FLAGS fReset )
 {
-ATOM		aTemp;
-ATOM		a1, a2, a3;
-LOOP		lTemp;
+OBJEKT          oTemp;
+ATOM            aTemp, a1, a2, a3;
 #ifdef DEBUG
 STRING		s1, s2, s3;
 #endif
 double		dValue;
 
-    MESSAGE(( "Building internals for: %s\n", 
-		sContainerName(cCont) ));
+    MESSAGE("Building internals for: %s\n", 
+		sContainerName(cCont) );
 
                 /* Build torsion angles */
 		/* These have to be built a special way, because */
@@ -987,68 +1314,69 @@ double		dValue;
 		/* around central pairs of ATOMs taking into account any */
 		/* external coordinates that may be defined already */
 
-    LOOPOVERALL( cCont, BONDS, aTemp, ATOM, lTemp ) {
+    LOOPOVERALL( cCont, BONDS, oTemp, lTemp ) {
+        
 	LoopGetBond( &lTemp, &a2, &a3 );
 	if ( iAtomCoordination(a2) <= 1 ) continue;
 	if ( iAtomCoordination(a3) <= 1 ) continue;
 
 		/* Assign INTERNALs for ALL torsions around (a2), (a3) */
 
-	MESSAGE(( "Building torsion INTERNALs around: %s - %s\n",
+	MESSAGE("Building torsion INTERNALs around: %s - %s\n",
 			sContainerFullDescriptor( (CONTAINER)a2, s2 ),
-			sContainerFullDescriptor( (CONTAINER)a3, s3 ) ));
+			sContainerFullDescriptor( (CONTAINER)a3, s3 ) );
 
 	ModelAssignTorsionsAround( a2, a3, NULL );
 
     }
 		/* Build bond angles */
 
-    LOOPOVERALL( cCont, ANGLES, aTemp, ATOM, lTemp ) {
+    LOOPOVERALL( cCont, ANGLES, oTemp, lTemp ) {
 	LoopGetAngle( &lTemp, &a1, &a2, &a3 );
-	MESSAGE(( "Building angle INTERNAL for: %s - %s - %s\n",
+	MESSAGE("Building angle INTERNAL for: %s - %s - %s\n",
 			sContainerFullDescriptor( (CONTAINER)a1, s1 ),
 			sContainerFullDescriptor( (CONTAINER)a2, s2 ),
-			sContainerFullDescriptor( (CONTAINER)a3, s3 ) ));
+			sContainerFullDescriptor( (CONTAINER)a3, s3 ) );
 	if ( bAtomFlagsSet( a1, ATOMPOSITIONKNOWN ) &&
 	     bAtomFlagsSet( a2, ATOMPOSITIONKNOWN ) &&
 	     bAtomFlagsSet( a3, ATOMPOSITIONKNOWN ) ) {
 	    dValue = dVectorAtomAngle( &vAtomPosition(a1),
 					   &vAtomPosition(a2),
 					   &vAtomPosition(a3) );
-	    MESSAGE(( "Got bond angle from externals\n" ));
+	    MESSAGE("Got bond angle from externals\n" );
 	} else {
 	    dValue = dModelBondAngle( a1, a2, a3 );
-	    MESSAGE(( "Got bond angle from model builder\n" ));
+	    MESSAGE("Got bond angle from model builder\n" );
 	}
-	MESSAGE(( "++++Angle INTERNAL: %lf  for %s - %s - %s\n", 
-		dValue/DEGTORAD,
+	MESSAGE("++++Angle INTERNAL: %lf  for %s - %s - %s\n", 
+		dValue*RADTODEG,
 		sContainerFullDescriptor((CONTAINER)a1,s1),
 		sContainerFullDescriptor((CONTAINER)a2,s2),
-		sContainerFullDescriptor((CONTAINER)a3,s3) ));
+		sContainerFullDescriptor((CONTAINER)a3,s3) );
 	iInternalAngle( a1, a2, a3, dValue );
     }
 
 		/* Build bond internals */
 
-    LOOPOVERALL( cCont, BONDS, aTemp, ATOM, lTemp ) {
+    LOOPOVERALL( cCont, BONDS, oTemp, lTemp ) {
 	LoopGetBond( &lTemp, &a1, &a2 );
-	MESSAGE(( "Building bond INTERNAL for: %s - %s\n",
+	MESSAGE("Building bond INTERNAL for: %s - %s\n",
 			sContainerFullDescriptor( (CONTAINER)a1, s1 ),
-			sContainerFullDescriptor( (CONTAINER)a2, s2 ) ));
+			sContainerFullDescriptor( (CONTAINER)a2, s2 ) );
         if ( bAtomFlagsSet( a1, ATOMPOSITIONKNOWN ) &&
             bAtomFlagsSet( a2, ATOMPOSITIONKNOWN ) ) {
 	    dValue = dVectorAtomLength( &vAtomPosition(a1),
 					    &vAtomPosition(a2) );
-	    MESSAGE(( "Got bond length from externals\n" ));
+	    MESSAGE("Got bond length from externals\n" );
 	} else {
             dValue = dModelBondLength( a1, a2 );
-	    MESSAGE(( "Got bond length from the model builder\n" ));
+	    MESSAGE("Got bond length from the model builder\n" );
 	}
         iInternalBond( a1, a2, dValue );
-	MESSAGE(( "++++Bond INTERNAL: %lf  for %s - %s\n", 
+	MESSAGE("++++Bond INTERNAL: %lf  for %s - %s\n", 
 		dValue,
 		sContainerFullDescriptor((CONTAINER)a1,s1),
-		sContainerFullDescriptor((CONTAINER)a2,s2) ));
+		sContainerFullDescriptor((CONTAINER)a2,s2) );
     }
 
                 /* Build chirality */
@@ -1057,18 +1385,18 @@ double		dValue;
                 /* need to be specified */
 
     
-    LOOPOVERALL( cCont, ATOMS, aTemp, ATOM, lTemp ) {
+    LOOPOVERALL( cCont, ATOMS, aTemp, lTemp ) {
 	dValue = dChiralityForAtom(aTemp);
 	AtomSetFlags( aTemp, fSet );
 	AtomResetFlags( aTemp, fReset );
 	if ( dValue != 0.0 ) {
 	    iInternalChirality( aTemp, dValue );
-	    MESSAGE(( "Got chirality from external coordinates\n" ));
-	    MESSAGE(( "++++Chirality INTERNAL: %lf  for %s\n", 
+	    MESSAGE("Got chirality from external coordinates\n" );
+	    MESSAGE("++++Chirality INTERNAL: %lf  for %s\n", 
 		dValue,
-		sContainerFullDescriptor((CONTAINER)aTemp,s1) ));
+		sContainerFullDescriptor((CONTAINER)aTemp,s1) );
 	} else {
-	    MESSAGE(( "Left chirality undefined\n" ));
+	    MESSAGE("Left chirality undefined\n" );
 	}
     }
 }
@@ -1092,28 +1420,23 @@ double		dValue;
 void
 BuildDestroyInternals( LOOP *lPLoop )
 {
-LOOP            lInternals;
 INTERNAL        iInt;
 ATOM            aAtom;
 #ifdef	DEBUG
 STRING		sTemp;
 #endif
 
-    MESSAGE(( "Destroying all INTERNALs in the LOOP\n" ));
+    MESSAGE("Destroying all INTERNALs in the LOOP\n" );
     while ( ( aAtom=(ATOM)oNext(lPLoop) ) != NULL ) {
-	MESSAGE(( "Destroying INTERNALs on: %s\n",
-			sContainerFullDescriptor((CONTAINER)aAtom,sTemp) ));
-        lInternals = lLoop( (OBJEKT)aAtom, INTERNALS );
+	MESSAGE("Destroying INTERNALs on: %s\n",
+			sContainerFullDescriptor((CONTAINER)aAtom,sTemp) );
 #ifdef DEBUG
-	while ( ( iInt=(INTERNAL)oNext(&lInternals) ) != NULL ) {
-	    MESSAGE(( "    Internal type = %c  at: %p\n",
-			iInternalType(iInt), iInt ));
+        LOOPOVERALL(aAtom, INTERNALS, iInt, lInternals) {
+	    MESSAGE("    Internal type = %c  at: %p\n", iInternalType(iInt), (void*)iInt );
 	}
 #endif
-	lInternals = lLoop( (OBJEKT)aAtom, INTERNALS );
-        while ( ( iInt=(INTERNAL)oNext(&lInternals) ) != NULL ) {
-	    MESSAGE(( "    destroying    = %c  at: %p\n",
-			iInternalType(iInt), iInt ));
+        LOOPOVERALL(aAtom, INTERNALS, iInt, lInternals) {
+	    MESSAGE("    destroying    = %c  at: %p\n", iInternalType(iInt), (void*)iInt );
             Destroy( (OBJEKT *)&iInt );
         }
     }
@@ -1149,16 +1472,16 @@ BuildFixInternals( UNIT uUnit )
 INTERNAL        iaTorsions[MAXTORSIONSAROUNDBOND], iInt;
 int             iNextTorsion;
 double          dTorsion;
-BOOL            bFoundOne;
+bool            bFoundOne;
 LOOP            lBonds;
 ATOM            aAtom2, aAtom3;
 int             i;
-double          dSub, dNew;
+double          dSub=0, dNew;
 #ifdef DEBUG
 STRING		sAtom1, sAtom2, sAtom3, sAtom4;
 #endif
 
-    MESSAGE(( "In BuildFixInternals -----------\n" ));
+    MESSAGE("In BuildFixInternals -----------\n" );
 
                 /* Loop over all bonds */
                 /* looking for torsions */
@@ -1166,9 +1489,9 @@ STRING		sAtom1, sAtom2, sAtom3, sAtom4;
     lBonds = lLoop( (OBJEKT)uUnit, BONDS );
     while ( oNext(&lBonds) != NULL ) {
         LoopGetBond( &lBonds, &aAtom2, &aAtom3 );
-	MESSAGE(( "Looking at torsions around: %s - %s\n",
+	MESSAGE("Looking at torsions around: %s - %s\n",
 		sContainerFullDescriptor((CONTAINER)aAtom2,sAtom2),
-		sContainerFullDescriptor((CONTAINER)aAtom3,sAtom3) ));
+		sContainerFullDescriptor((CONTAINER)aAtom3,sAtom3) );
         
                 /* Look at all the INTERNALs of aAtom2 */
                 /* looking for torsions which have aAtom2 and */
@@ -1182,14 +1505,14 @@ STRING		sAtom1, sAtom2, sAtom3, sAtom4;
                 /* calculated with the IMPROPER and if they are different */
                 /* calculate the difference */
                 
-        bFoundOne = FALSE;
+        bFoundOne = false;
         for ( i=0; i<iNextTorsion; i++ ) {
             iInt = iaTorsions[i];
-	    MESSAGE(( "Measuring torsion of fixed atoms: %s - %s - %s - %s\n",
+	    MESSAGE("Measuring torsion of fixed atoms: %s - %s - %s - %s\n",
 		sContainerFullDescriptor((CONTAINER)aInternalAtom1(iInt),sAtom1),
 		sContainerFullDescriptor((CONTAINER)aInternalAtom2(iInt),sAtom2),
 		sContainerFullDescriptor((CONTAINER)aInternalAtom3(iInt),sAtom3),
-		sContainerFullDescriptor((CONTAINER)aInternalAtom4(iInt),sAtom4)));
+		sContainerFullDescriptor((CONTAINER)aInternalAtom4(iInt),sAtom4));
 
             if ( !bAtomFlagsSet(aInternalAtom1(iInt),ATOMPOSITIONKNOWN) ) 
                 continue;
@@ -1206,27 +1529,27 @@ STRING		sAtom1, sAtom2, sAtom3, sAtom4;
                 &vAtomPosition(aInternalAtom4(iInt)) );
             if ( dTorsion != dInternalValue(iInt) ) {
                 dSub = dTorsion - dInternalValue(iInt);
-                bFoundOne = TRUE;
+                bFoundOne = true;
             }
         }
 
                 /* If a difference was found the modify ALL of the INTERNALS */
 
         if ( bFoundOne ) {
-            MESSAGE(( "Twisting torsions centered on %s - %s by %lf degrees\n",
+            MESSAGE("Twisting torsions centered on %s - %s by %lf degrees\n",
                         sContainerFullDescriptor((CONTAINER)aAtom2,sAtom2), 
                         sContainerFullDescriptor((CONTAINER)aAtom3,sAtom3), 
-			dSub/DEGTORAD ));
+			dSub*RADTODEG );
             for ( i=0; i<iNextTorsion; i++ ) {
                 dNew = dInternalValue(iaTorsions[i]) + dSub;
-	        MESSAGE(( "Twisting torsion for atoms: %s-%s-%s-%s\n",
+	        MESSAGE("Twisting torsion for atoms: %s-%s-%s-%s\n",
 			sContainerName(aInternalAtom1(iaTorsions[i])),
 			sContainerName(aInternalAtom2(iaTorsions[i])),
 			sContainerName(aInternalAtom3(iaTorsions[i])),
-			sContainerName(aInternalAtom4(iaTorsions[i])) ));
-                MESSAGE(( "------- From %lf to %lf\n", 
-                         dInternalValue(iaTorsions[i])/DEGTORAD, 
-			 dNew/DEGTORAD ));
+			sContainerName(aInternalAtom4(iaTorsions[i])) );
+                MESSAGE("------- From %lf to %lf\n", 
+                         dInternalValue(iaTorsions[i])*RADTODEG, 
+			 dNew*RADTODEG );
 		
                 InternalSetValue( iaTorsions[i], dNew );
             }
@@ -1271,7 +1594,6 @@ STRING		sAtom1, sAtom2, sAtom3, sAtom4;
 void
 BuildHierarchy( UNIT uUnit )
 {
-LOOP            lResidues;
 CONTAINER       cCont;
 RESIDUE         rRes;
 LOOP            lAtoms, lSpan, lMolecules;
@@ -1282,10 +1604,8 @@ MOLECULE        mMol;
 
                 /* Touch all ATOMs within RESIDUEs */
 
-    lResidues = lLoop( (OBJEKT)uUnit, RESIDUES );
-    while ( ( rRes = (RESIDUE)oNext(&lResidues) ) != NULL ) {
-        lAtoms = lLoop( (OBJEKT)rRes, ATOMS );
-        while ( ( aAtom=(ATOM)oNext(&lAtoms)) != NULL ) 
+    LOOPOVERALL( uUnit, RESIDUES, rRes, lResidues) {
+        FOR_ATOMS_IN_RESIDUE(aAtom, rRes)
             AtomSetFlags( aAtom, ATOMTOUCHED );
     }
 
@@ -1397,11 +1717,11 @@ MOLECULE        mMol;
  *	This function searches through the CONTAINER for the
  *	atom with name sName, and then looks for the other atoms
  *	that are bonded in a chain.  If it doesn't find it, it
- *	returns FALSE, otherwise it finds the INTERNAL that
+ *	returns false, otherwise it finds the INTERNAL that
  *	contains all of the ATOMs and changes the value of
  *	the INTERNAL to what the caller specified.
  */
-BOOL
+bool
 bBuildChangeInternalBond( CONTAINER cCont, char *sAtom1, char *sAtom2, 
 			double dValue )
 {
@@ -1411,12 +1731,12 @@ INTERNAL	iInt;
 		/* Find the first named ATOM within the container */
 
     aAtom1 = (ATOM)cContainerFindName( cCont, ATOMid, sAtom1 );
-    if ( aAtom1 == NULL ) return(FALSE);
+    if ( aAtom1 == NULL ) return false;
 
 		/* Find the bonded ATOM that has the required name */
 
     aAtom2 = zaBuildFindNextAtomWithNameButNot( aAtom1, sAtom2, NULL );
-    if ( aAtom2 == NULL ) return(FALSE);
+    if ( aAtom2 == NULL ) return false;
 
 		/* Find the INTERNAL for the ATOMs */
 
@@ -1426,7 +1746,7 @@ INTERNAL	iInt;
 
     InternalSetValue( iInt, dValue );
 
-    return(TRUE);
+    return true;
 }
 
 
@@ -1445,11 +1765,11 @@ INTERNAL	iInt;
  *	This function searches through the CONTAINER for the
  *	atom with name sName, and then looks for the other atoms
  *	that are bonded in a chain.  If it doesn't find it, it
- *	returns FALSE, otherwise it finds the INTERNAL that
+ *	returns false, otherwise it finds the INTERNAL that
  *	contains all of the ATOMs and changes the value of
  *	the INTERNAL to what the caller specified.
  */
-BOOL
+bool
 bBuildChangeInternalAngle( CONTAINER cCont, 
 	char *sAtom1, char *sAtom2, char *sAtom3, double dValue )
 {
@@ -1459,14 +1779,14 @@ INTERNAL	iInt;
 		/* Find the first named ATOM within the container */
 
     aAtom1 = (ATOM)cContainerFindName( cCont, ATOMid, sAtom1 );
-    if ( aAtom1 == NULL ) return(FALSE);
+    if ( aAtom1 == NULL ) return false;
 
 		/* Find the bonded ATOM that has the required name */
 
     aAtom2 = zaBuildFindNextAtomWithNameButNot( aAtom1, sAtom2, NULL );
-    if ( aAtom2 == NULL ) return(FALSE);
+    if ( aAtom2 == NULL ) return false;
     aAtom3 = zaBuildFindNextAtomWithNameButNot( aAtom2, sAtom3, aAtom1 );
-    if ( aAtom3 == NULL ) return(FALSE);
+    if ( aAtom3 == NULL ) return false;
 
 		/* Find the INTERNAL for the ATOMs */
 
@@ -1476,7 +1796,7 @@ INTERNAL	iInt;
 
     InternalSetValue( iInt, dValue );
 
-    return(TRUE);
+    return true;
 }
 
 
@@ -1496,12 +1816,12 @@ INTERNAL	iInt;
  *	This function searches through the CONTAINER for the
  *	atom with name sName, and then looks for the other atoms
  *	that are bonded in a chain.  If it doesn't find it, it
- *	returns FALSE, otherwise it finds the INTERNAL that
+ *	returns false, otherwise it finds the INTERNAL that
  *	contains all of the ATOMs and twists all torsions
  *	around the central pair of atoms to make the torsion
  *	the caller requested the correct value.
  */
-BOOL
+bool
 bBuildChangeInternalTorsion( CONTAINER cCont, char *sAtom1, char *sAtom2,
 				char *sAtom3, char *sAtom4, double dValue )
 {
@@ -1516,33 +1836,33 @@ STRING		s1, s2, s3, s4;
 		/* Find the first named ATOM within the container */
 
     aAtom1 = (ATOM)cContainerFindName( cCont, ATOMid, sAtom1 );
-    if ( aAtom1 == NULL ) return(FALSE);
+    if ( aAtom1 == NULL ) return false;
 
 		/* Find the bonded ATOM that has the required name */
 
     aAtom2 = zaBuildFindNextAtomWithNameButNot( aAtom1, sAtom2, NULL );
-    if ( aAtom2 == NULL ) return(FALSE);
+    if ( aAtom2 == NULL ) return false;
     aAtom3 = zaBuildFindNextAtomWithNameButNot( aAtom2, sAtom3, aAtom1 );
-    if ( aAtom3 == NULL ) return(FALSE);
+    if ( aAtom3 == NULL ) return false;
     aAtom4 = zaBuildFindNextAtomWithNameButNot( aAtom3, sAtom4, aAtom2 );
-    if ( aAtom4 == NULL ) return(FALSE);
+    if ( aAtom4 == NULL ) return false;
 
 		/* Find the INTERNAL for the ATOMs */
 
     iInt = iInternalFindTorsion( aAtom1, aAtom2, aAtom3, aAtom4 );
-    MESSAGE(( "Currently the internal between: %s-%s-%s-%s is: %lf\n",
+    MESSAGE("Currently the internal between: %s-%s-%s-%s is: %lf\n",
 		sContainerFullDescriptor((CONTAINER)aAtom1,s1),
 		sContainerFullDescriptor((CONTAINER)aAtom2,s2),
 		sContainerFullDescriptor((CONTAINER)aAtom3,s3),
 		sContainerFullDescriptor((CONTAINER)aAtom4,s4),
-		dInternalValue(iInt)/DEGTORAD ));
+		dInternalValue(iInt)*RADTODEG );
 
 		/* Find the amount we have to twist all the other torsions */
 
     dAdd = dValue - dInternalValue( iInt );
-    MESSAGE(( "Going to twist all torsions around: %s - %s by %lf\n",
+    MESSAGE("Going to twist all torsions around: %s - %s by %lf\n",
 		sContainerName(aAtom2), sContainerName(aAtom3),
-		dAdd/DEGTORAD ));
+		dAdd*RADTODEG );
 
 		/* Get all of the torsions around the center pair of atoms */
 
@@ -1556,7 +1876,7 @@ STRING		s1, s2, s3, s4;
 	InternalSetValue( iaTorsions[i], dTorsion );
     }
 
-    return(TRUE);
+    return true;
 }
 
 
@@ -1578,7 +1898,7 @@ BuildRelaxInFramework( UNIT uUnit, MINIMIZER mStrain )
 {
   LOOP lAtoms, lTemp;
   ATOM aAtom, aAtom1, aAtom2, aAtom3, aAtom4;
-  BOOL bM1, bM2, bM3, bM4, bOneMinimizedAtom;
+  bool bM1, bM2, bM3, bM4, bOneMinimizedAtom;
   double dKb, dR0, dKpull, dRpull0, dKpress, dRpress0,dKt, dT0, dTkub, dRkub, dKp, dP0;
   double dScEE, dScNB;
   STRING sAtom1, sAtom2, sAtom3, sAtom4, sDesc;
@@ -1600,13 +1920,13 @@ BuildRelaxInFramework( UNIT uUnit, MINIMIZER mStrain )
                 /* Loop over all atoms, adding those that require */
                 /* minimization to the MINIMIZER object */
 
-    bOneMinimizedAtom = FALSE;
-    MESSAGE(( "^^^Looping over atoms to add to MINIMIZER\n" ));
+    bOneMinimizedAtom = false;
+    MESSAGE("^^^Looping over atoms to add to MINIMIZER\n" );
     lAtoms = lLoop( (OBJEKT)uUnit, ATOMS );
     LoopDefineVisibleAtoms( &lAtoms, ATOMNEEDSMINIMIZER );
     while ( ( aAtom=(ATOM)oNext(&lAtoms) ) != NULL ) {
         MinimizerAddAtom( mStrain, aAtom );
-        bOneMinimizedAtom = TRUE;
+        bOneMinimizedAtom = true;
     }
 
                 /* If there are no atoms to minimize then return */
@@ -1620,7 +1940,7 @@ BuildRelaxInFramework( UNIT uUnit, MINIMIZER mStrain )
                 /* Add atoms that have fixed coordinates to the */
                 /* MINIMIZER object first */
 
-    MESSAGE(( "^^^Looping over bonds to add to MINIMIZER\n" ));
+    MESSAGE("^^^Looping over bonds to add to MINIMIZER\n" );
     iDefaults = 0;
     lTemp = lLoop( (OBJEKT)uUnit, BONDS );
     while ( oNext(&lTemp) != NULL ) {
@@ -1657,11 +1977,11 @@ BuildRelaxInFramework( UNIT uUnit, MINIMIZER mStrain )
 		iDefaults++;
 	}
         if ( !bMinimizerAddBond( mStrain, aAtom1, aAtom2, dKb, dR0 ) ) {
-                DFATAL(( "Could not add bond to MINIMIZER" ));
+                DFATAL("Could not add bond to MINIMIZER" );
         }
     }
     if ( iDefaults )
-	VP0(( " (used %d default bond params)\n", iDefaults ));
+	VP0(" (used %d default bond params)\n", iDefaults );
 
 
                 /* Loop over all angles, adding those that contain */
@@ -1670,7 +1990,7 @@ BuildRelaxInFramework( UNIT uUnit, MINIMIZER mStrain )
                 /* Add atoms that have fixed coordinates to the */
                 /* MINIMIZER object first */
 
-    MESSAGE(( "^^^Looping over angles to add to MINIMIZER\n" ));
+    MESSAGE("^^^Looping over angles to add to MINIMIZER\n" );
     iDefaults = 0;
     lTemp = lLoop( (OBJEKT)uUnit, ANGLES );
     while ( oNext(&lTemp) != NULL ) {
@@ -1712,12 +2032,12 @@ BuildRelaxInFramework( UNIT uUnit, MINIMIZER mStrain )
 	    	ModelAngleParm( aAtom1, aAtom2, aAtom3, &dKt, &dT0 );
 	}
 	if (!bMinimizerAddAngle( mStrain, aAtom1, aAtom2, aAtom3, dKt, dT0 )) {
-                DFATAL(( "Could not add angle to MINIMIZER" ));
+                DFATAL("Could not add angle to MINIMIZER" );
         }
     }
 
     if ( iDefaults )
-	VP0(( " (used %d default angle params)\n", iDefaults ));
+	VP0(" (used %d default angle params)\n", iDefaults );
 
 
                 /* Loop over all torsions, adding those that contain */
@@ -1726,7 +2046,7 @@ BuildRelaxInFramework( UNIT uUnit, MINIMIZER mStrain )
                 /* Add atoms that have fixed coordinates to the */
                 /* MINIMIZER object first */
 
-    MESSAGE(( "^^^Looping over torsions to add to MINIMIZER\n" ));
+    MESSAGE("^^^Looping over torsions to add to MINIMIZER\n" );
     iDefaults = 0;
     lTemp = lLoop( (OBJEKT)uUnit, PROPERS );
     while ( oNext(&lTemp) != NULL ) {
@@ -1756,7 +2076,7 @@ BuildRelaxInFramework( UNIT uUnit, MINIMIZER mStrain )
 
 	tTorsion = tParmSetTORSIONCreate();
 	PARMLIB_DEFAULT_LOOP_ALL( psTemp ) {
-	    iParmSetFindProperTerms( psTemp, tTorsion, FALSE,
+	    iParmSetFindProperTerms( psTemp, tTorsion, false,
 	    				sAtomType(aAtom1),
 					sAtomType(aAtom2),
 					sAtomType(aAtom3),
@@ -1776,14 +2096,14 @@ BuildRelaxInFramework( UNIT uUnit, MINIMIZER mStrain )
 	    if ( !bMinimizerAddTorsion( mStrain, 
 	    				aAtom1, aAtom2, aAtom3, aAtom4,
 					(double)iN, dKp, dP0 )) {
-		DFATAL(( "Could not add proper to MINIMIZER" ));
+		DFATAL("Could not add proper to MINIMIZER" );
 	    }
 	}
         ParmSetTORSIONDestroy( &tTorsion );
     }
 
     if ( iDefaults )
-	VP0(( " (used %d default torsion params)\n", iDefaults ));
+	VP0(" (used %d default torsion params)\n", iDefaults );
 
     MinimizerMinimize( mStrain );
 }
@@ -1800,11 +2120,11 @@ BuildRelaxInFramework( UNIT uUnit, MINIMIZER mStrain )
  *	Rotate ATOMs around a bond.  The bond is defined from
  *	aInv to aStart.  All of the ATOMs on the aStart side of
  *	the bond are rotated by the angle dRotate.  Special
- *	things are done if the variable bInRing is TRUE.
+ *	things are done if the variable bInRing is true.
  */
 void
 BuildRotateAroundBondFromTo( CONTAINER cCont, ATOM aInv, ATOM aStart, 
-		double dRotate, BOOL bInRing )
+		double dRotate, bool bInRing )
 {
 MATRIX		mTransform;
 LOOP		lSpan;
@@ -1817,8 +2137,8 @@ int		j;
     MatrixRotateAround( mTransform, &vAtomPosition(aStart),
 			&vAtomPosition(aInv), dRotate );
 
-    MESSAGE(( "Rotating torsion around %s -> %s   inRing: %s\n",
-		sAtomName(aInv), sAtomName(aStart), sBOOL(bInRing) ));
+    MESSAGE("Rotating torsion around %s -> %s   inRing: %s\n",
+		sAtomName(aInv), sAtomName(aStart), sBOOL(bInRing) );
 
 	/* If the bond to be rotated around is not within a ring */
 	/* then just rotate, otherwise do something different */
@@ -1864,7 +2184,7 @@ int		j;
  *	Once the torsions are flipped, the externals are build
  *	again.
  *
- *	Return TRUE if the chirality was flipped.
+ *	Return true if the chirality was flipped.
  *
  *TODO:	Make this routine handle rings properly.
  *
@@ -1881,23 +2201,23 @@ bBuildFlipChiralityFor( CONTAINER cContainer, ATOM aFlip )
 COUNTATOMSt	caaCount[MAXBONDS];
 ATOM		aAtom;
 ATOM		aA, aB, aFixA, aFixB;
-LOOP		lSpan, lInternals, lAtoms;
+LOOP		lSpan, lAtoms;
 int		i, iCountRings, iDum;
 INTERNAL	iRing;
 INTERNAL	iFlipRing;
 VECTOR		vNew, vA, vB;
 VECTOR		vNormal;
 MATRIX		mTransform;
-BOOL		bPartOfRing;
+bool		bPartOfRing;
 
 	/* The ATOM must have at least 3 bonds and no more than 4 */
 
     if ( iAtomCoordination(aFlip) < 3 ||
 	 iAtomCoordination(aFlip) > 4 ) return;
 
-    MESSAGE(( "The coordination of the ATOM to flip is: %d\n",
-			iAtomCoordination(aFlip) ));
-    MESSAGE(( "About to flip: %s\n", sAtomName(aFlip) ));
+    MESSAGE("The coordination of the ATOM to flip is: %d\n",
+			iAtomCoordination(aFlip) );
+    MESSAGE("About to flip: %s\n", sAtomName(aFlip) );
 
 	/* Find the two side chains with the least number of ATOMs */
 
@@ -1913,7 +2233,7 @@ BOOL		bPartOfRing;
 	/* Sort the bonds by the number of ATOMs */
 
     SortByInteger( (GENP) caaCount, iAtomCoordination(aFlip),
-                   sizeof(COUNTATOMSt), (GENP) &(caaCount[0].iCount), TRUE );
+                   sizeof(COUNTATOMSt), (GENP) &(caaCount[0].iCount), true );
 
 	/* Figure out which ATOMs are to be moved. */
 	/* This depends on the number of atoms around the central atom */
@@ -1924,10 +2244,9 @@ BOOL		bPartOfRing;
 	/* Count the number of rings passing through the flip ATOM */
 	/* If there is more than 1 then we cannot perform the flip */
 
-    lInternals = lLoop( (OBJEKT)aFlip, INTERNALS );
     iCountRings = 0;
     iFlipRing = NULL;
-    while ( (iRing = (INTERNAL)oNext(&lInternals)) ) {
+    LOOPOVERALL(aFlip, INTERNALS, iRing, lInternals) {
 	if ( iInternalType(iRing) == INTERNALRING ) {
 	    iCountRings++;
 	    iFlipRing = iRing;
@@ -1936,7 +2255,7 @@ BOOL		bPartOfRing;
     if ( iCountRings > 1 ) {
 	lAtoms = lLoop( (OBJEKT)cContainer, ATOMS );
 	BuildDestroyInternals( &lAtoms );
-	MESSAGE(( "Cannot flip!  There is more than one ring\n" ));
+	MESSAGE("Cannot flip!  There is more than one ring\n" );
 	return;
     }
 
@@ -1945,21 +2264,20 @@ BOOL		bPartOfRing;
 	/* And put the ATOMs that are in the ring in aFixA, aFixB */
 
     if ( iCountRings == 1 ) {
-	MESSAGE(( "Atom to flip is in a ring\n" ));
+	MESSAGE("Atom to flip is in a ring\n" );
 	aA = NULL;
 	aB = NULL;
 	aFixA = NULL;
 	aFixB = NULL;
 	for ( i=0; i<iAtomCoordination(aFlip); i++ ) {
 	    aAtom = aAtomBondedNeighbor( aFlip, i );
-	    lInternals = lLoop( (OBJEKT)aAtom, INTERNALS );
-	    bPartOfRing = FALSE;
-	    while ( (iRing = (INTERNAL)oNext(&lInternals)) ) {
+	    bPartOfRing = false;
+	    LOOPOVERALL(aAtom, INTERNALS, iRing, lInternals) {
 		if ( iInternalType(iRing) == INTERNALRING &&
 		     iRing == iFlipRing ) {
 		    if ( aFixA == NULL ) aFixA = aAtom;
 		    else 		 aFixB = aAtom;
-		    bPartOfRing = TRUE;
+		    bPartOfRing = true;
 		} else break;
 	    }
 	    if ( !bPartOfRing ) {
@@ -1984,11 +2302,11 @@ BOOL		bPartOfRing;
 	    aFixB = caaCount[3].aAtom;
 	}
     }
-    MESSAGE(( "Fixed atoms: %s and %s\n", 
-		sAtomName(aFixA), sAtomName(aFixB) ));
-    MESSAGE(( "Moving atom: %s\n", sAtomName(aA) ));
+    MESSAGE("Fixed atoms: %s and %s\n", 
+		sAtomName(aFixA), sAtomName(aFixB) );
+    MESSAGE("Moving atom: %s\n", sAtomName(aA) );
     if ( aB != NULL ) {
-	MESSAGE(( "Moving atom: %s\n", sAtomName(aB) ));
+	MESSAGE("Moving atom: %s\n", sAtomName(aB) );
     }
 
 		/* Now destroy all of the ring INTERNALs */
@@ -2069,9 +2387,9 @@ BOOL		bPartOfRing;
     BuildExternalsUsingFlags( &lSpan,
 				ATOMNEEDSBUILD,
 				0,
-				ATOMPOSITIONKNOWN,
+				ATOMPOSITIONKNOWN|ATOMPOSITIONBUILT,
 				ATOMNEEDSBUILD, 
-				&iDum, &iDum, &iDum, TRUE );
+				&iDum, &iDum, &iDum, true );
 
     if ( aB != NULL ) {
 	lSpan = lLoop( (OBJEKT)aB, SPANNINGTREE );
@@ -2083,9 +2401,9 @@ BOOL		bPartOfRing;
 	BuildExternalsUsingFlags( &lSpan,
 				ATOMNEEDSBUILD,
 				0,
-				ATOMPOSITIONKNOWN,
+				ATOMPOSITIONKNOWN|ATOMPOSITIONBUILT,
 				ATOMNEEDSBUILD,
-				&iDum, &iDum, &iDum, TRUE );
+				&iDum, &iDum, &iDum, true );
     }
 
 		/* Destroy all of the INTERNALs */
@@ -2128,7 +2446,7 @@ BuildInternalsBetweenUnitsUsingFlags( UNIT uFirst, UNIT uSecond,
 ATOM		aLast, aFirst;
 LOOP		lSpan;
 
-    MESSAGE(( "&   BuildInternalsBetweenUnitsUsingFlags\n" ));
+    MESSAGE("&   BuildInternalsBetweenUnitsUsingFlags\n" );
 
     if ( uFirst != NULL && uSecond != NULL &&
 	 bUnitHeadUsed(uSecond) &&
@@ -2140,8 +2458,8 @@ LOOP		lSpan;
 		/* UNITs.  This is only temporary so that we can */
 		/* build a spanning tree across a junction */
 
-	if ( AtomTmpBondTo( aFirst, aLast ) == FALSE ) {
-		VP0(("Skipping generating internals - effect unknown\n"));
+	if ( AtomTmpBondTo( aFirst, aLast ) == false ) {
+		VP0("Skipping generating internals - effect unknown\n");
 		return;
 	}
 

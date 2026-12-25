@@ -2,22 +2,6 @@
  *      File:   database.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -58,6 +42,33 @@ typedef struct  {
 
 typedef ENTRYt	*ENTRY;
 
+typedef struct DB_ITEMSTRUCT {
+        int      iType;
+        union {
+            int *integer;
+            double *real;
+            char *string;
+            const char *cstring;
+            unsigned char *uchar;
+        } ptr;
+        int iStride;
+        const char *sName;
+} DB_ITEMt;
+
+#define DB_ARG_NAME(name,p,size) _Generic((p), \
+    int *:       (DB_ITEMt){.iType=ENTRYINTEGER,.ptr.integer = (int*)p, .iStride=size, .sName = name }, \
+    double *:    (DB_ITEMt){.iType=ENTRYDOUBLE, .ptr.real = (double*)p, .iStride=size, .sName = name }, \
+    char *:      (DB_ITEMt){.iType=ENTRYSTRING, .ptr.string = (char*)p, .iStride=size, .sName = name }, \
+    const char *:(DB_ITEMt){.iType=ENTRYSTRING, .ptr.cstring = (const char *)p, .iStride=size, .sName = name } \
+)
+#define DB_ARG(p,size) _Generic((p), \
+    int *:       (DB_ITEMt){.iType=ENTRYINTEGER, .ptr.integer = (int*)p, .iStride=size }, \
+    double *:    (DB_ITEMt){.iType=ENTRYDOUBLE, .ptr.real = (double*)p, .iStride=size }, \
+    char *:      (DB_ITEMt){.iType=ENTRYSTRING, .ptr.string = (char*)p, .iStride=size }, \
+    const char *:(DB_ITEMt){.iType=ENTRYSTRING, .ptr.cstring = (const char *)p, .iStride=size } \
+)
+#define DB_END() (DB_ITEMt){.iType=0}
+
 #define	DB_READ		1
 #define	DB_WRITE	2
 
@@ -71,7 +82,7 @@ typedef struct  {
 	int		iOpenMode;
 	int             iPrefix;
 	STRING          saPrefixStack[MAXPREFIXSTACK];
-	BOOL            bCompactFileAtClose;
+	bool            bCompactFileAtClose;
 	DICTIONARY      dEntries;
 	int             iCurrentLine;
 	char            sLookAhead[MAXDATALINELEN];
@@ -126,10 +137,10 @@ extern	int	GiDBLastError;
  */
 
 extern DATABASE		dbDBRndOpen( char *sFileName, int iOpenMode );
-extern BOOL		bDBRndDeleteEntry( DATABASE db, char *sOrgEntry );
+extern bool		bDBRndDeleteEntry( DATABASE db, char *sOrgEntry );
 extern void		DBRndLoopEntryWithPrefix( DATABASE db, 
 				char *sOrgEntry );
-extern BOOL		bDBRndNextEntryWithPrefix( DATABASE db, char *sEntry );
+extern bool		bDBRndNextEntryWithPrefix( DATABASE db, char *sEntry );
 
 /*
  *--------------------------------------------------------------------
@@ -153,69 +164,18 @@ extern void		DBSeqGoto( DATABASE db, long lPos );
 
 #define	sDBName(d)	(d->sName)
 
-extern BOOL		bDBGetType( DATABASE db, char *sOrgEntry, 
+extern bool		bDBGetType( DATABASE db, char *sOrgEntry, 
 				int *iPType, int *iPLength );
-extern BOOL		bDBGetValue( DATABASE dbData, char *sOrgEntry, 
+extern bool		bDBGetValue( DATABASE dbData, char *sOrgEntry, 
 				int *iPLength, GENP PBuffer, int iBufferInc );
 extern void		DBPutValue( DATABASE db, char *sOrgEntry, int iType, 
 				int iCount, GENP PData, int iDataInc );
-extern BOOL		bDBGetTableType( DATABASE db, char *sOrgEntry, 
+extern bool		bDBGetTableType( DATABASE db, char *sOrgEntry, 
 				int *iPType, int *iPLength,
-				int *iPInt1Column, char *sInt1Name,
-				int *iPInt2Column, char *sInt2Name,
-				int *iPInt3Column, char *sInt3Name,
-				int *iPInt4Column, char *sInt4Name,
-				int *iPInt5Column, char *sInt5Name,
-				int *iPInt6Column, char *sInt6Name,
-				int *iPInt7Column, char *sInt7Name,
-				int *iPInt8Column, char *sInt8Name,
-				int *iPDouble1Column, char *sDouble1Name,
-				int *iPDouble2Column, char *sDouble2Name,
-				int *iPDouble3Column, char *sDouble3Name,
-				int *iPDouble4Column, char *sDouble4Name,
-				int *iPString1Column, char *sString1Name,
-				int *iPString2Column, char *sString2Name,
-				int *iPString3Column, char *sString3Name,
-				int *iPString4Column, char *sString4Name,
-				int *iPString5Column, char *sString5Name );
+                                DB_ITEMt *items, int iMaxItems, STRING sLine);
 
-extern BOOL	bDBGetTable( DATABASE db, char *sOrgEntry, int *iPLength,
-			int iInt1Column, char *PInt1, int iInt1Skip,
-			int iInt2Column, char *PInt2, int iInt2Skip,
-			int iInt3Column, char *PInt3, int iInt3Skip,
-			int iInt4Column, char *PInt4, int iInt4Skip,
-			int iInt5Column, char *PInt5, int iInt5Skip,
-			int iInt6Column, char *PInt6, int iInt6Skip,
-			int iInt7Column, char *PInt7, int iInt7Skip,
-			int iInt8Column, char *PInt8, int iInt8Skip,
-			int iDouble1Column, char *PDouble1, int iDouble1Skip,
-			int iDouble2Column, char *PDouble2, int iDouble2Skip,
-			int iDouble3Column, char *PDouble3, int iDouble3Skip,
-			int iDouble4Column, char *PDouble4, int iDouble4Skip,
-			int iString1Column, char *PString1, int iString1Skip,
-			int iString2Column, char *PString2, int iString2Skip,
-			int iString3Column, char *PString3, int iString3Skip,
-			int iString4Column, char *PString4, int iString4Skip,
-			int iString5Column, char *PString5, int iString5Skip );
-
-extern void	DBPutTable( DATABASE db, char *sOrgEntry, int iLines,
-	int iInt1Column, char *sInt1, char *PInt1, int iInt1Skip,
-	int iInt2Column, char *sInt2, char *PInt2, int iInt2Skip,
-	int iInt3Column, char *sInt3, char *PInt3, int iInt3Skip,
-	int iInt4Column, char *sInt4, char *PInt4, int iInt4Skip,
-	int iInt5Column, char *sInt5, char *PInt5, int iInt5Skip,
-	int iInt6Column, char *sInt6, char *PInt6, int iInt6Skip,
-	int iInt7Column, char *sInt7, char *PInt7, int iInt7Skip,
-	int iInt8Column, char *sInt8, char *PInt8, int iInt8Skip,
-	int iDouble1Column, char *sDouble1, char *PDouble1, int iDouble1Skip,
-	int iDouble2Column, char *sDouble2, char *PDouble2, int iDouble2Skip,
-	int iDouble3Column, char *sDouble3, char *PDouble3, int iDouble3Skip,
-	int iDouble4Column, char *sDouble4, char *PDouble4, int iDouble4Skip,
-	int iString1Column, char *sString1, char *PString1, int iString1Skip,
-	int iString2Column, char *sString2, char *PString2, int iString2Skip,
-	int iString3Column, char *sString3, char *PString3, int iString3Skip,
-	int iString4Column, char *sString4, char *PString4, int iString4Skip,
-	int iString5Column, char *sString5, char *PString5, int iString5Skip );
+extern bool	bDBGetTable( DATABASE db, char *sOrgEntry, int *iPLength, DB_ITEMt *items);
+extern void	DBPutTable( DATABASE db, char *sOrgEntry, int iLines, DB_ITEMt *items);
 
 extern void	DBClose( DATABASE *Pdb );
 extern void	DBPushPrefix( DATABASE db, char *sStr );

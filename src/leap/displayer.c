@@ -2,22 +2,6 @@
  *	File:	displayer.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -62,10 +46,10 @@
 #include	"basics.h"
 #include	"displayer.h"
 
-extern BOOL	GbGraphicalEnvironment;
+extern bool	GbGraphicalEnvironment;
 
 extern int	GiUnitEditors;
-
+#ifdef ENABLE_GUI
 /*
  *----------------------------------------------------------
  *
@@ -89,16 +73,16 @@ dDisplayerCreate( GENP PObject )
 {
 DISPLAYER	dNew;
 
-    if ( GbGraphicalEnvironment == FALSE ) 
-	return(NULL);
+    if ( GbGraphicalEnvironment == false ) 
+	return NULL;
 
-    MALLOC( dNew, DISPLAYER, sizeof(DISPLAYERt) );
+    dNew = (DISPLAYER)MALLOC(sizeof(DISPLAYERt) );
     dNew->cStatus = D_SENSITIVE;
     dNew->dnFirst = NULL;
     dNew->PObject = PObject;
     dNew->dNext = NULL;
 
-    return(dNew);
+    return dNew;
 }
 
 
@@ -117,7 +101,7 @@ DisplayerDestroy( DISPLAYER *dPOld )
 DISPLAYERNODE	dnCur, dnNext;
 DISPLAYER	dPrev, dCur;
 
-    if ( GbGraphicalEnvironment == FALSE ) 
+    if ( GbGraphicalEnvironment == false ) 
 	return;
 
 		/* Check if the DISPLAYER is in the accumulated */
@@ -164,11 +148,13 @@ DISPLAYER	dPrev, dCur;
  *	Add a callback routine to the DISPLAYER.
  */
 void
-DisplayerAdd( DISPLAYER dDisp, VFUNCTION vFunc, GENP PData )
+DisplayerAdd( DISPLAYER dDisp,
+         void (*vFunc)(struct DISPLAYERs*,GENP,GENP),
+         GENP PData )
 {
 DISPLAYERNODE	dnNew;
 
-    MALLOC( dnNew, DISPLAYERNODE, sizeof(DISPLAYERNODEt) )
+    dnNew = (DISPLAYERNODE)MALLOC(sizeof(DISPLAYERNODEt) );
     dnNew->fCallback = vFunc;
     dnNew->PData = PData;
     dnNew->dnNext = dDisp->dnFirst;
@@ -183,10 +169,12 @@ DISPLAYERNODE	dnNew;
  *	Author:	Christian Schafmeister (1991)
  *
  *	Remove a callback function from the DISPLAYER list.
- *	Return TRUE if it was found.
+ *	Return true if it was found.
  */
-BOOL
-bDisplayerRemove( DISPLAYER dDisp, VFUNCTION vFunc, GENP PData )
+bool
+bDisplayerRemove( DISPLAYER dDisp,
+        void (*vFunc)(struct DISPLAYERs*,GENP,GENP),
+        GENP PData )
 {
 DISPLAYERNODE	dnCur, dnPrev;
 
@@ -209,11 +197,11 @@ DISPLAYERNODE	dnCur, dnPrev;
 	}
 
 	FREE( dnCur );
-	return(TRUE);
+	return true;
     }
 
-    DFATAL(( "DISPLAYER could not find callback/data pair\n" ));
-    return(FALSE);
+    DFATAL("DISPLAYER could not find callback/data pair\n" );
+    return false;
 
 }
 
@@ -238,7 +226,7 @@ DISPLAYERNODE	dnCur;
 
     if ( dDisp == NULL ) 
 	return;
-    if ( GbGraphicalEnvironment == FALSE ) 
+    if ( GbGraphicalEnvironment == false ) 
 	return;
     if ( GiUnitEditors == 0 )
 	return;
@@ -252,7 +240,7 @@ DISPLAYERNODE	dnCur;
 		if ( dTmp == dDisp )
 			return;
     	if ( dDisp->dNext != NULL )
-		DFATAL(("bad dDisp->dNext pointer\n"));
+		DFATAL("bad dDisp->dNext pointer\n");
 	dDisp->dNext = SdDisplayerAccumulateList;
 	SdDisplayerAccumulateList = dDisp;
 	return;
@@ -292,17 +280,17 @@ DISPLAYERNODE	dnCur;
  *	Update all DISPLAYERs in the SdDisplayerAccumulateList.
  */
 void
-DisplayerReleaseUpdates()
+DisplayerReleaseUpdates(void)
 {
 DISPLAYER	dCur, dPrev;
 
     if ( GiDisplayerAccumulateUpdates == 0 ) {
-    	DFATAL(( "Too many DisplayerReleaseUpdates called." ));
+    	DFATAL("Too many DisplayerReleaseUpdates called." );
     }
 
     GiDisplayerAccumulateUpdates--;
 
-    if ( GbGraphicalEnvironment == FALSE )
+    if ( GbGraphicalEnvironment == false )
 	return;
 
     if ( GiDisplayerAccumulateUpdates == 0 ) {
@@ -328,22 +316,22 @@ DISPLAYER	dCur, dPrev;
 static int	iOffed = 0;
 
 void
-TurnOffDisplayerUpdates()
+TurnOffDisplayerUpdates(void)
 {
 	if ( GbGraphicalEnvironment ) {
 		if ( iOffed )
-			DFATAL(( 
-			    " programmer error - TurnOffDisplayerUpdates\n" ));
+			DFATAL(" programmer error - TurnOffDisplayerUpdates\n" );
 		iOffed++;
-		GbGraphicalEnvironment = FALSE;
+		GbGraphicalEnvironment = false;
 	}
 }
 
 void
-TurnOnDisplayerUpdates()
+TurnOnDisplayerUpdates(void)
 {
 	if ( iOffed ) {
 		iOffed = 0;
-		GbGraphicalEnvironment = TRUE;
+		GbGraphicalEnvironment = true;
 	}
 }
+#endif

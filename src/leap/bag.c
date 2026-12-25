@@ -2,22 +2,6 @@
  *	File:	bag.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -72,8 +56,8 @@ BNODEP   bnPCur, *bnPPPrev;
                 bnPCur = (*bnPPPrev);
         }
 
-        if ( bnPCur == NULL ) return(NULL);
-        return(bnPPPrev);
+        if ( bnPCur == NULL ) return NULL;
+        return bnPPPrev;
 }
 
         
@@ -95,15 +79,15 @@ BNODEP   bnPCur, *bnPPPrev;
  *        Return a new bag.
  */
 BAG
-bBagCreate()
+bBagCreate(void)
 {
 BAG    bBag;
 
-        MALLOC( bBag, BAG, sizeof(BAGt) );
+        bBag = (BAG)MALLOC(sizeof(BAGt) );
 	bBag->iElementCount = 0;
         bBag->bnPFirstNode = NULL;
         bBag->bnPLastNode = NULL;
-        return(bBag);
+        return bBag;
 }
 
 
@@ -161,7 +145,7 @@ BNODEP   bnPTempBag;
                 /* Insert the new node at the head of the bag */
 
     bnPTempBag = bBag->bnPFirstNode;
-    MALLOC( bBag->bnPFirstNode, BNODEP, sizeof(BNODE) );
+    bBag->bnPFirstNode = (BNODEP)MALLOC(sizeof(BNODE) );
 
                 /* Keep up to date the last node of the bag */
 
@@ -198,7 +182,7 @@ BNODEP   bnPTempBag;
                 /* Insert the new node at the tail of the bag */
 
     bnPTempBag = bBag->bnPLastNode;
-    MALLOC( bBag->bnPLastNode, BNODEP, sizeof(BNODE) );
+    bBag->bnPLastNode = (BNODEP)MALLOC(sizeof(BNODE) );
 
                 /* Keep up to date the last node of the bag */
 
@@ -228,7 +212,7 @@ BNODEP   bnPTempBag;
 void
 BagDescribe( BAG bBag )
 {
-    VP0(( "Bag elt count=%d\n", bBag->iElementCount ));
+    VP0("Bag elt count=%d\n", bBag->iElementCount );
 }
 
 
@@ -243,9 +227,9 @@ BagDescribe( BAG bBag )
  *      Remove an object from the bag.
  *      
  *      Return:
- *              FALSE if the element is not in the bag.
+ *              false if the element is not in the bag.
  */
-BOOL
+bool
 bBagRemove( BAG bBag, GENP PPtr )
 {
 BNODEP   *bnPPPrev;
@@ -253,11 +237,11 @@ BNODEP   bnPNode;
 
                 /* If the bag is empty then return */
 
-    if ( bBag->bnPFirstNode==NULL ) return(FALSE);
+    if ( bBag->bnPFirstNode==NULL ) return false;
 
                 /* Search the bag for the object */
     bnPPPrev = searchBag( &(bBag->bnPFirstNode), PPtr );
-    if ( bnPPPrev == NULL ) return(FALSE);
+    if ( bnPPPrev == NULL ) return false;
 
                 /* Now actually remove the object from the bag */
     bnPNode = *bnPPPrev;
@@ -274,7 +258,7 @@ BNODEP   bnPNode;
 
     bBag->iElementCount--;
 
-    return(TRUE);
+    return true;
 }
 
 
@@ -290,21 +274,21 @@ BNODEP   bnPNode;
  *      Find out if a bag contains a particular object.
  *      
  *      Return:
- *              FALSE if the element is not in the bag.
+ *              false if the element is not in the bag.
  */
-BOOL
+bool
 bBagContains( BAG bBag, GENP PPtr )
 {
 BNODEP   *bnPPPrev;
 
                 /* If the bag is empty then return */
 
-    if ( bBag->bnPFirstNode==NULL ) return(FALSE);
+    if ( bBag->bnPFirstNode==NULL ) return false;
 
                 /* Search the bag for the object */
     bnPPPrev = searchBag( &(bBag->bnPFirstNode), PPtr );
-    if ( bnPPPrev == NULL ) return(FALSE);
-    return(TRUE);
+    if ( bnPPPrev == NULL ) return false;
+    return true;
 }
 
 
@@ -354,7 +338,7 @@ BAGLOOP		blNew;
     blNew.bnPCur = bBag->bnPFirstNode;
     if ( blNew.bnPCur == NULL ) blNew.bnPNext = NULL;
     else			 blNew.bnPNext = (blNew.bnPCur)->bnPNextNode;
-    return(blNew);
+    return blNew;
 }
 
 
@@ -373,7 +357,7 @@ PBagNext( BAGLOOP *blPBagLoop )
 {
 BNODEP   bnPNode;
 
-    if ( blPBagLoop->bnPCur == NULL ) return(NULL);
+    if ( blPBagLoop->bnPCur == NULL ) return NULL;
 
 		/* Get the current element */
 
@@ -387,7 +371,7 @@ BNODEP   bnPNode;
 
 		/* Return the current element */
 
-    return(bnPNode->PObject);
+    return bnPNode->PObject;
 }
 
 

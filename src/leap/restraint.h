@@ -2,22 +2,6 @@
  *	File:	restraint.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -92,11 +76,14 @@ typedef	struct	{
 	ATOM		aAtom4;
 	double		dKp;
 	double		dP0;
-	double		dN;
+	int		iN;
 } RESTRAINTTORSIONt;
 
 typedef	struct	{
 	int		iType;
+#ifdef DEBUG
+        int             iMagic;
+#endif
 	FLAGS		fFlags;
 	union	{
 		RESTRAINTBONDt		rbBond;
@@ -107,19 +94,31 @@ typedef	struct	{
 
 typedef	RESTRAINTt	*RESTRAINT;
 
+#ifdef DEBUG
+#define RESTRAINT_MAGIC 0x52657374
+static inline RESTRAINT restraint_from_genp(GENP p) {
+    RESTRAINT rs=(RESTRAINT)p;
+    assert(rs->iMagic==RESTRAINT_MAGIC && rs->iType>=0 && rs->iType<=3);
+    return rs;
+}
+#define RESTRAINT_from(x) _Generic((x), \
+    GENP: restraint_from_genp \
+)(x)
+#else
+#define RESTRAINT_from(x) ((RESTRAINT)(x))
+#endif
 
-
-extern RESTRAINT	rRestraintCreate();
+extern RESTRAINT	rRestraintCreate(void);
 extern void		RestraintDestroy(RESTRAINT *rPRes);
 
-extern BOOL	bRestraintBondMatchAtoms(RESTRAINT rRes, 
+extern bool	bRestraintBondMatchAtoms(RESTRAINT rRes, 
 			ATOM aAtom1, ATOM aAtom2);
-extern BOOL	bRestraintAngleMatchAtoms(RESTRAINT rRes,
+extern bool	bRestraintAngleMatchAtoms(RESTRAINT rRes,
 			ATOM aAtom1, ATOM aAtom2, ATOM aAtom3);
-extern BOOL	bRestraintTorsionMatchAtoms(RESTRAINT rRes,
+extern bool	bRestraintTorsionMatchAtoms(RESTRAINT rRes,
 			ATOM aAtom1, ATOM aAtom2, ATOM aAtom3, ATOM aAtom4);
 
-extern BOOL	bRestraintContainsAtom(RESTRAINT rRes, ATOM aAtom);
+extern bool	bRestraintContainsAtom(RESTRAINT rRes, ATOM aAtom);
 
 
 #define	iRestraintType(r)		( (r)->iType )
@@ -152,7 +151,7 @@ extern BOOL	bRestraintContainsAtom(RESTRAINT rRes, ATOM aAtom);
 	(r)->rType.rtTorsion.aAtom3 = a3, \
 	(r)->rType.rtTorsion.aAtom4 = a4, \
 	(r)->rType.rtTorsion.dKp = kp, \
-	(r)->rType.rtTorsion.dN = n, \
+	(r)->rType.rtTorsion.iN = n, \
 	(r)->rType.rtTorsion.dP0 = p0 )
 
 #define	RestraintBondGet(r,aP1,aP2,dPkr,dPr0) ( \
@@ -168,14 +167,14 @@ extern BOOL	bRestraintContainsAtom(RESTRAINT rRes, ATOM aAtom);
 	*dPkt = (r)->rType.raAngle.dKt, \
 	*dPt0 = (r)->rType.raAngle.dT0 )
 
-#define	RestraintTorsionGet(r,aP1,aP2,aP3,aP4,dPkp,dPp0,dPn) ( \
+#define	RestraintTorsionGet(r,aP1,aP2,aP3,aP4,dPkp,dPp0,iPn) ( \
 	*aP1  = (r)->rType.rtTorsion.aAtom1, \
 	*aP2  = (r)->rType.rtTorsion.aAtom2, \
 	*aP3  = (r)->rType.rtTorsion.aAtom3, \
 	*aP4  = (r)->rType.rtTorsion.aAtom4, \
 	*dPkp = (r)->rType.rtTorsion.dKp, \
 	*dPp0 = (r)->rType.rtTorsion.dP0, \
-	*dPn  = (r)->rType.rtTorsion.dN )
+	*iPn  = (r)->rType.rtTorsion.iN )
 
 
 #endif	/* RESTRAINT_H */

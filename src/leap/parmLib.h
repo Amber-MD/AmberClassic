@@ -2,22 +2,6 @@
  *      File:   parmLib.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -43,11 +27,20 @@
 # include   "objekt.h"
 # include   "parmSet.h"
 
-
+// These are all technically globals because LEAP (currently) has a single global PARMLIB
 typedef struct  {
 	LIST            lParmSets;
 	LISTLOOP        llParmSetLoop;
+        VARARRAY        vaAuxParamDefs; // PARMAUXDEFt
 } PARMLIBt;
+
+// define an axuiliary parameter to augment a standard geometry 
+typedef struct {
+        char sSection[16]; // BOND, ANGLE, NBEDIT, etc
+        char sKey[32];     // <NAME>= idientifier string, defines one real number value
+        char sName[64];    // data name in PRMTOP (%FLAG label)
+        // type?
+} PARMAUXDEFt;
 
 typedef PARMLIBt	*PARMLIB;
 
@@ -55,13 +48,12 @@ typedef PARMLIBt	*PARMLIB;
 	/* Maintain a default PARMLIB */
 extern	PARMLIB	GplDefaultParmLib;
 
-
-extern PARMLIB	plParmLibCreate();
+extern PARMLIB	plParmLibCreate(void);
 extern void	ParmLibDestroy(PARMLIB *plPLib);
 extern void	ParmLibAddParmSet(PARMLIB plLib, PARMSET psSet);
 
 extern void	ParmLibParmSetLoop(PARMLIB plLib);
-extern BOOL	bParmLibNextParmSet(PARMLIB plLib, PARMSET *psPSet);
+extern bool	bParmLibNextParmSet(PARMLIB plLib, PARMSET *psPSet);
 
 #define iParmLibSize( p )	iListSize(((PARMLIB)(p))->lParmSets)
 

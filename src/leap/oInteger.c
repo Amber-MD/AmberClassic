@@ -2,22 +2,6 @@
  *      File: oInteger.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -59,13 +43,13 @@
  *      Create an OINTEGER
  */
 OINTEGER
-oiOIntegerCreate()
+oiOIntegerCreate(void)
 {
 OINTEGER        oiNew;
 
-    MALLOC( oiNew, OINTEGER, sizeof(OINTEGERt) );
+    oiNew = (OINTEGER)MALLOC(sizeof(OINTEGERt) );
 
-    return(oiNew);
+    return oiNew;
 }
 
 
@@ -98,7 +82,7 @@ OIntegerDestroy( OINTEGER *oiPInt )
 void
 OIntegerDescribe( OINTEGER oiInt )
 {
-    VP0(( "%d\n", iOInteger(oiInt) ));
+    VP0("%d\n", iOInteger(oiInt) );
 }
 
 
@@ -122,7 +106,7 @@ OINTEGER        oiNew;
 
     oiNew = (OINTEGER)oCreate(OINTEGERid);
     OIntegerSet( oiNew, iOInteger(oi) );
-    return(oiNew);
+    return oiNew;
 }
 
 

@@ -2,22 +2,6 @@
  *      File: parmSet.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -31,9 +15,9 @@
  *                                                                      *
  ************************************************************************
  *
- *      Class: 
+ *      Class:
  *              PARMSET
- *      Superclass: 
+ *      Superclass:
  *              OBJEKT
  *
  *      Description:
@@ -61,6 +45,8 @@
 #include        "database.h"
 #include        "amber.h"
 #include        "mathop.h"
+#include        "avl.h"
+//#include        "parser.h" // GplAllParameters
 
 
 typedef struct  {
@@ -89,14 +75,6 @@ typedef struct  {
                 DESCRIPTION     sDesc;
 } BONDPARMt;
 
-//New type for C4Pairwise
-typedef struct {
-	       typeStr          sType1;
-	       typeStr          sType2;
-	       double           daC4Pairwise;
-	       DESCRIPTION      sDesc;
-} C4Pairwiset;
-
 typedef struct  {
                 typeStr         sType1;
                 typeStr         sType2;
@@ -116,17 +94,24 @@ typedef struct  {
                 DESCRIPTION     sDesc;
 } HBONDPARMt;
 
+
+
+
 typedef struct  {
-                typeStr         sType1;
-                typeStr         sType2;
-                double          dEI;
-                double          dEJ;
-                double          dRI;
-                double          dRJ;
-                double          dA;
-                double          dC;
-                DESCRIPTION     sDesc;
-} NBEDITt;
+        typeStr         sType1;
+        typeStr         sType2;
+        typeStr         sType3;
+        typeStr         sType4;
+        int                iType;
+        int                iN;
+        double          dKp;
+        double          dP0;
+        double          dScEE;
+        double          dScNB;
+        orderStr        sOrder;                /* for impropers */
+        DESCRIPTION     sDesc;
+} TORSIONPARMt;
+
 
 
         /* TORSION_MATCHt are stored inside TORSIONs */
@@ -135,19 +120,17 @@ typedef struct  {
                 TORSIONPARMt    tpTorsion;
 } TORSION_MATCHt;
 
-typedef struct CMNT_t {
-        char *record;
-        struct CMNT_t *next;
-} CMNTt;
-
-typedef struct {
-                STRING          title;
-                char            *reslist[8];
-                int             nres;
-                CMNTt           *cmnt;
-                int             resolution;
-                double          *map;
-} CMAPt;
+typedef struct  {
+                typeStr         sType1;
+                typeStr         sType2;
+                double          dEI;
+                double          dEJ;
+                double          dRI;
+                double          dRJ;
+                double          dA;
+                double          dB;
+                DESCRIPTION     sDesc;
+} NBEDITt;
 
 /*
  *-------------------------------------------------------------------
@@ -174,34 +157,14 @@ typedef struct {
  *        Order the bond atom names into alphabetical order
  *        to speed up searches.
  */
-static void
-zParmSetOrderBondAtoms( char *sAtom1, char *sAtom2 )
+static inline void
+zParmSetOrderBondAtoms( typeStr sAtom1, typeStr sAtom2 )
 {
-STRING                sTemp;
-
+typeStr sTemp;
     if ( strcmp( sAtom1, sAtom2 ) > 0 ) {
-        SWAP_STRINGS( sAtom1, sAtom2, sTemp );
+        SWAP_STRINGS( sAtom1, sAtom2, sTemp);
     }
 }
-
-/*
- *         zParmSetOrderC4Pairwise
- * 
- *         New Feature (2020)
- * 
- *         Order the C4Pairwise atom names into alphabetical order
- *         to speed up searches.
- */
-static void
-zParmSetOrderC4Pairwise( char *sAtom1, char *sAtom2 )
-{
-STRING                sTemp;
-
-    if ( strcmp( sAtom1, sAtom2 ) > 0 ) {
-        SWAP_STRINGS( sAtom1, sAtom2, sTemp );
-    }
-}
-
 
 /*
  *        zParmSetOrderAngleAtoms
@@ -214,18 +177,14 @@ STRING                sTemp;
  *        The proper order is for the first atom type to
  *        be less than the third atom type.
  */
-static void
-zParmSetOrderAngleAtoms( char *sAtom1, char *sAtom2, char *sAtom3 )
+static inline void
+zParmSetOrderAngleAtoms( typeStr sAtom1, typeStr sAtom2, typeStr sAtom3 )
 {
-STRING                sTemp;
-
+typeStr sTemp;
     if ( strcmp( sAtom1, sAtom3 ) > 0 ) {
         SWAP_STRINGS( sAtom1, sAtom3, sTemp );
     }
 }
-
-
-
 
 
 
@@ -242,105 +201,71 @@ STRING                sTemp;
  *        If the first and fourth are the same then the
  *        second type must be less than the third type.
  */
-void
-zParmSetOrderTorsionAtoms( char *sAtom1, char *sAtom2, 
-                char *sAtom3, char *sAtom4 )
+static inline void
+zParmSetOrderTorsionAtoms( typeStr sAtom1, typeStr sAtom2,
+                typeStr sAtom3, typeStr sAtom4 )
  {
-STRING                sTemp;
-int                iCmp14;
-
-    iCmp14 = strcmp( sAtom1, sAtom4 );
+    int iCmp14 = strcmp( sAtom1, sAtom4 );
     if ( iCmp14 == 0 ) {
-        /* 
+        /*
          *  end types are the same, so can order inner pair
          */
         zParmSetOrderBondAtoms( sAtom2, sAtom3 );
-    } else if ( iCmp14 > 0 ) {
+    } else if ( iCmp14 > 0 && sAtom1[0]!=WILD_CARD_TYPE_CHAR) { // extra test for '?' comes before leading digit type name
         /*
          *  reorder end-to-end: ABCD->DCBA
          */
+        typeStr sTemp;
         SWAP_STRINGS( sAtom1, sAtom4, sTemp );
         SWAP_STRINGS( sAtom2, sAtom3, sTemp );
     }
 }
 
 
-
 /*
- *        zParmSetOrderImproperAtoms
+ * zParmSetOrderImproperAtoms
  *
- *        Author:        Christian Schafmeister (1991)
+ * Author: Christian Schafmeister (1991)
  *
- *        Order the improper atom _types_ into alphabetical order
- *        to speed up searches.
+ * Sort the three non-central improper dihedral atom types into
+ * alphabetical order to speed up parameter searches.
+ * Atom 3 (index 2) is always the central atom and is never moved.
  *
- *        The proper order is for the wild cards to be first
- *        and the rest of the types to be in alphabetical order.
- *        Only the first, second, and fourth atoms are affected,
- *        the third atom is ALWAYS the central atom.
+ * saAtoms[4] and sOrder[4] use the same 0-based indices 0,1,2,3
+ * corresponding to sAtom1,2,3,4. sOrder arrives as "0123" and
+ * tracks the resulting permutation.
+ *
+ * WILD_CARD_TYPE is defined as '!' (ASCII 33) which sorts before
+ * both digits (48+) and letters, so no wildcard encoding is needed.
  */
 static void
-zParmSetOrderImproperAtoms( char *sAtom1, char *sAtom2, 
-        char *sAtom3, char *sAtom4, char *sOrder )
+zParmSetOrderImproperAtoms( typeStr sAtom1, typeStr sAtom2,
+        typeStr sAtom3, typeStr sAtom4, char *sOrder )
 {
-STRING                sTemp;
-STRING                saAtoms[3];
-char                cTemp;
-#define        zzSwapC(a,b)        {(cTemp)=(a);(a)=(b);(b)=(cTemp);}
+    typeStr saAtoms[4];     /* 0-based: 0,1,3 used; 2 is central, unused */
+    strcpy( saAtoms[0], sAtom1 );
+    strcpy( saAtoms[1], sAtom2 );
+    strcpy( saAtoms[3], sAtom4 );
 
-    strcpy( saAtoms[0], sAtom1 != (char*)NULL ? sAtom1 : " ");
-    strcpy( saAtoms[1], sAtom2 != (char*)NULL ? sAtom2 : " ");
-    strcpy( saAtoms[2], sAtom4 != (char*)NULL ? sAtom4 : " ");
+#define SWAP_ATOMS(i, j)                                \
+    do {                                                \
+        typeStr sTemp;                                  \
+        SWAP_STRINGS( saAtoms[i], saAtoms[j], sTemp);   \
+        char _c; SWAP(sOrder[i],sOrder[j],_c);          \
+    } while (0)
 
-                /* Change wild card types to spaces so that */
-                /* they are alphabetically before all other types */
-    if ( strcmp( saAtoms[0], WILD_CARD_TYPE ) == 0 ) strcpy( saAtoms[0], " " );
-    if ( strcmp( saAtoms[1], WILD_CARD_TYPE ) == 0 ) strcpy( saAtoms[1], " " );
-    if ( strcmp( saAtoms[2], WILD_CARD_TYPE ) == 0 ) strcpy( saAtoms[2], " " );
-
-#ifndef BILL_NEW
-    if ( strcmp( saAtoms[0], saAtoms[1] ) > 0 ) {
-        SWAP_STRINGS(saAtoms[0], saAtoms[1], sTemp );
-        zzSwapC(sOrder[0],sOrder[1]);
-    }
-    if ( strcmp( saAtoms[1], saAtoms[2] ) > 0 ) {
-        SWAP_STRINGS(saAtoms[1], saAtoms[2], sTemp );
-        zzSwapC(sOrder[1],sOrder[3]);
-    }
-    if ( strcmp( saAtoms[0], saAtoms[1] ) > 0 ) {
-        SWAP_STRINGS(saAtoms[0], saAtoms[1], sTemp );
-        zzSwapC(sOrder[0],sOrder[1]);
-    }
-    if ( strcmp( saAtoms[1], saAtoms[2] ) > 0 ) {
-        SWAP_STRINGS(saAtoms[1], saAtoms[2], sTemp );
-        zzSwapC(sOrder[1],sOrder[3]);
-    }
-#else
-    if ( strcmp( saAtoms[0], saAtoms[1] ) > 0 ) {
-        SWAP_STRINGS(saAtoms[0], saAtoms[1], sTemp );
-        zzSwapC(sOrder[0],sOrder[1]);
-    }
-    if ( strcmp( saAtoms[1], saAtoms[3] ) > 0 ) {
-        SWAP_STRINGS(saAtoms[1], saAtoms[3], sTemp );
-        zzSwapC(sOrder[1],sOrder[3]);
-    }
-    if ( strcmp( saAtoms[0], saAtoms[1] ) > 0 ) {
-        SWAP_STRINGS(saAtoms[0], saAtoms[1], sTemp );
-        zzSwapC(sOrder[0],sOrder[1]);
-    }
-#endif
-                /* Change wild card characters back */
-
-    if ( strcmp( saAtoms[0], " " ) == 0 ) strcpy( saAtoms[0], WILD_CARD_TYPE );
-    if ( strcmp( saAtoms[1], " " ) == 0 ) strcpy( saAtoms[1], WILD_CARD_TYPE );
-    if ( strcmp( saAtoms[2], " " ) == 0 ) strcpy( saAtoms[2], WILD_CARD_TYPE );
+    /* Bubble sort 3 elements needs only 3 comparisons:
+     * after [0,1] + [1,3], largest is guaranteed at [3];
+     * final [0,1] finishes the sort. */
+    if ( strcmp( saAtoms[0], saAtoms[1] ) > 0 ) SWAP_ATOMS(0, 1);
+    if ( strcmp( saAtoms[1], saAtoms[3] ) > 0 ) SWAP_ATOMS(1, 3);
+    if ( strcmp( saAtoms[0], saAtoms[1] ) > 0 ) SWAP_ATOMS(0, 1);
+#undef SWAP_ATOMS
 
     strcpy( sAtom1, saAtoms[0] );
     strcpy( sAtom2, saAtoms[1] );
-    strcpy( sAtom4, saAtoms[2] );
+    strcpy( sAtom4, saAtoms[3] );
 }
-
-
 
 /*
  *---------------------------------------------------------------------
@@ -354,16 +279,18 @@ char                cTemp;
  *
  *        Author:        Christian Schafmeister (1991)
  *
- *      Return TRUE if the four types match the torsion.
+ *      Return true if the four types match the torsion.
+ *
+ *      OR if Atom 1 is wildcard and Atoms 2,3 match (forces wildcard at Atom 4)
  */
-static BOOL
-zbParmSetMatchTorsion( TORSIONPARMt *tpPTorsion, char *s1, char *s2, 
+static bool
+zbParmSetMatchTorsion( TORSIONPARMt *tpPTorsion, char *s1, char *s2,
         char *s3, char *s4 )
 {
-BOOL            bFoundOne;
+bool            bFoundOne;
 
-    bFoundOne = FALSE;
-   
+    bFoundOne = false;
+
                 /* Check the torsion only one way, */
                 /* this relies on the types being ordered properly */
                 /* by zParmSetOrderTorsionAtoms */
@@ -372,28 +299,28 @@ BOOL            bFoundOne;
         if ( strcmp( tpPTorsion->sType1, s1 ) == 0 &&
              strcmp( tpPTorsion->sType2, s2 ) == 0 &&
              strcmp( tpPTorsion->sType3, s3 ) == 0 &&
-             strcmp( tpPTorsion->sType4, s4 ) == 0 ) bFoundOne = TRUE;
+             strcmp( tpPTorsion->sType4, s4 ) == 0 ) bFoundOne = true;
     } else {
         if ( strcmp( s2, s3 ) <= 0 ) {
             if ( strcmp( tpPTorsion->sType2, s2 ) == 0 &&
-                     strcmp( tpPTorsion->sType3, s3 ) == 0 ) bFoundOne = TRUE;
+                     strcmp( tpPTorsion->sType3, s3 ) == 0 ) bFoundOne = true;
         } else {
             if ( strcmp( tpPTorsion->sType3, s2 ) == 0 &&
-                     strcmp( tpPTorsion->sType2, s3 ) == 0 ) bFoundOne = TRUE;
+                     strcmp( tpPTorsion->sType2, s3 ) == 0 ) bFoundOne = true;
         }
     }
 #ifdef        DEBUG
     if ( bFoundOne ) {
-        MESSAGE(( "Matched torsion %s-%s-%s-%s to: %s-%s-%s-%s\n",
+        MESSAGE("Matched torsion %s-%s-%s-%s to: %s-%s-%s-%s\n",
                     tpPTorsion->sType1,
                     tpPTorsion->sType2,
                     tpPTorsion->sType3,
                     tpPTorsion->sType4,
-                    s1, s2, s3, s4 ));
+                    s1, s2, s3, s4 );
     }
 #endif
-                    
-    return(bFoundOne);
+
+    return bFoundOne;
 }
 
 
@@ -408,18 +335,18 @@ BOOL            bFoundOne;
  *        if it is, but is a general torsion rather than a specific
  *        one then replace it.
  *
- *        If (bUseIndex) is TRUE then write the index of the term
+ *        If (bUseIndex) is true then write the index of the term
  *        within the PARMSET into the TORSION.iIndex, otherwise write
  *        PARM_NOT_FOUND.
  *
- *        Return TRUE if the proper term was actually added.
+ *        Return true if the proper term was actually added.
  *
  *TODO: Fix this routine, it will not properly compare proper torsions
  *TODO: with wild cards.
  */
 static int
-zbParmSetAddToTorsion( TORSION tTorsion, int iIndex, TORSIONPARMt *tpPTorsion, 
-        BOOL bUseIndex )
+zbParmSetAddToTorsion( TORSION tTorsion, int iIndex, TORSIONPARMt *tpPTorsion,
+        bool bUseIndex )
 {
 TORSION_MATCHt        *tmPCur;
 int                i;
@@ -431,7 +358,7 @@ TORSION_MATCHt        tmNew;
         /*
          *  just add
          */
-        if ( bUseIndex ) 
+        if ( bUseIndex )
                     tmNew.iIndex = iIndex;
         else
                 tmNew.iIndex = PARM_NOT_FOUND;
@@ -439,8 +366,8 @@ TORSION_MATCHt        tmNew;
         tmNew.tpTorsion = *tpPTorsion;
         VarArrayAdd( tTorsion, (GENP)&tmNew );
         if ( !strcmp( tmNew.tpTorsion.sType1, WILD_CARD_TYPE ) )
-                return(PARM_FOUND_WILD);
-        return(PARM_FOUND_EXACT);
+                return PARM_FOUND_WILD;
+        return PARM_FOUND_EXACT;
     }
 
     /*
@@ -452,28 +379,28 @@ TORSION_MATCHt        tmNew;
     if ( strcmp( tmPCur->tpTorsion.sType1, WILD_CARD_TYPE ) == 0   &&
          strcmp( tpPTorsion->sType1, WILD_CARD_TYPE ) != 0 ) {
         VarArraySetSize( tTorsion, 0 );
-        if ( bUseIndex ) 
+        if ( bUseIndex )
                     tmNew.iIndex = iIndex;
         else
                 tmNew.iIndex = PARM_NOT_FOUND;
         tmNew.tpTorsion = *tpPTorsion;
         VarArrayAdd( tTorsion, (GENP)&tmNew );
-        return(PARM_FOUND_EXACT);
-    } 
+        return PARM_FOUND_EXACT;
+    }
                 /* First check if it is already in the TORSION */
                 /* VARARRAY */
 
-    for ( tmPCur = PVAI(tTorsion, TORSION_MATCHt, 0),i=0; 
-                    i<iVarArrayElementCount(tTorsion); 
+    for ( tmPCur = PVAI(tTorsion, TORSION_MATCHt, 0),i=0;
+                    i<iVarArrayElementCount(tTorsion);
                 i++, tmPCur++ ) {
             if ( tmPCur->tpTorsion.iN == tpPTorsion->iN ) {
-                    return(PARM_NOT_FOUND);
+                    return PARM_NOT_FOUND;
             }
     }
 
                 /* If no match was found then simply add the */
                 /* proper to the end of the TORSION */
-    if ( bUseIndex ) 
+    if ( bUseIndex )
             tmNew.iIndex = iIndex;
     else
         tmNew.iIndex = PARM_NOT_FOUND;
@@ -481,16 +408,16 @@ TORSION_MATCHt        tmNew;
 
                 /* Find the proper place to put the term */
 
-    for ( tmPCur = PVAI(tTorsion, TORSION_MATCHt, 0),i=0; 
-                    i<iVarArrayElementCount(tTorsion); 
+    for ( tmPCur = PVAI(tTorsion, TORSION_MATCHt, 0),i=0;
+                    i<iVarArrayElementCount(tTorsion);
                 i++, tmPCur++ ) {
-            if ( tmNew.tpTorsion.iN < tmPCur->tpTorsion.iN ) 
+            if ( tmNew.tpTorsion.iN < tmPCur->tpTorsion.iN )
                 break;
     }
     VarArrayInsertBefore( tTorsion, i, (GENP)&tmNew );
     if ( !strcmp( tmNew.tpTorsion.sType1, WILD_CARD_TYPE ) )
-            return(PARM_FOUND_WILD);
-    return(PARM_FOUND_EXACT);
+            return PARM_FOUND_WILD;
+    return PARM_FOUND_EXACT;
 }
 
 
@@ -499,14 +426,14 @@ TORSION_MATCHt        tmNew;
  *
  *        Author:        Christian Schafmeister (1991)
  *
- *        If (bUseIndex) is TRUE then write the index of the term
+ *        If (bUseIndex) is true then write the index of the term
  *        within the PARMSET into the TORSION.iIndex, otherwise write
  *        PARM_NOT_FOUND.
  *
  */
 static int
 zbParmSetAddToImproper( TORSION tTorsion, int iIndex, TORSIONPARMt *tpPTorsion,
-        BOOL bUseIndex )
+        bool bUseIndex )
 {
 TORSION_MATCHt        *tmPCur;
 TORSION_MATCHt        tmNew;
@@ -518,15 +445,15 @@ int                i;
         /*
          *  just add
          */
-        if ( bUseIndex ) 
+        if ( bUseIndex )
                     tmNew.iIndex = iIndex;
         else
                 tmNew.iIndex = PARM_NOT_FOUND;
         tmNew.tpTorsion = *tpPTorsion;
         VarArrayAdd( tTorsion, (GENP)&tmNew );
         if ( !strcmp( tmNew.tpTorsion.sType1, WILD_CARD_TYPE ) )
-                return(PARM_FOUND_WILD);
-        return(PARM_FOUND_EXACT);
+                return PARM_FOUND_WILD;
+        return PARM_FOUND_EXACT;
     }
 
     /*
@@ -538,19 +465,19 @@ int                i;
     if ( strcmp( tmPCur->tpTorsion.sType1, WILD_CARD_TYPE ) == 0   &&
          strcmp( tpPTorsion->sType1, WILD_CARD_TYPE ) != 0 ) {
         VarArraySetSize( tTorsion, 0 );
-        if ( bUseIndex ) 
+        if ( bUseIndex )
                     tmNew.iIndex = iIndex;
         else
                 tmNew.iIndex = PARM_NOT_FOUND;
         tmNew.tpTorsion = *tpPTorsion;
         VarArrayAdd( tTorsion, (GENP)&tmNew );
-        return(PARM_FOUND_EXACT);
-    } 
+        return PARM_FOUND_EXACT;
+    }
                 /* First check if it is already in the (Improper) TORSION */
                 /* VARARRAY */
 
-    for ( tmPCur = PVAI(tTorsion, TORSION_MATCHt, 0),i=0; 
-                    i<iVarArrayElementCount(tTorsion); 
+    for ( tmPCur = PVAI(tTorsion, TORSION_MATCHt, 0),i=0;
+                    i<iVarArrayElementCount(tTorsion);
                 i++, tmPCur++ ) {
             if ( tmPCur->tpTorsion.iN == tpPTorsion->iN ) {
 
@@ -568,21 +495,21 @@ int                i;
                                                      tpPTorsion->sType2,
                                                  tpPTorsion->sType3,
                                                  tpPTorsion->sType4 );
-                    if ( iNew < iOld ) {  
-                        if ( bUseIndex ) 
+                    if ( iNew < iOld ) {
+                        if ( bUseIndex )
                             tmPCur->iIndex = iIndex;
                         else
                             tmPCur->iIndex = PARM_NOT_FOUND;
                         tmPCur->tpTorsion = *tpPTorsion;
-                        return(PARM_FOUND_EXACT);
+                        return PARM_FOUND_EXACT;
                     }
-                    return(PARM_NOT_FOUND);
+                    return PARM_NOT_FOUND;
             }
     }
 
                 /* If no match was found then simply add the */
                 /* proper to the end of the TORSION */
-    if ( bUseIndex ) 
+    if ( bUseIndex )
             tmNew.iIndex = iIndex;
     else
         tmNew.iIndex = PARM_NOT_FOUND;
@@ -590,16 +517,16 @@ int                i;
 
                 /* Find the proper place to put the term */
 
-    for ( tmPCur = PVAI(tTorsion, TORSION_MATCHt, 0),i=0; 
-                    i<iVarArrayElementCount(tTorsion); 
+    for ( tmPCur = PVAI(tTorsion, TORSION_MATCHt, 0),i=0;
+                    i<iVarArrayElementCount(tTorsion);
                 i++, tmPCur++ ) {
-            if ( tmNew.tpTorsion.iN < tmPCur->tpTorsion.iN ) 
+            if ( tmNew.tpTorsion.iN < tmPCur->tpTorsion.iN )
                 break;
     }
     VarArrayInsertBefore( tTorsion, i, (GENP)&tmNew );
     if ( !strcmp( tmNew.tpTorsion.sType1, WILD_CARD_TYPE ) )
-            return(PARM_FOUND_WILD);
-    return(PARM_FOUND_EXACT);
+            return PARM_FOUND_WILD;
+    return PARM_FOUND_EXACT;
 }
 
 
@@ -618,60 +545,60 @@ int                i;
  *        Return PARM_* status according to terms added.
  */
 static int
-zbParmSetBuildTorsion( PARMSET psParmSet, char *s1, char *s2, 
-        char *s3, char *s4, TORSION tTorsion, BOOL bUseIndex )
+zbParmSetBuildTorsion( PARMSET psParmSet, char *s1, char *s2,
+        char *s3, char *s4, TORSION tTorsion, bool bUseIndex )
 {
 int                i;
 TORSIONPARMt        *tpPCur;
 int                iMax;
 int                iRet = PARM_NOT_FOUND;
-    
+
     if ( (iMax = iVarArrayElementCount( psParmSet->vaTorsions )) ) {
             tpPCur = PVAI( psParmSet->vaTorsions, TORSIONPARMt, 0 );
             for ( i=0; i<iMax; i++, tpPCur++ ) {
                 if ( zbParmSetMatchTorsion( tpPCur, s1, s2, s3, s4 ) ) {
-                        int kk = 
-                                zbParmSetAddToTorsion( tTorsion, i, tpPCur, 
+                        int kk =
+                                zbParmSetAddToTorsion( tTorsion, i, tpPCur,
                                                 bUseIndex );
                         if ( iRet == PARM_NOT_FOUND  ||
-                             ( iRet == PARM_FOUND_WILD && 
+                             ( iRet == PARM_FOUND_WILD &&
                                   kk ==  PARM_FOUND_EXACT ) )
                                 iRet = kk;
                 }
         }
-    } 
+    }
 
-    return(iRet);
+    return iRet;
 }
 
 
 
- 
+
 /*
  *      zbParmSetMatchImproper
  *
  *        Author:        Christian Schafmeister (1991)
  *
- *      Return TRUE if the four types match the torsion.
+ *      Return true if the four types match the torsion.
  *      If on entry bExact is true then only exact parameters will
  *      match, otherwise wildcards are OK.
  *      The CENTRAL atom MUST be the THIRD ATOM!!!!!!!!!!!!!!!!!!!
  *
  *      On entry, iWild equals the number of wildcards allowed.
  */
-static BOOL
-zbParmSetMatchImproper( TORSIONPARMt *tpPTorsion, char *s1, char *s2, 
+static bool
+zbParmSetMatchImproper( TORSIONPARMt *tpPTorsion, char *s1, char *s2,
         char *s3, char *s4 )
 {
 int             iWild;
-BOOL            bFoundOne;
+bool            bFoundOne;
 
-    bFoundOne = FALSE;
+    bFoundOne = false;
 
                 /* Check the central atom */
-    if ( strcmp( tpPTorsion->sType3, s3 ) != 0 ) return(FALSE);
+    if ( strcmp( tpPTorsion->sType3, s3 ) != 0 ) return false;
 
-    iWild = iParmSetTorsionGenerality( 
+    iWild = iParmSetTorsionGenerality(
                             tpPTorsion->sType1,
                         tpPTorsion->sType2,
                         tpPTorsion->sType3,
@@ -681,37 +608,37 @@ BOOL            bFoundOne;
         case 0:
             if ( strcmp( tpPTorsion->sType1, s1 ) == 0 &&
                      strcmp( tpPTorsion->sType2, s2 ) == 0 &&
-                 strcmp( tpPTorsion->sType4, s4 ) == 0 ) bFoundOne = TRUE;
+                 strcmp( tpPTorsion->sType4, s4 ) == 0 ) bFoundOne = true;
             break;
         case 1:
             if ( strcmp( tpPTorsion->sType2, s1 ) == 0 ) {
                 if ( strcmp( tpPTorsion->sType4, s2 ) == 0 ||
-                     strcmp( tpPTorsion->sType4, s4 ) == 0 ) bFoundOne = TRUE;
+                     strcmp( tpPTorsion->sType4, s4 ) == 0 ) bFoundOne = true;
             } else if ( strcmp( tpPTorsion->sType2, s2 ) == 0 &&
-                     strcmp( tpPTorsion->sType4, s4 ) == 0 ) bFoundOne = TRUE;
+                     strcmp( tpPTorsion->sType4, s4 ) == 0 ) bFoundOne = true;
             break;
         case 2:
             if ( strcmp( tpPTorsion->sType4, s1 ) == 0 ||
                  strcmp( tpPTorsion->sType4, s2 ) == 0 ||
-                 strcmp( tpPTorsion->sType4, s4 ) == 0 ) bFoundOne = TRUE;
+                 strcmp( tpPTorsion->sType4, s4 ) == 0 ) bFoundOne = true;
             break;
         case 3:
-            bFoundOne = TRUE;
+            bFoundOne = true;
             break;
         default:
-            DFATAL(( "Illegal number of wildcards (0-3) got: %d\n",
-                            iWild ));
+            DFATAL("Invalid number of wildcards (0-3) got: %d\n",
+                            iWild );
             break;
     }
     if ( bFoundOne ) {
-        MESSAGE(( "Matched improper: %s-%s-%s-%s\n",
+        MESSAGE("Matched improper: %s-%s-%s-%s\n",
                 tpPTorsion->sType1,
                 tpPTorsion->sType2,
                 tpPTorsion->sType3,
-                tpPTorsion->sType4 ));
+                tpPTorsion->sType4 );
     }
 
-    return(bFoundOne);
+    return bFoundOne;
 }
 
 
@@ -727,34 +654,34 @@ BOOL            bFoundOne;
  *        PARMSET for all improper torsions that match the
  *        atom types.
  *
- *        If (bUseIndex) is TRUE then write the index of the term within
+ *        If (bUseIndex) is true then write the index of the term within
  *        the PARMSET into the tTorsion.iIndex field, otherwise write
  *        PARM_NOT_FOUND.
  *
  *        The atom types must be in canonical order.
- *        Return TRUE if the tTorsion was actually changed.
+ *        Return true if the tTorsion was actually changed.
  */
-static BOOL
-zbParmSetBuildImproperTorsion( PARMSET psParmSet, char *s1, char *s2, 
-        char *s3, char *s4, TORSION tTorsion, BOOL bUseIndex )
+static bool
+zbParmSetBuildImproperTorsion( PARMSET psParmSet, char *s1, char *s2,
+        char *s3, char *s4, TORSION tTorsion, bool bUseIndex )
 {
 int                i;
 TORSIONPARMt        *tpPCur;
-BOOL                bAddedOne;
+bool                bAddedOne;
 int                iMax;
 
-    bAddedOne = FALSE;
+    bAddedOne = false;
     if ( (iMax = iVarArrayElementCount( psParmSet->vaImpropers )) ) {
         tpPCur = PVAI( psParmSet->vaImpropers, TORSIONPARMt, 0 );
         for ( i=0; i<iMax; i++, tpPCur++ ) {
             if ( zbParmSetMatchImproper( tpPCur, s1, s2, s3, s4 ) ) {
                 if ( zbParmSetAddToImproper( tTorsion, i, tpPCur, bUseIndex )
                         != PARM_NOT_FOUND )
-                    bAddedOne = TRUE;
+                    bAddedOne = true;
             }
         }
     }
-    return(bAddedOne);
+    return bAddedOne;
 }
 
 
@@ -767,6 +694,274 @@ int                iMax;
  *
  */
 
+/*
+ *  BoilTorsions() - reduce list of torsion params to
+ *        unique numerical ones, updating param pointers
+ *        in the topological list.
+ *
+ *        Bill Ross, May 1996
+ */
+
+
+/*
+ *      BoilTorsions
+ *
+ *      Condenses *vaPParms by removing numerically-duplicate parameter
+ *      entries (matched on iN, dKp, dP0, dScEE, dScNB via a value-keyed
+ *      AVL tree). Replaces *vaPParms in place with the condensed array.
+ *
+ *      Returns a newly allocated map of size iVarArrayElementCount(*vaPParms)
+ *      (as it was on entry), where map[i] gives the new 1-based, offset-
+ *      adjusted index for what was old 1-based index (iParmOffset + i + 1).
+ *      Caller is responsible for FREE()ing the returned map and for
+ *      applying it to whatever records reference these parameter indices
+ *      (SAVETORSIONt.iParmIndex / iPertParmIndex).
+ *
+ *      Does not modify vaTorsions or know anything about SAVETORSIONt --
+ *      that remapping is entirely the caller's responsibility.
+ */
+static inline double dCanonicalizeZero( double d ) { return  d == 0.0 ? 0.0 : d ; }
+
+int *
+BoilTorsions( VARARRAY *vaPParms, int iParmOffset )
+{
+int             iParmCount = iVarArrayElementCount( *vaPParms );
+int            *iaMap = (int *)MALLOC( iParmCount * sizeof(int) );
+VARARRAY        vaNew = vaVarArrayCreate( sizeof(TORSIONPARMt) );
+TORSIONPARMt   *tpOld, *tpNew;
+IX_DESC         ixParms;
+IX_REC          ixRec;
+int             iOld, iNew;
+typedef struct PARMVALUEKEYSTRUCT {
+    double dKp, dP0, dScEE, dScNB;
+    int    iN;
+} PARMVALUEKEYt;
+PARMVALUEKEYt   *key = (PARMVALUEKEYt*)&ixRec.key;
+intptr_t        *pIndex = (intptr_t *)&ixRec.recptr;
+
+    memset(&ixRec,0,sizeof(ixRec));
+
+    /* keyed on canonicalized (iN,dKp,dP0,dScEE,dScNB) */
+    create_index(&ixParms,IX_NODUPKEY,sizeof(PARMVALUEKEYt));
+
+    tpOld = PVAI( *vaPParms, TORSIONPARMt, 0 );
+    for ( iOld = 0; iOld < iParmCount; iOld++, tpOld++ ) {
+        key->iN    = tpOld->iN;
+        key->dKp   = dCanonicalizeZero( tpOld->dKp );
+        key->dP0   = dCanonicalizeZero( tpOld->dP0 );
+        key->dScEE = dCanonicalizeZero( tpOld->dScEE );
+        key->dScNB = dCanonicalizeZero( tpOld->dScNB );
+
+        if ( find_key( &ixRec, &ixParms, 0) == IX_OK ) {
+            iaMap[iOld] = *pIndex;             /* duplicate: merge with existing */
+            iNew = (*pIndex) - iParmOffset - 1;
+            tpNew = PVAI( vaNew, TORSIONPARMt, iNew );
+            tpNew->sDesc[0] = 0;
+        } else {
+            VarArrayAdd( vaNew, (GENP)tpOld );
+            *pIndex = iParmOffset + iVarArrayElementCount(vaNew);
+            add_key(&ixRec, &ixParms);
+            iaMap[iOld] = (int)*pIndex;
+        }
+    }
+
+    destroy_index(&ixParms);
+    VarArrayDestroy( vaPParms );
+    *vaPParms = vaNew;
+
+    return  iaMap ;
+}
+
+
+
+/*
+ *  CMAP parmset functions.
+ *
+ *  Types:
+ *    typedef struct { ... } CMAPt;
+ *    typedef CMAPt *CMAP;
+ *
+ *  CMAPt struct:
+ *    title[256]    — description
+ *    reslist       — WRD* (owned pointer), nres entries
+ *    nres          — count of residue names
+ *    comments      — \n-joined comment string
+ *    resolution    — grid dimension (resolution x resolution)
+ *    map           — double* (owned pointer), resolution^2 entries
+ *    atmname[5]    — WRD[5] atom names for the 5-atom phi/psi set
+ *    residx[5]     — relative residue indices; first slot where
+ *                    residx[l]==0 is the reference residue for reslist
+ *
+ *  Ownership:
+ *    iParmSetAddCMAP takes ownership of reslist and map pointers.
+ *    ParmSetGetCMAP with bCopy=true returns owned copies (caller frees
+ *    via VarArrayDestroyCMAP or by freeing reslist+map manually).
+ *    ParmSetGetCMAP with bCopy=false shares pointers — do not free.
+ *
+ *  Storage: psLib->vaCMAPs is a VarArray of CMAPt structs (not pointers).
+ */
+
+/* ----------------------------------------------------------------
+   internal helper: match relative residue indices.
+   Finds first slot where cmapResidx[l]==0 (reference residue)
+   and shifts iRelResIdx[] to align before comparing all 5.
+   ---------------------------------------------------------------- */
+static bool bRelResIdxMatch(int *cmapResidx, int *iRelResIdx)
+{
+    int l, shift;
+    for (l = 0; l < 5 && cmapResidx[l] != 0; l++);
+    shift = iRelResIdx[l];
+    for (int j = 0; j < 5; j++)
+        if ((iRelResIdx[j] - shift) != cmapResidx[j]) return false;
+    return true;
+}
+
+/* ================================================================
+   iParmSetAddCMAP
+   Add a CMAP entry. Takes ownership of reslist and map pointers
+   inside the passed CMAPt. Caller must not free them after this.
+   The struct itself is copied by value into the VarArray.
+   Returns 0-based index of new entry.
+   ================================================================ */
+int iParmSetAddCMAP(PARMSET psLib, CMAP cmap)
+{
+    if (!psLib->vaCMAPs) {
+        psLib->vaCMAPs = vaVarArrayCreate(sizeof(CMAPt));
+    }
+    VarArrayAdd(psLib->vaCMAPs, (GENP)cmap);
+    return iVarArrayElementCount(psLib->vaCMAPs) - 1;
+}
+
+/* ================================================================
+   VarArrayDestroyCMAP
+   Free owned pointers inside each CMAPt, then destroy the array.
+   ================================================================ */
+void VarArrayDestroyCMAP(VARARRAY *pva)
+{
+    if (!*pva) return;
+    int n = iVarArrayElementCount(*pva);
+    CMAPt *cmaps = PVAI(*pva, CMAPt, 0);
+    for (int i = 0; i < n; i++) {
+        free(cmaps[i].reslist);
+        free(cmaps[i].map);
+    }
+    VarArrayDestroy(pva);
+}
+
+/* ----------------------------------------------------------------
+   internal helper: check reference residue name against reslist.
+   ---------------------------------------------------------------- */
+static bool bRefResNameMatch(CMAP cmap, const char *sResName)
+{
+    for (int r = 0; r < cmap->nres; r++)
+        if (strcmp(cmap->reslist[r], sResName) == 0) return true;
+    return false;
+}
+/* ----------------------------------------------------------------
+   internal helper: match all 5 atom names against WRD atmname set.
+   ---------------------------------------------------------------- */
+static inline bool bAtomNamesMatch5(const char *an[5], WRD *cmapAtmName)
+{
+    for (int k = 0; k <5; k++)
+        if (strcmp(an[k], cmapAtmName[k])) return false;
+    return true;
+}
+static inline bool bAtomNamesMatch4(const char *an[4], WRD *cmapAtmName)
+{
+    for (int k = 0; k <4; k++) if (strcmp(an[k], cmapAtmName[k])) return false;
+    return true;
+}
+static inline bool bAtomNamesMatch4rev(const char *an[4], WRD *cmapAtmName)
+{
+    for (int k = 0; k <4; k++) if (strcmp(an[k], cmapAtmName[4-k])) return false;
+    return true;
+}
+/* ================================================================
+   bParmSetCMAPHasPhi:
+   Pre-filter: check if any CMAP could use these 4 atoms as phi
+   (atmname[0..3]) or revrsed psi (atmname[4..1]).
+   Atom names only — residue and residx checked in FindCMAP.
+   ================================================================ */
+bool bParmSetCMAPHasPhi(PARMSET psLib, const char *sAtomNames[4],
+                                       const char *sResNames[4])
+{
+    int n = iVarArrayElementCount(psLib->vaCMAPs);
+    if (!n) return false;
+    CMAPt *cmaps = PVAI(psLib->vaCMAPs, CMAPt, 0);
+
+    for (int i = 0; i < n; i++) {
+        if (bRefResNameMatch(&cmaps[i], sResNames[cmaps[i].iRefResIndex]) && 
+            bAtomNamesMatch4(sAtomNames, cmaps[i].atmname)) return true;
+        if (bRefResNameMatch(&cmaps[i], sResNames[4-cmaps[i].iRefResIndex]) && 
+            bAtomNamesMatch4rev(sAtomNames, cmaps[i].atmname)) return true;
+    }
+    return false;
+}
+
+/* ================================================================
+   iParmSetFindCMAP
+   Full 5-atom CMAP lookup. Handles torsion reversal internally.
+   Lookup params, caller prepares:
+     sResNames[5]  — residue name per atom
+     sAtomNames[5] — atom name per atom
+     iRelResIdx[5] — residue index relative to atom[0]
+   Returns 0-based index, or PARM_NOT_FOUND.
+   ================================================================ */
+int iParmSetFindCMAP(PARMSET psLib,
+                     const char *sResNames[5],
+                     const char *sAtomNames[5],
+                     int   iRelResIdx[5])
+{
+    int n = iVarArrayElementCount(psLib->vaCMAPs);
+    if (!n) return PARM_NOT_FOUND;
+    CMAPt *cmaps = PVAI(psLib->vaCMAPs, CMAPt, 0);
+
+    /* try forward orientation */
+    for (int i = 0; i < n; i++) {
+        CMAP cmap = &cmaps[i];
+        if (!bRefResNameMatch(&cmaps[i], sResNames[cmaps[i].iRefResIndex])) continue;
+        if (!bAtomNamesMatch5(sAtomNames, cmap->atmname)) continue;
+        if (!bRelResIdxMatch(cmap->residx, iRelResIdx)) continue;
+        return i;
+    }
+
+    /* try reversed orientation: atoms 4,3,2,1,0 */
+    const char *an_r[5];
+    int ri_r[5];
+    for (int k = 0; k < 5; k++) {
+        an_r[k] = sAtomNames[4-k];
+        ri_r[k] = iRelResIdx[4-k] - iRelResIdx[4];
+    }
+    for (int i = 0; i < n; i++) {
+        CMAP cmap = &cmaps[i];
+        if (!bRefResNameMatch(&cmaps[i], sResNames[4-cmaps[i].iRefResIndex])) continue;
+        if (!bAtomNamesMatch5(an_r, cmap->atmname)) continue;
+        if (!bRelResIdxMatch(cmap->residx, ri_r))   continue;
+        return i;
+    }
+
+    return PARM_NOT_FOUND;
+}
+
+/* ================================================================
+   ParmSetCMAP
+   Fetch CMAP data by index into cmapReturn.
+   bCopy=true  — deep copies reslist and map; caller owns them.
+   bCopy=false — shares pointers with parmset; caller must not free.
+   No bounds check — always preceded by iParmSetFindCMAP per convention.
+   ================================================================ */
+void ParmSetCMAP(PARMSET psLib, int i, CMAP cmapReturn, bool bCopy)
+{
+    CMAPt *src = PVAI(psLib->vaCMAPs, CMAPt, i);
+    *cmapReturn = *src;              /* struct copy — pointers shared initially */
+    if (bCopy) {
+        cmapReturn->reslist = malloc(src->nres * sizeof(WRD));
+        memcpy(cmapReturn->reslist, src->reslist, src->nres * sizeof(WRD));
+        int m = src->resolution * src->resolution;
+        cmapReturn->map = malloc(m * sizeof(double));
+        memcpy(cmapReturn->map, src->map, m * sizeof(double));
+    }
+}
 
 
 
@@ -779,26 +974,26 @@ int                iMax;
  *      its contents.
  */
 PARMSET
-psParmSetCreate()
+psParmSetCreate(void)
 {
 PARMSET psNew;
 
-    MALLOC( psNew, PARMSET, sizeof(PARMSETt) );
+    psNew = (PARMSET)MALLOC(sizeof(PARMSETt) );
 
     strcpy( psNew->sFname, "no name assigned" );
 
     psNew->vaAtoms       = vaVarArrayCreate( sizeof(ATOMPARMt) );
     psNew->vaBonds       = vaVarArrayCreate( sizeof(BONDPARMt) );
-    psNew->vaC4Pairwise  = vaVarArrayCreate( sizeof(C4Pairwiset) ); //New
     psNew->vaAngles      = vaVarArrayCreate( sizeof(ANGLEPARMt) );
     psNew->vaTorsions    = vaVarArrayCreate( sizeof(TORSIONPARMt) );
     psNew->vaImpropers   = vaVarArrayCreate( sizeof(TORSIONPARMt) );
     psNew->vaHBonds      = vaVarArrayCreate( sizeof(HBONDPARMt) );
     psNew->vaNBEdits     = vaVarArrayCreate( sizeof(NBEDITt) );
+    psNew->vaCMAPs       = vaVarArrayCreate( sizeof(CMAPt) );
 
-    psNew->bBeingEdited  = FALSE; /* V. Romanovski */
+    psNew->bBeingEdited  = false; /* V. Romanovski */
 
-    return(psNew);
+    return psNew;
 }
 
 /*
@@ -806,29 +1001,29 @@ PARMSET psNew;
  *
  *        Author:        Bill Ross (1993)
  *
- *      Duplicate the contents of the PARMSET. 
+ *      Duplicate the contents of the PARMSET.
  *        Should only be called by oObjectDuplicate(),
  *        which sets objekt attributes.
  */
-PARMSET 
+PARMSET
 psParmSetDuplicate( PARMSET psOld )
 {
 PARMSET        psNew;
 
-    MALLOC( psNew, PARMSET, sizeof(PARMSETt) );
+    psNew = (PARMSET)MALLOC(sizeof(PARMSETt) );
     memcpy( psNew, psOld, sizeof(PARMSETt) );
-    psNew->bBeingEdited = FALSE;
+    psNew->bBeingEdited = false;
 
     psNew->vaAtoms = vaVarArrayCopy( psOld->vaAtoms );
     psNew->vaBonds = vaVarArrayCopy( psOld->vaBonds );
-    psNew->vaC4Pairwise  = vaVarArrayCopy( psOld->vaC4Pairwise ); //New
     psNew->vaAngles = vaVarArrayCopy( psOld->vaAngles );
     psNew->vaTorsions = vaVarArrayCopy( psOld->vaTorsions );
     psNew->vaImpropers = vaVarArrayCopy( psOld->vaImpropers );
     psNew->vaHBonds = vaVarArrayCopy( psOld->vaHBonds );
     psNew->vaNBEdits = vaVarArrayCopy( psOld->vaNBEdits );
+    psNew->vaCMAPs = vaVarArrayCopy( psOld->vaCMAPs );
 
-    return(psNew);
+    return psNew;
 }
 
 
@@ -845,12 +1040,12 @@ ParmSetDestroy( PARMSET *psPLib )
 {
     VarArrayDestroy( &((*psPLib)->vaAtoms) );
     VarArrayDestroy( &((*psPLib)->vaBonds) );
-    VarArrayDestroy( &((*psPLib)->vaC4Pairwise) ); //New
     VarArrayDestroy( &((*psPLib)->vaAngles) );
     VarArrayDestroy( &((*psPLib)->vaTorsions) );
     VarArrayDestroy( &((*psPLib)->vaImpropers) );
     VarArrayDestroy( &((*psPLib)->vaHBonds) );
     VarArrayDestroy( &((*psPLib)->vaNBEdits) );
+    VarArrayDestroyCMAP( &((*psPLib)->vaCMAPs) );
     FREE( *psPLib );
     *psPLib = NULL;
 }
@@ -875,10 +1070,9 @@ ParmSetSave( PARMSET psLib, DATABASE db )
                 /* parameter tables from the database, if they exist at all */
 
     if ( psLib == NULL ) {
-        VP0(( "PARMSET is NULL => deleting all parameter tables from dbase\n"));
+        VP0("PARMSET is NULL => deleting all parameter tables from dbase\n");
         bDBRndDeleteEntry( db, "parm.atoms" );
         bDBRndDeleteEntry( db, "parm.bonds" );
-        bDBRndDeleteEntry( db, "parm.C4Pairwise" ); //New2021
         bDBRndDeleteEntry( db, "parm.angles" );
         /*
          *  (torsions & impropers are folded together for
@@ -888,154 +1082,54 @@ ParmSetSave( PARMSET psLib, DATABASE db )
         bDBRndDeleteEntry( db, "parm.hbonds" );
         return;
     }
-    
+
     /*
      *  atoms
      */
     if ( iVarArrayElementCount( psLib->vaAtoms ) ) {
+        int iSize = iVarArrayElementSize(psLib->vaAtoms);
         DBPutTable( db, "parm.atoms", iVarArrayElementCount(psLib->vaAtoms),
-    
-                5, "element",
-                    (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iElement),
-                    iVarArrayElementSize(psLib->vaAtoms),
-                6, "hybrid",
-                    (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iHybridization),
-                    iVarArrayElementSize(psLib->vaAtoms),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                2, "mass",
-                    (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dMass),
-                    iVarArrayElementSize(psLib->vaAtoms),
-                8, "polar",
-                    (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dPolar),
-                    iVarArrayElementSize(psLib->vaAtoms),
-                3, "e",
-                   (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dEpsilon),
-                   iVarArrayElementSize(psLib->vaAtoms),
-                4, "r",
-                    (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dR),
-                    iVarArrayElementSize(psLib->vaAtoms),
-                1, "type",
-                    (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->sType),
-                    iVarArrayElementSize(psLib->vaAtoms),
-                7, "desc",
-                    (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->sDesc),
-                    iVarArrayElementSize(psLib->vaAtoms), 
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0 );
+                (DB_ITEMt[]){
+                DB_ARG_NAME("type", PVAI(psLib->vaAtoms,ATOMPARMt,0)->sType, iSize),
+                DB_ARG_NAME("mass", &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dMass), iSize),
+                DB_ARG_NAME("e", &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dEpsilon), iSize),
+                DB_ARG_NAME("r", &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dR), iSize),
+                DB_ARG_NAME("element", &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iElement), iSize),
+                DB_ARG_NAME("hybrid", &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iHybridization), iSize),
+                DB_ARG_NAME("desc", PVAI(psLib->vaAtoms,ATOMPARMt,0)->sDesc, iSize),
+                DB_ARG_NAME("polar", &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dPolar), iSize),
+                DB_END()});
     }
 
     /*
      *  bonds
      */
     if ( iVarArrayElementCount( psLib->vaBonds ) ) {
+        int iSize = iVarArrayElementSize(psLib->vaBonds);
         DBPutTable( db, "parm.bonds", iVarArrayElementCount(psLib->vaBonds),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                3, "kb", 
-                    (char *)&(PVAI(psLib->vaBonds,BONDPARMt,0)->dKb),
-                    iVarArrayElementSize(psLib->vaBonds),
-                4, "r0", 
-                    (char *)&(PVAI(psLib->vaBonds,BONDPARMt,0)->dR0),
-                    iVarArrayElementSize(psLib->vaBonds),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                1, "type1",
-                    (char *)&(PVAI(psLib->vaBonds,BONDPARMt,0)->sType1),
-                    iVarArrayElementSize(psLib->vaBonds),
-                2, "type2",
-                    (char *)&(PVAI(psLib->vaBonds,BONDPARMt,0)->sType2),
-                    iVarArrayElementSize(psLib->vaBonds),
-                5, "desc",
-                    (char *)&(PVAI(psLib->vaBonds,BONDPARMt,0)->sDesc),
-                    iVarArrayElementSize(psLib->vaBonds),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0 );
-    }
-
-    /*
-     *  C4Pairwise
-     */
-    if ( iVarArrayElementCount( psLib->vaC4Pairwise ) ) {
-        DBPutTable( db, "parm.C4Pairwise", iVarArrayElementCount(psLib->vaC4Pairwise),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                3, "daC4Pairwise",
-                    (char *)&(PVAI(psLib->vaC4Pairwise,C4Pairwiset,0)->daC4Pairwise),
-                    iVarArrayElementSize(psLib->vaC4Pairwise),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                1, "type1",
-                    (char *)&(PVAI(psLib->vaC4Pairwise,C4Pairwiset,0)->sType1),
-                    iVarArrayElementSize(psLib->vaC4Pairwise),
-                2, "type2",
-                    (char *)&(PVAI(psLib->vaC4Pairwise,C4Pairwiset,0)->sType2),
-                    iVarArrayElementSize(psLib->vaC4Pairwise),
-                4, "desc",
-                    (char *)&(PVAI(psLib->vaC4Pairwise,C4Pairwiset,0)->sDesc),
-                    iVarArrayElementSize(psLib->vaC4Pairwise),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0 );
+                (DB_ITEMt[]){
+                DB_ARG_NAME("type1", PVAI(psLib->vaBonds,BONDPARMt,0)->sType1, iSize),
+                DB_ARG_NAME("type2", PVAI(psLib->vaBonds,BONDPARMt,0)->sType2, iSize),
+                DB_ARG_NAME("kb", &(PVAI(psLib->vaBonds,BONDPARMt,0)->dKb), iSize),
+                DB_ARG_NAME("r0", &(PVAI(psLib->vaBonds,BONDPARMt,0)->dR0), iSize),
+                DB_ARG_NAME("desc", PVAI(psLib->vaBonds,BONDPARMt,0)->sDesc, iSize),
+                DB_END()});
     }
 
     /*
      *  angles
      */
     if ( iVarArrayElementCount( psLib->vaAngles ) ) {
+        int iSize = iVarArrayElementSize(psLib->vaAngles);
         DBPutTable( db, "parm.angles", iVarArrayElementCount(psLib->vaAngles),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                4, "kt", 
-                    (char *)&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dKt),
-                    iVarArrayElementSize(psLib->vaAngles),
-                5, "t0", 
-                    (char *)&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dT0),
-                    iVarArrayElementSize(psLib->vaAngles),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                1, "type1",
-                    (char *)&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType1),
-                    iVarArrayElementSize(psLib->vaAngles),
-                2, "type2",
-                    (char *)&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType2),
-                    iVarArrayElementSize(psLib->vaAngles),
-                3, "type3",
-                    (char *)&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType3),
-                    iVarArrayElementSize(psLib->vaAngles),
-                6, "desc",
-                    (char *)&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sDesc),
-                    iVarArrayElementSize(psLib->vaAngles),
-                0, NULL, NULL, 0 );
+                (DB_ITEMt[]){
+                DB_ARG_NAME("type1", PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType1, iSize),
+                DB_ARG_NAME("type2", PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType2, iSize),
+                DB_ARG_NAME("type3", PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType3, iSize),
+                DB_ARG_NAME("kt", &(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dKt), iSize),
+                DB_ARG_NAME("t0", &(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dT0), iSize),
+                DB_ARG_NAME("desc", PVAI(psLib->vaAngles,ANGLEPARMt,0)->sDesc, iSize),
+                DB_END()});
     }
 
     /*
@@ -1044,7 +1138,7 @@ ParmSetSave( PARMSET psLib, DATABASE db )
      */
     if ( iVarArrayElementCount( psLib->vaTorsions )  ||
          iVarArrayElementCount( psLib->vaImpropers ) ) {
-        VARARRAY        vaTorsTypes; 
+        VARARRAY        vaTorsTypes;
         TORSIONPARMt        *tP;
         int                i;
 
@@ -1058,47 +1152,20 @@ ParmSetSave( PARMSET psLib, DATABASE db )
         for (i=0; i<iVarArrayElementCount(psLib->vaImpropers); i++, tP++)
                 tP->iType = IMPROPER;
 
-        DBPutTable( db, "parm.torsions", 
-                iVarArrayElementCount(vaTorsTypes),
-                5, "type",
-                    (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->iType),
-                    iVarArrayElementSize(vaTorsTypes),
-                7, "n",
-                    (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->iN),
-                    iVarArrayElementSize(vaTorsTypes),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                6, "kp", 
-                    (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->dKp),
-                    iVarArrayElementSize(vaTorsTypes),
-                8, "p0", 
-                    (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->dP0),
-                    iVarArrayElementSize(vaTorsTypes),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                1, "type1",
-                    (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType1),
-                    iVarArrayElementSize(vaTorsTypes),
-                2, "type2",
-                    (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType2),
-                    iVarArrayElementSize(vaTorsTypes),
-                3, "type3",
-                    (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType3),
-                    iVarArrayElementSize(vaTorsTypes),
-                4, "type4",
-                    (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType4),
-                    iVarArrayElementSize(vaTorsTypes),
-                9, "desc",
-                    (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->sDesc),
-                    iVarArrayElementSize(vaTorsTypes)
-                );
-        DBPutValue( db, "parm.torsionOrders", ENTRYSTRING|ENTRYARRAY, 
+        int iSize = iVarArrayElementSize(vaTorsTypes);
+        DBPutTable( db, "parm.torsions", iVarArrayElementCount(vaTorsTypes),
+                (DB_ITEMt[]){
+                DB_ARG_NAME("type1", PVAI(vaTorsTypes,TORSIONPARMt,0)->sType1, iSize),
+                DB_ARG_NAME("type2", PVAI(vaTorsTypes,TORSIONPARMt,0)->sType2, iSize),
+                DB_ARG_NAME("type3", PVAI(vaTorsTypes,TORSIONPARMt,0)->sType3, iSize),
+                DB_ARG_NAME("type4", PVAI(vaTorsTypes,TORSIONPARMt,0)->sType4, iSize),
+                DB_ARG_NAME("type", &(PVAI(vaTorsTypes,TORSIONPARMt,0)->iType), iSize),
+                DB_ARG_NAME("kp", &(PVAI(vaTorsTypes,TORSIONPARMt,0)->dKp), iSize),
+                DB_ARG_NAME("n", &(PVAI(vaTorsTypes,TORSIONPARMt,0)->iN), iSize),
+                DB_ARG_NAME("p0", &(PVAI(vaTorsTypes,TORSIONPARMt,0)->dP0), iSize),
+                DB_ARG_NAME("desc", PVAI(vaTorsTypes,TORSIONPARMt,0)->sDesc, iSize),
+                DB_END()});
+        DBPutValue( db, "parm.torsionOrders", ENTRYSTRING|ENTRYARRAY,
                         iVarArrayElementCount(vaTorsTypes),
                         PVAI(vaTorsTypes,TORSIONPARMt,0)->sOrder,
                         iVarArrayElementSize(vaTorsTypes) );
@@ -1109,37 +1176,15 @@ ParmSetSave( PARMSET psLib, DATABASE db )
      *  hbonds
      */
     if ( iVarArrayElementCount( psLib->vaHBonds ) ) {
-        DBPutTable( db, "parm.hbonds", 
-                        iVarArrayElementCount(psLib->vaHBonds),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                3, "a", 
-                    (char *)&(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dA),
-                    iVarArrayElementSize(psLib->vaHBonds),
-                4, "b", 
-                    (char *)&(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dB),
-                    iVarArrayElementSize(psLib->vaHBonds),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                1, "type1",
-                    (char *)&(PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType1),
-                    iVarArrayElementSize(psLib->vaHBonds),
-                2, "type2",
-                    (char *)&(PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType2),
-                    iVarArrayElementSize(psLib->vaHBonds),
-                5, "desc",
-                    (char *)&(PVAI(psLib->vaHBonds,HBONDPARMt,0)->sDesc),
-                    iVarArrayElementSize(psLib->vaHBonds),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0 );
+        int iSize = iVarArrayElementSize(psLib->vaHBonds);
+        DBPutTable( db, "parm.hbonds", iVarArrayElementCount(psLib->vaHBonds),
+                (DB_ITEMt[]){
+                DB_ARG_NAME("type1", PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType1, iSize),
+                DB_ARG_NAME("type2", PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType2, iSize),
+                DB_ARG_NAME("a", &(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dA), iSize),
+                DB_ARG_NAME("b", &(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dB), iSize),
+                DB_ARG_NAME("desc",  PVAI(psLib->vaHBonds,HBONDPARMt,0)->sDesc, iSize),
+                DB_END()});
     }
 }
 
@@ -1167,47 +1212,31 @@ int                i;
 
     if ( !bDBGetType( db, "parm.atoms", &iType, &iLines ) &&
          !bDBGetType( db, "parm.bonds", &iType, &iLines ) &&
-         !bDBGetType( db, "parm.C4Pairwise", &iType, &iLines ) && // New2021
          !bDBGetType( db, "parm.angles", &iType, &iLines ) &&
          !bDBGetType( db, "parm.torsions", &iType, &iLines ) &&
          !bDBGetType( db, "parm.hbonds", &iType, &iLines ) )
-        return(NULL);
-    
+        return NULL;
+
     psLib = (PARMSET)oCreate(PARMSETid);
 
     /*
      *  atoms
      */
     VarArraySetSize( (psLib->vaAtoms), iLines );
-    if ( iLines ) 
-            bDBGetTable( db, "parm.atoms", &iLines,
-                5, (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iElement),
-                    iVarArrayElementSize(psLib->vaAtoms),
-                6, (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iHybridization),
-                    iVarArrayElementSize(psLib->vaAtoms),
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-
-                2, (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dMass),
-                   iVarArrayElementSize(psLib->vaAtoms),
-                8, (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dPolar),
-                   iVarArrayElementSize(psLib->vaAtoms),
-                3, (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dEpsilon),
-                   iVarArrayElementSize(psLib->vaAtoms),
-                4, (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dR),
-                   iVarArrayElementSize(psLib->vaAtoms),
-
-                1, (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->sType),
-                   iVarArrayElementSize(psLib->vaAtoms),
-                7, (char *)&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->sDesc),
-                   iVarArrayElementSize(psLib->vaAtoms),
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0 );
+    if ( iLines ) {
+        int iSize = iVarArrayElementSize(psLib->vaAtoms);
+        bDBGetTable( db, "parm.atoms", &iLines,
+                (DB_ITEMt[]){
+                DB_ARG(PVAI(psLib->vaAtoms,ATOMPARMt,0)->sType, iSize),
+                DB_ARG(&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dMass), iSize),
+                DB_ARG(&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dEpsilon), iSize),
+                DB_ARG(&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dR), iSize),
+                DB_ARG(&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iElement), iSize),
+                DB_ARG(&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iHybridization), iSize),
+                DB_ARG(PVAI(psLib->vaAtoms,ATOMPARMt,0)->sDesc, iSize),
+                DB_ARG(&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dPolar), iSize),
+                DB_END()});
+    }
 
 
     /*
@@ -1215,62 +1244,17 @@ int                i;
      */
     bDBGetType( db, "parm.bonds", &iType, &iLines );
     VarArraySetSize( (psLib->vaBonds), iLines );
-    if ( iLines ) 
+    if ( iLines ) {
+        int iSize = iVarArrayElementSize(psLib->vaBonds);
         bDBGetTable( db, "parm.bonds", &iLines,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-
-                3, (char *)&(PVAI(psLib->vaBonds,BONDPARMt,0)->dKb),
-                   iVarArrayElementSize(psLib->vaBonds),
-                4, (char *)&(PVAI(psLib->vaBonds,BONDPARMt,0)->dR0),
-                   iVarArrayElementSize(psLib->vaBonds),
-                0, NULL, 0,
-                0, NULL, 0,
-
-                1, (char *)&(PVAI(psLib->vaBonds,BONDPARMt,0)->sType1),
-                   iVarArrayElementSize(psLib->vaBonds),
-                2, (char *)&(PVAI(psLib->vaBonds,BONDPARMt,0)->sType2),
-                   iVarArrayElementSize(psLib->vaBonds),
-                5, (char *)&(PVAI(psLib->vaBonds,BONDPARMt,0)->sDesc),
-                   iVarArrayElementSize(psLib->vaBonds),
-                0, NULL, 0,
-                0, NULL, 0 );
-
-    /*
-     *   C4Pairwise
-     */
-    bDBGetType( db, "parm.C4Pairwise", &iType, &iLines );
-    VarArraySetSize( (psLib->vaC4Pairwise), iLines );
-    if ( iLines ) 
-        bDBGetTable( db, "parm.C4Pairwise", &iLines,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                3, (char *)&(PVAI(psLib->vaC4Pairwise,C4Pairwiset,0)->daC4Pairwise),
-                    iVarArrayElementSize(psLib->vaC4Pairwise),
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-
-                1, (char *)&(PVAI(psLib->vaC4Pairwise,C4Pairwiset,0)->sType1),
-                    iVarArrayElementSize(psLib->vaC4Pairwise),
-                2, (char *)&(PVAI(psLib->vaC4Pairwise,C4Pairwiset,0)->sType2),
-                    iVarArrayElementSize(psLib->vaC4Pairwise),
-                4, (char *)&(PVAI(psLib->vaC4Pairwise,C4Pairwiset,0)->sDesc),
-                    iVarArrayElementSize(psLib->vaC4Pairwise),
-                0, NULL, 0,
-                0, NULL, 0 );
+                (DB_ITEMt[]){
+                DB_ARG(PVAI(psLib->vaBonds,BONDPARMt,0)->sType1, iSize),
+                DB_ARG(PVAI(psLib->vaBonds,BONDPARMt,0)->sType2, iSize),
+                DB_ARG(&(PVAI(psLib->vaBonds,BONDPARMt,0)->dKb), iSize),
+                DB_ARG(&(PVAI(psLib->vaBonds,BONDPARMt,0)->dR0), iSize),
+                DB_ARG(PVAI(psLib->vaBonds,BONDPARMt,0)->sDesc, iSize),
+                DB_END()});
+    }
 
 
     /*
@@ -1278,33 +1262,18 @@ int                i;
      */
     bDBGetType( db, "parm.angles", &iType, &iLines );
     VarArraySetSize( (psLib->vaAngles), iLines );
-    if ( iLines ) 
-            bDBGetTable( db, "parm.angles", &iLines,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-
-                4, (char *)&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dKt),
-                   iVarArrayElementSize(psLib->vaAngles),
-                5, (char *)&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dT0),
-                   iVarArrayElementSize(psLib->vaAngles),
-                0, NULL, 0,
-                0, NULL, 0,
-
-                1, (char *)&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType1),
-                   iVarArrayElementSize(psLib->vaAngles),
-                2, (char *)&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType2),
-                   iVarArrayElementSize(psLib->vaAngles),
-                3, (char *)&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType3),
-                   iVarArrayElementSize(psLib->vaAngles),
-                6, (char *)&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sDesc),
-                   iVarArrayElementSize(psLib->vaAngles),
-                0, NULL, 0 );
+    if ( iLines ) {
+        int iSize = iVarArrayElementSize(psLib->vaAngles);
+        bDBGetTable( db, "parm.angles", &iLines,
+                (DB_ITEMt[]){
+                DB_ARG(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType1, iSize),
+                DB_ARG(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType2, iSize),
+                DB_ARG(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType3, iSize),
+                DB_ARG(&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dKt), iSize),
+                DB_ARG(&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dT0), iSize),
+                DB_ARG(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sDesc, iSize),
+                DB_END()});
+    }
 
 
     /*
@@ -1312,44 +1281,27 @@ int                i;
      *        compatibility - disentangle here
      */
     bDBGetType( db, "parm.torsions", &iType, &iLines );
-    MESSAGE(( "There are %d torsion+improper parameters.\n" ));
+    MESSAGE("There are %d torsion+improper parameters.\n", iLines );
     if ( iLines ) {
-        VARARRAY        vaTorsTypes; 
+        VARARRAY        vaTorsTypes;
         TORSIONPARMt        *tP, *tP2;
         int                iCount = 0;
 
         vaTorsTypes = vaVarArrayCreate( sizeof(TORSIONPARMt) );
-            VarArraySetSize( vaTorsTypes, iLines );
-            bDBGetTable( db, "parm.torsions", &iLines,
-                5, (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->iType),
-                 iVarArrayElementSize(vaTorsTypes),
-                7, (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->iN),
-                   iVarArrayElementSize(vaTorsTypes),
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-
-                6, (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->dKp),
-                   iVarArrayElementSize(vaTorsTypes),
-                8, (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->dP0),
-                   iVarArrayElementSize(vaTorsTypes),
-                0, NULL, 0,
-                0, NULL, 0,
-
-                1, (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType1),
-                   iVarArrayElementSize(vaTorsTypes),
-                2, (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType2),
-                   iVarArrayElementSize(vaTorsTypes),
-                3, (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType3),
-                   iVarArrayElementSize(vaTorsTypes),
-                4, (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType4),
-                   iVarArrayElementSize(vaTorsTypes),
-                9, (char *)&(PVAI(vaTorsTypes,TORSIONPARMt,0)->sDesc),
-                   iVarArrayElementSize(vaTorsTypes)
-                );
+        VarArraySetSize( vaTorsTypes, iLines );
+        int iSize = iVarArrayElementSize(vaTorsTypes);
+        bDBGetTable( db, "parm.torsions", &iLines,
+                (DB_ITEMt[]){
+                DB_ARG(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType1, iSize),
+                DB_ARG(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType2, iSize),
+                DB_ARG(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType3, iSize),
+                DB_ARG(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType4, iSize),
+                DB_ARG(&(PVAI(vaTorsTypes,TORSIONPARMt,0)->iType), iSize),
+                DB_ARG(&(PVAI(vaTorsTypes,TORSIONPARMt,0)->dKp), iSize),
+                DB_ARG(&(PVAI(vaTorsTypes,TORSIONPARMt,0)->iN), iSize),
+                DB_ARG(&(PVAI(vaTorsTypes,TORSIONPARMt,0)->dP0), iSize),
+                DB_ARG(PVAI(vaTorsTypes,TORSIONPARMt,0)->sDesc, iSize),
+                DB_END()});
         if ( bDBGetType( db, "parm.torsionOrders", &iType, &iLines ) ) {
             bDBGetValue( db, "parm.torsionOrders", &iLines,
                         PVAI(vaTorsTypes,TORSIONPARMt,0)->sOrder,
@@ -1399,35 +1351,22 @@ int                i;
      */
     bDBGetType( db, "parm.hbonds", &iType, &iLines );
     VarArraySetSize( (psLib->vaHBonds), iLines );
-    if ( iLines ) 
-            bDBGetTable( db, "parm.hbonds", &iLines,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
+    if ( iLines ) {
+        int iSize = iVarArrayElementSize(psLib->vaHBonds);
+        bDBGetTable( db, "parm.hbonds", &iLines,
+                (DB_ITEMt[]){
+                DB_ARG(PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType1, iSize),
+                DB_ARG(PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType2, iSize),
+                DB_ARG(&(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dA), iSize),
+                DB_ARG(&(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dB), iSize),
+                DB_ARG(PVAI(psLib->vaHBonds,HBONDPARMt,0)->sDesc, iSize),
+                DB_END()});
 
-                3, (char *)&(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dA),
-                   iVarArrayElementSize(psLib->vaHBonds),
-                4, (char *)&(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dB),
-                   iVarArrayElementSize(psLib->vaHBonds),
-                0, NULL, 0,
-                0, NULL, 0,
+    }
 
-                1, (char *)&(PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType1),
-                   iVarArrayElementSize(psLib->vaHBonds),
-                2, (char *)&(PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType2),
-                   iVarArrayElementSize(psLib->vaHBonds),
-                5, (char *)&(PVAI(psLib->vaHBonds,HBONDPARMt,0)->sDesc),
-                   iVarArrayElementSize(psLib->vaHBonds),
-                0, NULL, 0,
-                0, NULL, 0 );
-
-      return(psLib);
+    return psLib;
 }
+
 
 
 #endif          /* ifndef LINT */
@@ -1447,7 +1386,6 @@ ParmSetDescribe( PARMSET psLib )
 {
 ATOMPARMt      *apPAtom;
 BONDPARMt      *bpPBond;
-C4Pairwiset    *cpPC4Pairwise;
 ANGLEPARMt     *apPAngle;
 TORSIONPARMt   *tpPTorsion;
 HBONDPARMt     *hpPHBond;
@@ -1456,15 +1394,17 @@ int             i, iMax;
 STRING                sElement;
 
     BasicsResetInterrupt();
-    VP0(( "PARMSET\n" ));
+    VP0("PARMSET\n" );
+    VP2("Filename: %s\n",sParmName( psLib ) );
+    VP2("Title: %s\n", psLib->sTitle );
 
                 /* Dump Atoms */
 
-    VP0(( "--Atoms\n" ));
+    VP0("--Atoms\n" );
     iMax = iVarArrayElementCount( psLib->vaAtoms );
 
     if ( !iMax ) {
-        VP0(( "  --None\n" ));
+        VP0("  --None\n" );
     } else {
         apPAtom = PVAI( psLib->vaAtoms, ATOMPARMt, 0 );
         for ( i=0; i<iMax; apPAtom++, i++ ) {
@@ -1473,46 +1413,29 @@ STRING                sElement;
                 sprintf(s1, "def=0");
             else
                 sprintf(s1, "%8.2lf", apPAtom->dPolar);
-            VP0(( "    %4s  Mass=%8.2lf  Polar=%s  E = %8.2lf  R=%8.2lf\n",
+            VP0("    %4s  Mass=%8.2lf  Polar=%s  E = %8.2lf  R=%8.2lf\n",
                         apPAtom->sType, apPAtom->dMass, s1,
-                        apPAtom->dEpsilon, apPAtom->dR ));
-            VP0(( "           Element=%s  Hybrid= Sp%d  Desc:%s\n",
-                        sElementName( apPAtom->iElement, sElement ), 
-                        apPAtom->iHybridization, apPAtom->sDesc ));
-            if ( bBasicsInterrupt() ) 
+                        apPAtom->dEpsilon, apPAtom->dR );
+            VP0("           Element=%s  Hybrid= Sp%d  Desc:%s\n",
+                        sElementName( apPAtom->iElement, sElement ),
+                        apPAtom->iHybridization, apPAtom->sDesc );
+            if ( bBasicsInterrupt() )
                 goto QUIT;
         }
     }
 
                 /* Dump bonds */
 
-    VP0(( "--Bonds\n" ));
+    VP0("--Bonds\n" );
     iMax = iVarArrayElementCount( psLib->vaBonds );
     if ( !iMax ) {
-        VP0(( "  --None\n" ));
+        VP0("  --None\n" );
     } else {
         bpPBond = PVAI( psLib->vaBonds, BONDPARMt, 0 );
         for ( i=0; i<iMax; bpPBond++, i++ ) {
-            VP0(( "    %4s - %4s   Kb=%8.2lf   R0=%8.2lf   Desc:%s\n",
+            VP0("    %4s - %4s   Kb=%8.2lf   R0=%8.2lf   Desc:%s\n",
                         bpPBond->sType1, bpPBond->sType2,
-                        bpPBond->dKb, bpPBond->dR0, bpPBond->sDesc ));
-            if ( bBasicsInterrupt() ) 
-                goto QUIT;
-        }
-    }
-
-                /* Dump C4Pairwise */
-
-    VP0(( "--C4Pairwise\n" ));
-    iMax = iVarArrayElementCount( psLib->vaC4Pairwise );
-    if ( !iMax ) {
-        VP0(( "  --None\n" ));
-    } else {
-        cpPC4Pairwise = PVAI( psLib->vaC4Pairwise, C4Pairwiset, 0 );
-        for ( i=0; i<iMax; cpPC4Pairwise++, i++ ) {
-            VP0(( "    %4s - %4s   C4Pairwise=%8.2lf   Desc:%s\n",
-                        cpPC4Pairwise->sType1, cpPC4Pairwise->sType2,
-                        cpPC4Pairwise->daC4Pairwise, bpPBond->sDesc ));
+                        bpPBond->dKb, bpPBond->dR0, bpPBond->sDesc );
             if ( bBasicsInterrupt() )
                 goto QUIT;
         }
@@ -1521,109 +1444,106 @@ STRING                sElement;
 
                 /* Dump angles */
 
-    VP0(( "--Angles\n" ));
+    VP0("--Angles\n" );
     iMax = iVarArrayElementCount( psLib->vaAngles );
     if ( !iMax ) {
-        VP0(( "  --None\n" ));
+        VP0("  --None\n" );
     } else {
         apPAngle = PVAI( psLib->vaAngles, ANGLEPARMt, 0 );
         for ( i=0; i<iMax; apPAngle++, i++ ) {
-            VP0(( "    %4s - %4s - %4s   Kt=%8.2lf   T0=%8.2lf   Desc:%s\n",
+            VP0("    %4s - %4s - %4s   Kt=%8.2lf   T0=%8.2lf   Desc:%s\n",
                         apPAngle->sType1, apPAngle->sType2, apPAngle->sType3,
-                        apPAngle->dKt, apPAngle->dT0/DEGTORAD, 
-                        apPAngle->sDesc ));
-            if ( bBasicsInterrupt() ) 
+                        apPAngle->dKt, apPAngle->dT0*RADTODEG,
+                        apPAngle->sDesc );
+            if ( bBasicsInterrupt() )
                 goto QUIT;
         }
     }
-     
+
                 /* Dump torsions */
 
-    VP0(( "--Torsions\n" ));
+    VP0("--Torsions\n" );
     iMax = iVarArrayElementCount( psLib->vaTorsions );
     if ( !iMax ) {
-        VP0(( "  --None\n" ));
+        VP0("  --None\n" );
     } else {
         tpPTorsion = PVAI( psLib->vaTorsions, TORSIONPARMt, 0 );
         for ( i=0; i<iMax; tpPTorsion++, i++ ) {
-            VP0(( "  %4s - %4s - %4s - %4s\n",
-                        tpPTorsion->sType1, tpPTorsion->sType2, 
-                        tpPTorsion->sType3, tpPTorsion->sType4 ));
-            VP0(( "        Kp=%8.2lf   N=%d   P0=%8.2lf   Order: %s  Desc:%s\n",
+            VP0("  %4s - %4s - %4s - %4s\n",
+                        tpPTorsion->sType1, tpPTorsion->sType2,
+                        tpPTorsion->sType3, tpPTorsion->sType4 );
+            VP0("        Kp=%8.2lf   N=%d   P0=%8.2lf   Order: %s  Desc:%s\n",
                         tpPTorsion->dKp, tpPTorsion->iN,
-                        tpPTorsion->dP0/DEGTORAD, tpPTorsion->sOrder, 
-                        tpPTorsion->sDesc ));
-            if ( bBasicsInterrupt() ) 
+                        tpPTorsion->dP0*RADTODEG, tpPTorsion->sOrder,
+                        tpPTorsion->sDesc );
+            if ( bBasicsInterrupt() )
                 goto QUIT;
         }
     }
 
                 /* Dump impropers */
 
-    VP0(( "--Impropers\n" ));
+    VP0("--Impropers\n" );
     iMax = iVarArrayElementCount( psLib->vaImpropers );
     if ( !iMax ) {
-        VP0(( "  --None\n" ));
+        VP0("  --None\n" );
     } else {
         tpPTorsion = PVAI( psLib->vaImpropers, TORSIONPARMt, 0 );
         for ( i=0; i<iMax; tpPTorsion++, i++ ) {
-            VP0(( "  %4s - %4s - %4s - %4s\n",
-                        tpPTorsion->sType1, tpPTorsion->sType2, 
-                        tpPTorsion->sType3, tpPTorsion->sType4 ));
-            VP0(( "        Kp=%8.2lf   N=%d   P0=%8.2lf   Order: %s  Desc:%s\n",
+            VP0("  %4s - %4s - %4s - %4s\n",
+                        tpPTorsion->sType1, tpPTorsion->sType2,
+                        tpPTorsion->sType3, tpPTorsion->sType4 );
+            VP0("        Kp=%8.2lf   N=%d   P0=%8.2lf   Order: %s  Desc:%s\n",
                         tpPTorsion->dKp, tpPTorsion->iN,
-                        tpPTorsion->dP0/DEGTORAD, tpPTorsion->sOrder, 
-                        tpPTorsion->sDesc ));
-            if ( bBasicsInterrupt() ) 
+                        tpPTorsion->dP0*RADTODEG, tpPTorsion->sOrder,
+                        tpPTorsion->sDesc );
+            if ( bBasicsInterrupt() )
                 goto QUIT;
         }
     }
 
                 /* Dump Hbonds */
 
-    VP0(( "--HBonds\n" ));
+    VP0("--HBonds\n" );
     iMax = iVarArrayElementCount( psLib->vaHBonds );
     if ( !iMax ) {
-        VP0(( "  --None\n" ));
+        VP0("  --None\n" );
     } else {
         hpPHBond = PVAI( psLib->vaHBonds, HBONDPARMt, 0 );
         for ( i=0; i<iMax; hpPHBond++, i++ ) {
-            VP0(( "    %4s - %4s   A=%8.2lf   B=%8.2lf   Desc:%s\n",
+            VP0("    %4s - %4s   A=%8.2lf   B=%8.2lf   Desc:%s\n",
                         hpPHBond->sType1, hpPHBond->sType2,
-                        hpPHBond->dA, hpPHBond->dB, hpPHBond->sDesc ));
-            if ( bBasicsInterrupt() ) 
+                        hpPHBond->dA, hpPHBond->dB, hpPHBond->sDesc );
+            if ( bBasicsInterrupt() )
                 goto QUIT;
         }
     }
 
                 /* Dump NB Edits */
 
-    VP0(( "--Nonbonded Edits\n" ));
+    VP0("--Nonbonded Edits\n" );
     iMax = iVarArrayElementCount( psLib->vaNBEdits );
     if ( !iMax ) {
-      VP0(( "  --None\n" ));
+      VP0("  --None\n" );
     } else {
       hpPNBEdit = PVAI( psLib->vaNBEdits, NBEDITt, 0 );
       for ( i=0; i<iMax; hpPNBEdit++, i++ ) {
-        VP0(( "    %4s - %4s   EI=%8.5lf  EJ=%8.5lf  RI=%8.5lf  RJ=%8.5lf   "
+        VP0("    %4s - %4s   EI=%8.5lf  EJ=%8.5lf  RI=%8.5lf  RJ=%8.5lf   "
               "Desc:%s\n", hpPNBEdit->sType1, hpPNBEdit->sType2,
               hpPNBEdit->dEI, hpPNBEdit->dEJ, hpPNBEdit->dRI, hpPNBEdit->dRJ,
-              hpPNBEdit->sDesc ));
+              hpPNBEdit->sDesc );
         if ( bBasicsInterrupt() )
           goto QUIT;
       }
     }
 
-    VP0(( "\n" ));
+    VP0("\n" );
     return;
 
 QUIT:
-    VP0(( "Interrupted\n" ));
+    VP0("Interrupted\n" );
     BasicsResetInterrupt();
 }
-
-
-
 
 
 
@@ -1636,11 +1556,21 @@ QUIT:
  *      Return the index.
  */
 int
-iParmSetAddAtom( PARMSET psLib, char *sType, double dMass, double dPolar, 
+iParmSetAddAtom( PARMSET psLib, const typeStr sType, double dMass, double dPolar,
         double dEpsilon, double dR, double dEpsilon14, double dR14,
-        double dScreenF, int iElement, int iHybridization, char *sDesc )
+        double dScreenF, int iElement, int iHybridization, const char *sDesc )
 {
 ATOMPARMt        apAtom;
+#if 0
+int              iTemp;
+PARMSET          psMatch;
+
+    PARMLIB_LOOP(GplAllParameters, psMatch, iTemp = iParmSetFindAtom(psMatch, sType));
+    if (iTemp != PARM_NOT_FOUND) {
+        VPWARN("Duplicate atom type '%s' already defined in:\n%s\nWhile loading:\n%s\n",
+            sType, psMatch->sFname, psLib->sFname);
+    }
+#endif
 
     memset ( &apAtom, 0, sizeof(apAtom) );        /* for Purify */
     strcpy( apAtom.sType, sType );
@@ -1653,10 +1583,8 @@ ATOMPARMt        apAtom;
     apAtom.dScreenF     = dScreenF;
     apAtom.iElement        = iElement;
     apAtom.iHybridization= iHybridization;
-    if ( sDesc != NULL )
-            strcpy( apAtom.sDesc, sDesc );
-    else
-            strcpy( apAtom.sDesc, "" );
+    if (sDesc != NULL) StringCopyMax(apAtom.sDesc, sDesc, sizeof(apAtom.sDesc));
+    else apAtom.sDesc[0]=0;
 
     VarArrayAdd( (psLib->vaAtoms), (GENP)&apAtom );
 
@@ -1668,11 +1596,11 @@ ATOMPARMt        apAtom;
 //                  band parameter.
 //
 // Arguments:
-//   
+//
 //---------------------------------------------------------------------------------------------
-int iParmSetAddBond(PARMSET psLib, char *sType1, char *sType2, double dKb, double dR0,
+int iParmSetAddBond(PARMSET psLib, const typeStr sType1, const typeStr sType2, double dKb, double dR0,
                     double dKpull, double dRpull0, double dKpress, double dRpress0,
-                    char *sDesc)
+                    const char *sDesc )
 {
   BONDPARMt bpBond;
 
@@ -1686,44 +1614,12 @@ int iParmSetAddBond(PARMSET psLib, char *sType1, char *sType2, double dKb, doubl
   bpBond.dRpull0 = dRpull0;
   bpBond.dKpress = dKpress;
   bpBond.dRpress0 = dRpress0;
-  if (sDesc != NULL) {
-    strcpy(bpBond.sDesc, sDesc);
-  }
-  else {
-    strcpy(bpBond.sDesc, "");
-  }
-  VarArrayAdd((psLib->vaBonds), (GENP)&bpBond); 
+  if (sDesc != NULL) StringCopyMax(bpBond.sDesc, sDesc, sizeof(bpBond.sDesc));
+  else bpBond.sDesc[0]=0;
+  VarArrayAdd((psLib->vaBonds), (GENP)&bpBond);
 
   return(iVarArrayElementCount(psLib->vaBonds) - 1);
 }
-
-/*
- *      iParmSetAddC4Pairwise
- *
- *      Add pairwise C4 interactions.
- *      Return the index.
- *      
- */
-int iParmSetAddC4Pairwise(PARMSET psLib, char *sType1, char *sType2, double daC4Pairwise, char *sDesc)
-{
-  C4Pairwiset bpC4Pairwise;
-
-  memset(&bpC4Pairwise, 0, sizeof(bpC4Pairwise));        /* for Purify */
-  strcpy(bpC4Pairwise.sType1, sType1);
-  strcpy(bpC4Pairwise.sType2, sType2);
-  zParmSetOrderC4Pairwise(bpC4Pairwise.sType1, bpC4Pairwise.sType2);
-  bpC4Pairwise.daC4Pairwise = daC4Pairwise;
-  if (sDesc != NULL) {
-    strcpy(bpC4Pairwise.sDesc, sDesc);
-  }
-  else {
-    strcpy(bpC4Pairwise.sDesc, "");
-  }
-  VarArrayAdd((psLib->vaC4Pairwise), (GENP)&bpC4Pairwise);
-  //VP0(("Return value of iParmSetAddC4Pairwise is: %i\n", iVarArrayElementCount(psLib->vaC4Pairwise) - 1));
-  return(iVarArrayElementCount(psLib->vaC4Pairwise) - 1);
-}
-
 
 
 
@@ -1736,8 +1632,8 @@ int iParmSetAddC4Pairwise(PARMSET psLib, char *sType1, char *sType2, double daC4
  *      Return the index.
  */
 int
-iParmSetAddAngle( PARMSET psLib, char *sType1, char *sType2, char *sType3, 
-        double dKt, double dT0, double dTkub, double dRkub, char *sDesc )
+iParmSetAddAngle( PARMSET psLib, const typeStr sType1, const typeStr sType2, const typeStr sType3,
+        double dKt, double dT0, double dTkub, double dRkub, const char *sDesc )
 {
 ANGLEPARMt      apAngle;
 
@@ -1750,12 +1646,10 @@ ANGLEPARMt      apAngle;
     apAngle.dT0 = dT0;
     apAngle.dTkub = dTkub;
     apAngle.dRkub = dRkub;
-    if ( sDesc != NULL )
-        strcpy( apAngle.sDesc, sDesc);
-    else
-        strcpy( apAngle.sDesc, "" );
+    if (sDesc != NULL) StringCopyMax(apAngle.sDesc, sDesc, sizeof(apAngle.sDesc));
+    else apAngle.sDesc[0]=0;
 
-    VarArrayAdd( (psLib->vaAngles), (GENP)&apAngle ); 
+    VarArrayAdd( (psLib->vaAngles), (GENP)&apAngle );
 
     return(iVarArrayElementCount( psLib->vaAngles )-1);
 }
@@ -1768,37 +1662,30 @@ ANGLEPARMt      apAngle;
  *        Author:        Christian Schafmeister (1991)
  *
  *      Add a torsion parameter to the PARMSET.
- *      Return the index. 
+ *      Return the index.
  */
 int
-iParmSetAddProperTerm( PARMSET psLib, 
-        char *sType1, char *sType2, char *sType3, char *sType4, 
+iParmSetAddProperTerm( PARMSET psLib,
+        const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4,
         int iN, double dKp, double dP0, double dScEE, double dScNB,
-        char *sDesc )
+        const char *sDesc )
 {
-TORSIONPARMt    tpTorsion;
-
-    memset( &tpTorsion, 0, sizeof(tpTorsion) );                /* for Purify */
+TORSIONPARMt    tpTorsion={0};
     strcpy( tpTorsion.sType1, sType1 );
     strcpy( tpTorsion.sType2, sType2 );
     strcpy( tpTorsion.sType3, sType3 );
     strcpy( tpTorsion.sType4, sType4 );
-    zParmSetOrderTorsionAtoms( tpTorsion.sType1,
-                          tpTorsion.sType2,
-                          tpTorsion.sType3,
-                          tpTorsion.sType4 );
+    zParmSetOrderTorsionAtoms(tpTorsion.sType1, tpTorsion.sType2, tpTorsion.sType3, tpTorsion.sType4);
     tpTorsion.dKp = dKp;
     tpTorsion.iN  = iN;
     tpTorsion.dP0 = dP0;
     tpTorsion.dScEE = dScEE;
     tpTorsion.dScNB = dScNB;
     strcpy( tpTorsion.sOrder, "0123" );
-    if ( sDesc != NULL )
-            strcpy( tpTorsion.sDesc, sDesc );
-    else
-        strcpy( tpTorsion.sDesc, "" );
+    if (sDesc != NULL) StringCopyMax(tpTorsion.sDesc, sDesc, sizeof(tpTorsion.sDesc));
+    else tpTorsion.sDesc[0]=0;
 
-    VarArrayAdd( psLib->vaTorsions, (GENP)&tpTorsion ); 
+    VarArrayAdd( psLib->vaTorsions, (GENP)&tpTorsion );
 
     return(iVarArrayElementCount( psLib->vaTorsions )-1);
 }
@@ -1818,15 +1705,13 @@ TORSIONPARMt    tpTorsion;
  *      The THIRD atom MUST be the central atom!!!!!!!!!!
  */
 int
-iParmSetAddImproperTerm( PARMSET psLib, 
-        char *sType1, char *sType2, char *sType3, char *sType4, 
-        int iN, double dKp, double dP0, double dScEE, double dScNB, char *sDesc )
+iParmSetAddImproperTerm( PARMSET psLib,
+        const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4,
+        int iN, double dKp, double dP0, double dScEE, double dScNB, const char *sDesc )
 {
-TORSIONPARMt    tpImproper;
-orderStr        sOrder;
+TORSIONPARMt    tpImproper={0};
+orderStr        sOrder="0123";
 
-    memset( &tpImproper, 0, sizeof(tpImproper) );        /* for Purify */
-    strcpy( sOrder, "0123" );
     strcpy( tpImproper.sType1, sType1 );
     strcpy( tpImproper.sType2, sType2 );
     strcpy( tpImproper.sType3, sType3 );
@@ -1841,15 +1726,12 @@ orderStr        sOrder;
     tpImproper.dP0 = dP0;
     tpImproper.dScEE = 0.;
     tpImproper.dScNB = 0.;
-
-    if ( sDesc != NULL )
-            strcpy( tpImproper.sDesc, sDesc );
-    else
-        strcpy( tpImproper.sDesc, "" );
+    if (sDesc != NULL) StringCopyMax(tpImproper.sDesc, sDesc, sizeof(tpImproper.sDesc));
+    else tpImproper.sDesc[0]=0;
 
     strcpy( tpImproper.sOrder, sOrder );
 
-    VarArrayAdd( psLib->vaImpropers, (GENP)&tpImproper ); 
+    VarArrayAdd( psLib->vaImpropers, (GENP)&tpImproper );
 
     return(iVarArrayElementCount( psLib->vaImpropers )-1);
 }
@@ -1868,23 +1750,21 @@ orderStr        sOrder;
  *      Return the index.
  */
 int
-iParmSetAddHBond( PARMSET psLib, char *sType1, char *sType2, 
-        double dA, double dB, char *sDesc )
+iParmSetAddHBond( PARMSET psLib, const typeStr sType1, const typeStr sType2,
+        double dA, double dB, const char *sDesc )
 {
 HBONDPARMt      hpHBond;
 
     memset( &hpHBond, 0, sizeof(hpHBond) );        /* for Purify */
     strcpy( hpHBond.sType1, sType1 );
     strcpy( hpHBond.sType2, sType2 );
-    zParmSetOrderBondAtoms( hpHBond.sType1, hpHBond.sType2 );
+    zParmSetOrderBondAtoms(hpHBond.sType1, hpHBond.sType2);
     hpHBond.dA = dA;
     hpHBond.dB = dB;
-    if ( sDesc != NULL )
-            strcpy( hpHBond.sDesc, sDesc );
-    else
-        strcpy( hpHBond.sDesc, "" );
+    if (sDesc != NULL) StringCopyMax(hpHBond.sDesc, sDesc, sizeof(hpHBond.sDesc));
+    else hpHBond.sDesc[0]=0;
 
-    VarArrayAdd( (psLib->vaHBonds), (GENP)&hpHBond ); 
+    VarArrayAdd( (psLib->vaHBonds), (GENP)&hpHBond );
 
     return(iVarArrayElementCount( psLib->vaHBonds )-1);
 }
@@ -1899,17 +1779,17 @@ HBONDPARMt      hpHBond;
  *      Return the index.
  */
 int
-iParmSetAddNBEdit( PARMSET psLib, char *sType1, char *sType2, double dEI,
-                   double dEJ, double dRI, double dRJ, char *sDesc )
+iParmSetAddNBEdit( PARMSET psLib, const typeStr sType1, const typeStr sType2, double dEI,
+                   double dEJ, double dRI, double dRJ, const char *sDesc )
 {
   int i;
-  double       dA, dC;
+  double       dA, dB;
   NBEDITt      hpNBEdit;
 
   memset( &hpNBEdit, 0, sizeof(hpNBEdit) );     /* for Purify */
   strcpy( hpNBEdit.sType1, sType1 );
   strcpy( hpNBEdit.sType2, sType2 );
-  zParmSetOrderBondAtoms( hpNBEdit.sType1, hpNBEdit.sType2 );
+  zParmSetOrderBondAtoms(hpNBEdit.sType1, hpNBEdit.sType2);
   hpNBEdit.dEI = dEI;
   hpNBEdit.dEJ = dEJ;
   hpNBEdit.dRI = dRI;
@@ -1931,18 +1811,38 @@ iParmSetAddNBEdit( PARMSET psLib, char *sType1, char *sType2, double dEI,
       dRJ = PVAI(psLib->vaAtoms, ATOMPARMt, i)->dR;
     }
   }
-  MathOpConvertNonBondToAC(dEI, dRI, dEJ, dRJ, &dA, &dC);
+  MathOpConvertNonBondToAC(dEI, dRI, dEJ, dRJ, &dA, &dB);
   hpNBEdit.dA = dA;
-  hpNBEdit.dC = dC;
-  if ( sDesc != NULL )
-    strcpy( hpNBEdit.sDesc, sDesc );
-  else
-    strcpy( hpNBEdit.sDesc, "" );
+  hpNBEdit.dB = dB;
+  if (sDesc != NULL) StringCopyMax(hpNBEdit.sDesc, sDesc, sizeof(hpNBEdit.sDesc));
+  else hpNBEdit.sDesc[0]=0;
 
   VarArrayAdd( (psLib->vaNBEdits), (GENP)&hpNBEdit );
 
   return(iVarArrayElementCount( psLib->vaNBEdits )-1);
 }
+
+/*
+ *      bTypeHasNBEdit
+ *
+ *        Author:       David S. Cerutti (2013)
+ *        Edited: Juno Krahn 2026
+ *
+ *      Check to see whether this atom type (which is imminently to be
+ *      compacted in the nonbonded parameters array) is mentioned in any
+ *      nonbonded pair potential adjustments.  If so, then it has to remain
+ *      its own type.
+ */
+bool bTypeHasNBEdit(PARMSET psLib, const typeStr sType) {
+  for (int i = 0; i < psLib->vaNBEdits->count; i++) {
+    if (strcmp(sType, PVAI(psLib->vaNBEdits, NBEDITt, i)->sType1) == 0 ||
+	strcmp(sType, PVAI(psLib->vaNBEdits, NBEDITt, i)->sType2) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 
 /*
  *      iParmSetFindAtom
@@ -1954,28 +1854,28 @@ iParmSetAddNBEdit( PARMSET psLib, char *sType1, char *sType2, double dEI,
  *      otherwise return PARM_NOT_FOUND.
  */
 int
-iParmSetFindAtom( PARMSET psLib, char *sType )
+iParmSetFindAtom( PARMSET psLib, const typeStr sType )
 {
 ATOMPARMt        *apPAtom;
 int             i, iMax;
-BOOL            bFoundOne;
+bool            bFoundOne;
 
     iMax = iVarArrayElementCount( psLib->vaAtoms );
 
     if ( !iMax )
-        return(PARM_NOT_FOUND);
+        return PARM_NOT_FOUND;
 
-    bFoundOne = FALSE;
+    bFoundOne = false;
     apPAtom = PVAI( psLib->vaAtoms, ATOMPARMt, 0 );
     for ( i=0; i<iMax; apPAtom++, i++ ) {
         if ( strcmp( apPAtom->sType, sType ) == 0 ) {
-                    bFoundOne = TRUE;
+                    bFoundOne = true;
                     break;
         }
     }
     if ( bFoundOne )
-        return(i);
-    return(PARM_NOT_FOUND);
+        return i;
+    return PARM_NOT_FOUND;
 }
 
 
@@ -1993,91 +1893,38 @@ BOOL            bFoundOne;
  *      otherwise return PARM_NOT_FOUND
  */
 int
-iParmSetFindBond( PARMSET psLib, char *sType1, char *sType2 )
+iParmSetFindBond( PARMSET psLib, const typeStr sType1, const typeStr sType2 )
 {
 BONDPARMt        *bpPBond;
 int             i, iMax;
-BOOL            bFoundOne;
-STRING                s1, s2;
+bool            bFoundOne;
+typeStr         s1, s2;
 
     iMax = iVarArrayElementCount( psLib->vaBonds );
     if ( !iMax )
-        return(PARM_NOT_FOUND);
+        return PARM_NOT_FOUND;
 
     strcpy( s1, sType1 );
     strcpy( s2, sType2 );
-    zParmSetOrderBondAtoms( s1, s2 );
+    zParmSetOrderBondAtoms(s1, s2);
 
-    bFoundOne = FALSE;
+    bFoundOne = false;
     bpPBond = PVAI( psLib->vaBonds, BONDPARMt, 0 );
     for ( i=0; i<iMax; bpPBond++, i++ ) {
         if ( strcmp( bpPBond->sType1, s1 ) == 0 ) {
             if ( strcmp( bpPBond->sType2, s2 ) == 0 ) {
-                    bFoundOne = TRUE;
+                    bFoundOne = true;
                     break;
             }
         }
     }
     if ( bFoundOne ) {
-        MESSAGE(( "-Bond Parameter %s - %s\n", 
-                sType1, sType2 ));
-        return(i);
+        MESSAGE("-Bond Parameter %s - %s\n",
+                sType1, sType2 );
+        return i;
     }
-    return(PARM_NOT_FOUND);
+    return PARM_NOT_FOUND;
 }
-
-
-
-
-/*
- *      iParmSetFindC4Pairwise
- *
- *        New feature (2020)
- *
- *      Search for a C4 parameter in the ParmSet
- *      and return the index if it is found
- *      otherwise return PARM_NOT_FOUND
- */
-int
-iParmSetFindC4Pairwise( PARMSET psLib, char *sType1, char *sType2 )
-{
-C4Pairwiset        *cpPC4Pairwise;
-int             i, iMax;
-BOOL            bFoundOne;
-STRING                s1, s2;
-
-    iMax = iVarArrayElementCount( psLib->vaC4Pairwise );
-    //if (psLib->vaC4Pairwise == NULL) {
-      VP0(("iMax is: %i\n", iMax));
-    //}
-    //TODO: iMax is always zero
-    if ( !iMax )
-        return(PARM_NOT_FOUND);
-
-    strcpy( s1, sType1 );
-    strcpy( s2, sType2 );
-    zParmSetOrderC4Pairwise( s1, s2 );
-
-    bFoundOne = FALSE;
-    cpPC4Pairwise = PVAI( psLib->vaC4Pairwise, C4Pairwiset, 0 );
-    VP0(("Initial C4Pairwise %i\n", cpPC4Pairwise));
-    for ( i=0; i<iMax; cpPC4Pairwise++, i++ ) {
-        if ( strcmp( cpPC4Pairwise->sType1, s1 ) == 0 ) {
-            if ( strcmp( cpPC4Pairwise->sType2, s2 ) == 0 ) {
-                    bFoundOne = TRUE;
-                    break;
-            }
-        }
-    }
-    if ( bFoundOne ) {
-        MESSAGE(( "-C4Pairwise Parameter %s - %s\n",
-                sType1, sType2 ));
-        return(i);
-    }
-    return(PARM_NOT_FOUND);
-}
-
-
 
 
 
@@ -2092,40 +1939,32 @@ STRING                s1, s2;
  *      otherwise return PARM_NOT_FOUND.
  */
 int
-iParmSetFindAngle( PARMSET psLib, char *sType1, char *sType2, char *sType3 )
+iParmSetFindAngle( PARMSET psLib, const typeStr sType1, const typeStr sType2, const typeStr sType3 )
 {
 ANGLEPARMt        *apPAngle;
 int             i, iMax;
-BOOL            bFoundOne;
 STRING                s1, s2, s3;
 
     iMax = iVarArrayElementCount( psLib->vaAngles );
     if ( !iMax )
-        return(PARM_NOT_FOUND);
+        return PARM_NOT_FOUND;
 
     strcpy( s1, sType1 );
     strcpy( s2, sType2 );
     strcpy( s3, sType3 );
     zParmSetOrderAngleAtoms( s1, s2, s3 );
 
-    bFoundOne = FALSE;
     apPAngle = PVAI( psLib->vaAngles, ANGLEPARMt, 0 );
     for ( i=0; i<iMax; apPAngle++, i++ ) {
-        if ( strcmp( apPAngle->sType1, s1 ) == 0 ) {
-            if ( (strcmp( apPAngle->sType2, s2 ) == 0) &&
-                 (strcmp( apPAngle->sType3, s3 ) == 0) ) {
-                    bFoundOne = TRUE;
-                    break;
-            }
+        if ( !strcmp( apPAngle->sType1, s1 ) &&
+                !strcmp( apPAngle->sType2, s2 ) &&
+                !strcmp( apPAngle->sType3, s3 ) ) {
+            MESSAGE("-Angle Parameter %s - %s - %s\n",
+                    sType1, sType2, sType3);
+            return i;
         }
     }
-    if ( bFoundOne ) {
-        MESSAGE(( "-Angle Parameter %s - %s - %s\n", 
-                sType1, sType2, sType3));
-    }
-    if ( bFoundOne )
-        return(i);
-    return(PARM_NOT_FOUND);
+    return PARM_NOT_FOUND;
 }
 
 
@@ -2144,21 +1983,21 @@ STRING                s1, s2, s3;
  *        is not a term for that multiplicity or, the term in the
  *        TORSION is less specific than the term found within the PARMSET.
  *
- *        If bUseIndex is TRUE then the index of the term within
+ *        If bUseIndex is true then the index of the term within
  *        the PARMSET will be written into the TORSION.iIndex, otherwise
  *        PARM_NOT_FOUND will be written.
  *
  *        If terms are found and added then return PARM_FOUND_TERMS,
  *        otherwise return PARM_NOT_FOUND.
  *
- *        The caller is responsible for making sure that the TORSION is 
+ *        The caller is responsible for making sure that the TORSION is
  *        valid.
  */
 int
-iParmSetFindProperTerms( PARMSET psLib, TORSION tTorsion, BOOL bUseIndex,
-                char *sType1, char *sType2, char *sType3, char *sType4 )
+iParmSetFindProperTerms( PARMSET psLib, TORSION tTorsion, bool bUseIndex,
+                const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4 )
 {
-STRING                s1, s2, s3, s4;
+typeStr       s1, s2, s3, s4;
 
                 /* First look for specific parameters */
 
@@ -2169,8 +2008,8 @@ STRING                s1, s2, s3, s4;
 
     zParmSetOrderTorsionAtoms( s1, s2, s3, s4 );
 
-    return( zbParmSetBuildTorsion( psLib, 
-                                    s1, s2, s3, s4, 
+    return( zbParmSetBuildTorsion( psLib,
+                                    s1, s2, s3, s4,
                                     tTorsion, bUseIndex ) );
 }
 
@@ -2192,19 +2031,19 @@ STRING                s1, s2, s3, s4;
  *        If terms are found and added then return PARM_FOUND_TERMS,
  *        otherwise return PARM_NOT_FOUND.
  *
- *        If bUseIndex is TRUE then write the index of the term within
+ *        If bUseIndex is true then write the index of the term within
  *        the PARMSET into the tTorsion.iIndex field, otherwise write
  *        PARM_NOT_FOUND.
  *
- *        The caller is responsible for making sure that the tTorsion is 
+ *        The caller is responsible for making sure that the tTorsion is
  *        valid.
  */
 int
-iParmSetFindImproperTerms( PARMSET psLib, TORSION tTorsion, BOOL bUseIndex,
-                        char *sType1, char *sType2, char *sType3, char *sType4 )
+iParmSetFindImproperTerms( PARMSET psLib, TORSION tTorsion, bool bUseIndex,
+                        const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4 )
 {
 STRING                s1, s2, s3, s4;
-orderStr        sOrder;
+orderStr        sOrder="0123";
 
                 /* First look for specific parameters */
 
@@ -2212,15 +2051,14 @@ orderStr        sOrder;
     strcpy( s2, sType2 );
     strcpy( s3, sType3 );
     strcpy( s4, sType4 );
-    strcpy( sOrder, "0123" );
 
     zParmSetOrderImproperAtoms( s1, s2, s3, s4, sOrder );
-    
-    if ( zbParmSetBuildImproperTorsion( psLib, 
+
+    if ( zbParmSetBuildImproperTorsion( psLib,
                                                s1, s2, s3, s4, tTorsion,
                                            bUseIndex ) )
-        return(PARM_FOUND_TERMS);
-    return(PARM_NOT_FOUND);
+        return PARM_FOUND_TERMS;
+    return PARM_NOT_FOUND;
 }
 
 
@@ -2237,37 +2075,37 @@ orderStr        sOrder;
  *      Otherwise return PARM_NOT_FOUND.
  */
 int
-iParmSetFindHBond( PARMSET psLib, char *sType1, char *sType2 )
+iParmSetFindHBond( PARMSET psLib, const typeStr sType1, const typeStr sType2 )
 {
-HBONDPARMt        *hpPHBond;
+HBONDPARMt      *hpPHBond;
 int             i, iMax;
-BOOL            bFoundOne;
-STRING                s1, s2;
+bool            bFoundOne;
+typeStr         s1, s2;
 
     iMax = iVarArrayElementCount( psLib->vaHBonds );
     if ( !iMax )
-        return(PARM_NOT_FOUND);
+        return PARM_NOT_FOUND;
 
     strcpy( s1, sType1 );
     strcpy( s2, sType2 );
     zParmSetOrderBondAtoms( s1, s2 );
 
-    bFoundOne = FALSE;
+    bFoundOne = false;
     hpPHBond = PVAI( psLib->vaHBonds, HBONDPARMt, 0 );
     for ( i=0; i<iMax; hpPHBond++, i++ ) {
         if ( strcmp( hpPHBond->sType1, s1 ) == 0 ) {
             if ( strcmp( hpPHBond->sType2, s2 ) == 0 ) {
-                    bFoundOne = TRUE;
+                    bFoundOne = true;
                     break;
             }
         }
     }
     if ( bFoundOne ) {
-        MESSAGE(( "-HBond Parameter %s - %s\n", 
-                sType1, sType2 ));
-        return(i);
-    } 
-    return(PARM_NOT_FOUND);
+        MESSAGE("-HBond Parameter %s - %s\n",
+                sType1, sType2 );
+        return i;
+    }
+    return PARM_NOT_FOUND;
 }
 
 
@@ -2284,36 +2122,36 @@ STRING                s1, s2;
  *      Otherwise return PARM_NOT_FOUND.
  */
 int
-iParmSetFindNBEdit( PARMSET psLib, char *sType1, char *sType2 )
+iParmSetFindNBEdit( PARMSET psLib, const typeStr sType1, const typeStr sType2 )
 {
 NBEDITt         *hpPNBEdit;
 int             i, iMax;
-BOOL            bFoundOne;
-STRING                s1, s2;
+bool            bFoundOne;
+typeStr         s1, s2;
 
     iMax = iVarArrayElementCount( psLib->vaNBEdits );
     if ( !iMax )
-        return(PARM_NOT_FOUND);
+        return PARM_NOT_FOUND;
 
     strcpy( s1, sType1 );
     strcpy( s2, sType2 );
     zParmSetOrderBondAtoms( s1, s2 );
 
-    bFoundOne = FALSE;
+    bFoundOne = false;
     hpPNBEdit = PVAI( psLib->vaNBEdits, NBEDITt, 0 );
     for ( i=0; i<iMax; hpPNBEdit++, i++ ) {
         if ( strcmp( hpPNBEdit->sType1, s1 ) == 0 ) {
             if ( strcmp( hpPNBEdit->sType2, s2 ) == 0 ) {
-                    bFoundOne = TRUE;
+                    bFoundOne = true;
                     break;
             }
         }
     }
     if ( bFoundOne ) {
-        MESSAGE(( "-HBond Parameter %s - %s\n", sType1, sType2 ));
-        return(i);
+        MESSAGE("-HBond Parameter %s - %s\n", sType1, sType2 );
+        return i;
     }
-    return(PARM_NOT_FOUND);
+    return PARM_NOT_FOUND;
 }
 
 
@@ -2336,7 +2174,7 @@ STRING                s1, s2;
  *        This is a routine (& not a #define) to hide TORSION_MATCHt.
  */
 TORSION
-tParmSetTORSIONCreate()
+tParmSetTORSIONCreate(void)
 {
     return(vaVarArrayCreate(sizeof(TORSION_MATCHt)));
 }
@@ -2351,24 +2189,24 @@ tParmSetTORSIONCreate()
  */
 void
 ParmSetTORSIONTerm( TORSION tTorsion, int iTorsionIndex, int *iPParmSetIndex,
-                   char *cPType1, char *cPType2, char *cPType3, char *cPType4,
+                   typeStr sType1, typeStr sType2, typeStr sType3, typeStr sType4,
                    int *iPN, double *dPKp, double *dPP0, double *dPScEE,
-                   double *dPScNB, char *sDesc )
+                   double *dPScNB, DESCRIPTION sDesc )
 {
 TORSION_MATCHt        *tmPCur;
 
     tmPCur = PVAI( tTorsion, TORSION_MATCHt, iTorsionIndex );
-    *iPParmSetIndex = tmPCur->iIndex;
-    strcpy( cPType1, tmPCur->tpTorsion.sType1 );
-    strcpy( cPType2, tmPCur->tpTorsion.sType2 );
-    strcpy( cPType3, tmPCur->tpTorsion.sType3 );
-    strcpy( cPType4, tmPCur->tpTorsion.sType4 );
-    *iPN = tmPCur->tpTorsion.iN;
-    *dPKp = tmPCur->tpTorsion.dKp;
-    *dPP0 = tmPCur->tpTorsion.dP0;
-    *dPScEE = tmPCur->tpTorsion.dScEE;
-    *dPScNB = tmPCur->tpTorsion.dScNB;
-    strcpy(sDesc, tmPCur->tpTorsion.sDesc);
+    if ( iPParmSetIndex ) *iPParmSetIndex = tmPCur->iIndex;
+    if ( sType1 ) strcpy( sType1, tmPCur->tpTorsion.sType1 );
+    if ( sType2 ) strcpy( sType2, tmPCur->tpTorsion.sType2 );
+    if ( sType3 ) strcpy( sType3, tmPCur->tpTorsion.sType3 );
+    if ( sType4 ) strcpy( sType4, tmPCur->tpTorsion.sType4 );
+    if ( iPN ) *iPN = tmPCur->tpTorsion.iN;
+    if ( dPKp ) *dPKp = tmPCur->tpTorsion.dKp;
+    if ( dPP0 ) *dPP0 = tmPCur->tpTorsion.dP0;
+    if ( dPScEE ) *dPScEE = tmPCur->tpTorsion.dScEE;
+    if ( dPScNB ) *dPScNB = tmPCur->tpTorsion.dScNB;
+    if (sDesc) strcpy( sDesc, tmPCur->tpTorsion.sDesc);
 }
 
 
@@ -2380,35 +2218,35 @@ TORSION_MATCHt        *tmPCur;
  *
  *        Add the term to the TORSION.
  */
-BOOL
+bool
 bParmSetTORSIONAddProperTerm( TORSION tTorsion,
-        char *cPType1, char *cPType2, char *cPType3, char *cPType4,
+        const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4,
         int iN, double dKp, double dP0, double dScEE, double dScNB,
-        char *sDesc )
+        const char *sDesc )
 {
 TORSIONPARMt        tpTorsion;
 
-    strcpy( tpTorsion.sType1, cPType1 );
-    strcpy( tpTorsion.sType2, cPType2 );
-    strcpy( tpTorsion.sType3, cPType3 );
-    strcpy( tpTorsion.sType4, cPType4 );
-    zParmSetOrderTorsionAtoms( tpTorsion.sType1,
-                                tpTorsion.sType2,
-                            tpTorsion.sType3,
-                            tpTorsion.sType4 );
-
+    strcpy( tpTorsion.sType1, sType1 );
+    strcpy( tpTorsion.sType2, sType2 );
+    strcpy( tpTorsion.sType3, sType3 );
+    strcpy( tpTorsion.sType4, sType4 );
+    zParmSetOrderTorsionAtoms(tpTorsion.sType1,
+                              tpTorsion.sType2,
+                              tpTorsion.sType3,
+                              tpTorsion.sType4);
     tpTorsion.iN = iN;
     tpTorsion.dKp = dKp;
     tpTorsion.dP0 = dP0;
     tpTorsion.dScEE = dScEE;
     tpTorsion.dScNB = dScNB;
-    strcpy(tpTorsion.sDesc, sDesc);
+    if (sDesc != NULL) StringCopyMax(tpTorsion.sDesc, sDesc, sizeof(tpTorsion.sDesc));
+    else tpTorsion.sDesc[0]=0;
     strcpy( tpTorsion.sOrder, "0123" );
-    
-    if (zbParmSetAddToTorsion( tTorsion, 0, &tpTorsion, FALSE )
+
+    if (zbParmSetAddToTorsion( tTorsion, 0, &tpTorsion, false )
                 != PARM_NOT_FOUND )
-        return(TRUE);
-    return(FALSE);
+        return true;
+    return false;
 }
 
 
@@ -2420,19 +2258,18 @@ TORSIONPARMt        tpTorsion;
  *
  *        Add the term to the improper TORSION.
  */
-BOOL
+bool
 bParmSetTORSIONAddImproperTerm( TORSION tTorsion,
-        char *cPType1, char *cPType2, char *cPType3, char *cPType4,
-        int iN, double dKp, double dP0, double dScEE, double dScNB, char *sDesc )
+        const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4,
+        int iN, double dKp, double dP0, double dScEE, double dScNB, const char *sDesc )
 {
 TORSIONPARMt        tpTorsion;
-orderStr        sOrder;
+orderStr        sOrder="0123";
 
-    strcpy( tpTorsion.sType1, cPType1 );
-    strcpy( tpTorsion.sType2, cPType2 );
-    strcpy( tpTorsion.sType3, cPType3 );
-    strcpy( tpTorsion.sType4, cPType4 );
-    strcpy( sOrder, "0123" );
+    strcpy( tpTorsion.sType1, sType1 );
+    strcpy( tpTorsion.sType2, sType2 );
+    strcpy( tpTorsion.sType3, sType3 );
+    strcpy( tpTorsion.sType4, sType4 );
     zParmSetOrderImproperAtoms( tpTorsion.sType1,
                                 tpTorsion.sType2,
                             tpTorsion.sType3,
@@ -2442,13 +2279,14 @@ orderStr        sOrder;
     tpTorsion.dP0 = dP0;
     tpTorsion.dScEE = 0.;
     tpTorsion.dScNB = 0.;
-    strcpy(tpTorsion.sDesc, sDesc);
+    if (sDesc != NULL) StringCopyMax(tpTorsion.sDesc, sDesc, sizeof(tpTorsion.sDesc));
+    else tpTorsion.sDesc[0]=0;
     strcpy( tpTorsion.sOrder, sOrder );
-    
-    if (zbParmSetAddToTorsion( tTorsion, 0, &tpTorsion, FALSE )
+
+    if (zbParmSetAddToTorsion( tTorsion, 0, &tpTorsion, false )
                 != PARM_NOT_FOUND )
-        return(TRUE);
-    return(FALSE);
+        return true;
+    return false;
 }
 
 
@@ -2460,7 +2298,7 @@ orderStr        sOrder;
  *
  *        Author:        Christian Schafmeister (1991)
  *
- *        Order the ATOM _types_ and their indices 
+ *        Order the ATOM _types_ and their indices
  *
  *        Since AMBER impropers require an explicit ordering
  *        of atoms around the central atom, this routine must
@@ -2468,7 +2306,7 @@ orderStr        sOrder;
  *        the order in the torsion parameter field 'sOrder'.
  *        Also, the list is secondarily sorted by atom number.
  *        The central atom of an improper is always in the
- *        3rd place (slot 2 of 0..3). The other three atoms are 
+ *        3rd place (slot 2 of 0..3). The other three atoms are
  *        referred to as 'peripheral atoms'.
  *
  */
@@ -2496,7 +2334,7 @@ int                iTemp, iBetter, iBetterIndex;
      */
     if ( strcmp( cPParm[0], WILD_CARD_TYPE) != 0  ) {
 
-        /* 
+        /*
          *  There's no wild card, so must have exact match of type for 0th slot
          */
         if (strcmp( cPParm[0], cPaTypes[0] ) != 0) {
@@ -2519,8 +2357,8 @@ int                iTemp, iBetter, iBetterIndex;
                 SWAP( cPaTypes[3], cPaTypes[0], cPTemp );
                 SWAP( iaIndexes[3], iaIndexes[0], iTemp );
             } else
-                DFATAL(( "Could not order atoms, could not find 0th type: %s\n",
-                                cPParm[0] ));
+                DFATAL("Could not order atoms, could not find 0th type: %s\n",
+                                cPParm[0] );
         }
     }
 
@@ -2529,7 +2367,7 @@ int                iTemp, iBetter, iBetterIndex;
      */
     if ( strcmp( cPParm[1], WILD_CARD_TYPE) != 0  ) {
 
-        /* 
+        /*
          *  no wild card, so must find exact match for 1st slot
          */
 
@@ -2553,8 +2391,8 @@ int                iTemp, iBetter, iBetterIndex;
                 SWAP( cPaTypes[3], cPaTypes[1], cPTemp );
                 SWAP( iaIndexes[3], iaIndexes[1], iTemp );
             } else
-                DFATAL(( "Could not order atoms, could not find 1st type: %s\n",
-                                cPParm[1] ));
+                DFATAL("Could not order atoms, could not find 1st type: %s\n",
+                                cPParm[1] );
         }
     }
 
@@ -2563,7 +2401,7 @@ int                iTemp, iBetter, iBetterIndex;
      */
     if ( strcmp( cPParm[3], WILD_CARD_TYPE ) != 0  ) {
 
-        /* 
+        /*
          *  no wild card, so must find exact match for 3rd slot
          */
         if (strcmp( cPParm[3], cPaTypes[3] ) != 0) {
@@ -2586,8 +2424,8 @@ int                iTemp, iBetter, iBetterIndex;
                 SWAP( cPaTypes[3], cPaTypes[1], cPTemp );
                 SWAP( iaIndexes[3], iaIndexes[1], iTemp );
             } else
-                DFATAL(( "Could not order atoms, could not find 3rd type: %s\n",
-                                cPParm[3] ));
+                DFATAL("Could not order atoms, could not find 3rd type: %s\n",
+                                cPParm[3] );
         }
     }
 
@@ -2614,7 +2452,7 @@ int                iTemp, iBetter, iBetterIndex;
 
     /*
      *  having finished with parameter set-based ordering,
-     *        sort the peripheral wild card atoms by topological order 
+     *        sort the peripheral wild card atoms by topological order
      */
     for (i=0; i<4; i++) {
         if ( i == 2 )        /* fixed atom */
@@ -2636,14 +2474,14 @@ int                iTemp, iBetter, iBetterIndex;
                 if ( iaTempIndexes[j] < iBetterIndex ) {
                         iBetter = j;
                         iBetterIndex = iaTempIndexes[j];
-                } 
+                }
         }
         if ( iBetter != -1 ) {
                 SWAP( cPaTempTypes[i], cPaTempTypes[iBetter], cPTemp );
                 SWAP( iaTempIndexes[i], iaTempIndexes[iBetter], iTemp );
         }
     }
-    
+
     /*
      *  sort same-type peripheral atoms by topological order
      */
@@ -2690,11 +2528,11 @@ int                iTemp, iBetter, iBetterIndex;
  *
  *        Author:        Christian Schafmeister (1991)
  *
- *      Return TRUE if the atom type is capable of being involved
+ *      Return true if the atom type is capable of being involved
  *      in a HBond.
  */
-BOOL
-bParmSetCapableOfHBonding( PARMSET psParms, char *sType )
+bool
+bParmSetCapableOfHBonding( PARMSET psParms, const typeStr sType )
 {
 HBONDPARMt     *hbPCur;
 int                iCount, iTotal;
@@ -2702,17 +2540,17 @@ int                iCount, iTotal;
         /* If there are no HBONDS then nothing can HBOND */
 
     if ( iVarArrayElementCount(psParms->vaHBonds) == 0 ) {
-        return(FALSE);
+        return false;
     }
     iTotal = iVarArrayElementCount(psParms->vaHBonds);
 
     hbPCur = PVAI( psParms->vaHBonds, HBONDPARMt, 0 );
     for ( iCount = 0; iCount < iTotal; iCount++) {
-        if ( strcmp( hbPCur->sType1, sType ) == 0 ) return(TRUE);
-        if ( strcmp( hbPCur->sType2, sType ) == 0 ) return(TRUE);
+        if ( strcmp( hbPCur->sType1, sType ) == 0 ) return true;
+        if ( strcmp( hbPCur->sType2, sType ) == 0 ) return true;
         hbPCur++;
     }
-    return(FALSE);
+    return false;
 }
 
 
@@ -2728,10 +2566,10 @@ int                iCount, iTotal;
  *      Return an atom parameter in the ParmSet
  */
 void
-ParmSetAtom( PARMSET psLib, int i, char *sType, double *dPMass, 
+ParmSetAtom( PARMSET psLib, int i, typeStr sType, double *dPMass,
         double *dPPolar, double *dPEpsilon, double *dPR, double *dPEpsilon14,
     double *dPR14, double *dPScreenF, int *iPElement, int *iPHybridization,
-    char *sDesc )
+    DESCRIPTION sDesc )
 {
 ATOMPARMt      *apPAtom;
 
@@ -2740,32 +2578,32 @@ ATOMPARMt      *apPAtom;
         /*
          *  default values
          */
-        VPWARN(( "Using default atom values (NOELEMENT)\n" ));
-        strcpy( sType, WILD_CARD_TYPE );
-        *dPMass = 0.0;
-        *dPPolar = -1.0;
-        *dPEpsilon = 0.0;
-        *dPR = 0.0;
-        *dPEpsilon14 = 0.0;
-        *dPR14 = 0.0;
-        *dPScreenF = 0.0;
-        *iPElement = NOELEMENT;
-        *iPHybridization = 0;
-        strcpy( sDesc, "??" );
+        VPWARN("Using default atom values (NOELEMENT)\n" );
+        if (sType) strcpy( sType, WILD_CARD_TYPE );
+        if ( dPMass ) *dPMass = 0.0;
+        if ( dPPolar ) *dPPolar = -1.0;
+        if ( dPEpsilon ) *dPEpsilon = 0.0;
+        if ( dPR ) *dPR = 0.0;
+        if ( dPEpsilon14 ) *dPEpsilon14 = 0.0;
+        if ( dPR14 ) *dPR14 = 0.0;
+        if ( dPScreenF ) *dPScreenF = 0.0;
+        if ( iPElement ) *iPElement = NOELEMENT;
+        if ( iPHybridization ) *iPHybridization = 0;
+        if ( sDesc ) strcpy( sDesc, "??" );
         return;
     }
     apPAtom = PVAI( psLib->vaAtoms, ATOMPARMt, i );
-    strcpy( sType, apPAtom->sType);
-    *dPMass = apPAtom->dMass;
-    *dPPolar = apPAtom->dPolar;
-    *dPEpsilon = apPAtom->dEpsilon;
-    *dPR = apPAtom->dR;
-    *dPEpsilon14 = apPAtom->dEpsilon14;
-    *dPR14 = apPAtom->dR14;
-    *dPScreenF = apPAtom->dScreenF;
-    *iPElement = apPAtom->iElement;
-    *iPHybridization = apPAtom->iHybridization;
-    strcpy( sDesc, apPAtom->sDesc );
+    if (sType) strcpy( sType, apPAtom->sType);
+    if ( dPMass ) *dPMass = apPAtom->dMass;
+    if ( dPPolar ) *dPPolar = apPAtom->dPolar;
+    if ( dPEpsilon ) *dPEpsilon = apPAtom->dEpsilon;
+    if ( dPR ) *dPR = apPAtom->dR;
+    if ( dPEpsilon14 ) *dPEpsilon14 = apPAtom->dEpsilon14;
+    if ( dPR14 ) *dPR14 = apPAtom->dR14;
+    if ( dPScreenF ) *dPScreenF = apPAtom->dScreenF;
+    if ( iPElement ) *iPElement = apPAtom->iElement;
+    if ( iPHybridization ) *iPHybridization = apPAtom->iHybridization;
+    if ( sDesc ) strcpy( sDesc, apPAtom->sDesc );
 }
 
 
@@ -2786,69 +2624,37 @@ ATOMPARMt      *apPAtom;
 //   dPKpress:   stiffness constant for compression overtone
 //   dPRpress0:  length at which the compression overtone kicks in
 //---------------------------------------------------------------------------------------------
-void ParmSetBond(PARMSET psLib, int i, char *sType1, char *sType2, double *dPKb, double *dPR0,
+void ParmSetBond(PARMSET psLib, int i, typeStr sType1, typeStr sType2, double *dPKb, double *dPR0,
                  double *dPKpull, double *dPRpull0, double *dPKpress, double *dPRpress0,
-                 char *sDesc)
+                 DESCRIPTION sDesc)
 {
   BONDPARMt *bpPBond;
 
   if (!iVarArrayElementCount(psLib->vaBonds)) {
 
     // Default values
-    VPWARN(("Using default bond values (0)\n"));
-    strcpy(sType1, WILD_CARD_TYPE);
-    strcpy(sType2, WILD_CARD_TYPE);
-    *dPKb      = 0.0;
-    *dPR0      = 0.0;
-    *dPKpull   = 0.0;
-    *dPRpull0  = 0.0;
-    *dPKpress  = 0.0;
-    *dPRpress0 = 0.0;
-    strcpy(sDesc, "??");
+    VPWARN("Using default bond values (0)\n");
+    if (sType1) strcpy(sType1, WILD_CARD_TYPE);
+    if (sType2) strcpy(sType2, WILD_CARD_TYPE);
+    if ( dPKb      ) *dPKb      = 0.0;
+    if ( dPR0      ) *dPR0      = 0.0;
+    if ( dPKpull   ) *dPKpull   = 0.0;
+    if ( dPRpull0  ) *dPRpull0  = 0.0;
+    if ( dPKpress  ) *dPKpress  = 0.0;
+    if ( dPRpress0 ) *dPRpress0 = 0.0;
+    if (sDesc) strcpy( sDesc, "??");
     return;
   }
   bpPBond = PVAI(psLib->vaBonds, BONDPARMt, i);
-  strcpy( sType1, bpPBond->sType1 );
-  strcpy( sType2, bpPBond->sType2 );
-  *dPKb      = bpPBond->dKb;
-  *dPR0      = bpPBond->dR0;
-  *dPKpull   = bpPBond->dKpull;
-  *dPRpull0  = bpPBond->dRpull0;
-  *dPKpress  = bpPBond->dKpress;
-  *dPRpress0 = bpPBond->dRpress0;
-  strcpy(sDesc, bpPBond->sDesc);
-}
-
-
-// New---------------------------------------------------------------------------------------------
-// ParmSetC4Pairwise: Return a C4Pairwise in the ParmSet
-//
-// Arguments:
-//   psLib:      the library of available parameters, including bonds
-//   i:          the index of the bond to pull out
-//   sType1:     atom type for the first atom in the bond
-//   sType2:     atom type for the second atom in the bond
-//   daC4Pairwise:       C4 value
-//---------------------------------------------------------------------------------------------
-void ParmSetC4Pairwise(PARMSET psLib, int i, char *sType1, char *sType2, double *daC4Pairwise, char *sDesc)
-{
-  C4Pairwiset *cpPC4Pairwise;
-
-  if (!iVarArrayElementCount(psLib->vaC4Pairwise)) {
-
-    // Default values
-    VPWARN(("Using default C4 values (0)\n"));
-    strcpy(sType1, WILD_CARD_TYPE);
-    strcpy(sType2, WILD_CARD_TYPE);
-    *daC4Pairwise = 0.0;
-    strcpy(sDesc, "??");
-    return;
-  }
-  cpPC4Pairwise = PVAI(psLib->vaC4Pairwise, C4Pairwiset, i);
-  strcpy( sType1, cpPC4Pairwise->sType1 );
-  strcpy( sType2, cpPC4Pairwise->sType2 );
-  *daC4Pairwise = cpPC4Pairwise->daC4Pairwise;
-  strcpy(sDesc, cpPC4Pairwise->sDesc);
+  if ( sType1 ) strcpy( sType1, bpPBond->sType1 );
+  if ( sType2 ) strcpy( sType2, bpPBond->sType2 );
+  if ( dPKb      ) *dPKb      = bpPBond->dKb;
+  if ( dPR0      ) *dPR0      = bpPBond->dR0;
+  if ( dPKpull   ) *dPKpull   = bpPBond->dKpull;
+  if ( dPRpull0  ) *dPRpull0  = bpPBond->dRpull0;
+  if ( dPKpress  ) *dPKpress  = bpPBond->dKpress;
+  if ( dPRpress0 ) *dPRpress0 = bpPBond->dRpress0;
+  if (sDesc) strcpy( sDesc, bpPBond->sDesc);
 }
 
 
@@ -2861,8 +2667,8 @@ void ParmSetC4Pairwise(PARMSET psLib, int i, char *sType1, char *sType2, double 
  *      Return a angle parameter in the ParmSet
  */
 void
-ParmSetAngle( PARMSET psLib, int i, char *sType1, char *sType2, char *sType3,
-        double *dPKt, double *dPT0, double *dPTkub, double *dPRkub, char *sDesc )
+ParmSetAngle( PARMSET psLib, int i, typeStr sType1, typeStr sType2, typeStr sType3,
+        double *dPKt, double *dPT0, double *dPTkub, double *dPRkub, DESCRIPTION sDesc )
 {
 ANGLEPARMt     *apPAngle;
 
@@ -2870,24 +2676,24 @@ ANGLEPARMt     *apPAngle;
         /*
          *  default values
          */
-        VPWARN(( "Using default angle values (0)\n" ));
-        strcpy( sType1, WILD_CARD_TYPE );
-        strcpy( sType2, WILD_CARD_TYPE );
-        strcpy( sType3, WILD_CARD_TYPE );
-        *dPKt = 0.0;
-        *dPT0 = 0.0;
-        strcpy( sDesc, "??" );
+        VPWARN("Using default angle values (0)\n" );
+        if ( sType1 ) strcpy( sType1, WILD_CARD_TYPE );
+        if ( sType2 ) strcpy( sType2, WILD_CARD_TYPE );
+        if ( sType3 ) strcpy( sType3, WILD_CARD_TYPE );
+        if ( dPKt ) *dPKt = 0.0;
+        if ( dPT0 ) *dPT0 = 0.0;
+        if ( sDesc ) strcpy( sDesc, "??" );
         return;
     }
     apPAngle = PVAI( psLib->vaAngles, ANGLEPARMt, i );
-    strcpy( sType1, apPAngle->sType1 );
-    strcpy( sType2, apPAngle->sType2 );
-    strcpy( sType3, apPAngle->sType3 );
-    *dPKt = apPAngle->dKt;
-    *dPT0 = apPAngle->dT0;
-    *dPTkub = apPAngle->dTkub;
-    *dPRkub = apPAngle->dRkub;
-    strcpy( sDesc, apPAngle->sDesc );
+    if ( sType1 ) strcpy( sType1, apPAngle->sType1 );
+    if ( sType2 ) strcpy( sType2, apPAngle->sType2 );
+    if ( sType3 ) strcpy( sType3, apPAngle->sType3 );
+    if ( dPKt ) *dPKt = apPAngle->dKt;
+    if ( dPT0 ) *dPT0 = apPAngle->dT0;
+    if ( dPTkub ) *dPTkub = apPAngle->dTkub;
+    if ( dPRkub ) *dPRkub = apPAngle->dRkub;
+    if ( sDesc ) strcpy( sDesc, apPAngle->sDesc );
 }
 
 
@@ -2899,10 +2705,10 @@ ANGLEPARMt     *apPAngle;
  *      Return the i'th torsion parameter in the ParmSet
  */
 void
-ParmSetTorsion( PARMSET psLib, int i, 
-        char *sType1, char *sType2, char *sType3, char *sType4,
+ParmSetTorsion( PARMSET psLib, int i,
+        typeStr sType1, typeStr sType2, typeStr sType3, typeStr sType4,
         int *iPN, double *dPKp, double *dPP0, double *dPScEE,
-        double *dPScNB, char *sDesc)
+        double *dPScNB, DESCRIPTION sDesc )
 {
 TORSIONPARMt   *tpPTorsion;
 
@@ -2910,28 +2716,28 @@ TORSIONPARMt   *tpPTorsion;
         /*
          *  default values
          */
-        VPWARN(( "Using default torsion values (0)\n" ));
-        strcpy( sType1, WILD_CARD_TYPE );
-        strcpy( sType2, WILD_CARD_TYPE );
-        strcpy( sType3, WILD_CARD_TYPE );
-        strcpy( sType4, WILD_CARD_TYPE );
-        *iPN  = 0;
-        *dPKp = 0;
-        *dPP0 = 0;
-        strcpy( sDesc, "??" );
+        VPWARN("Using default torsion values (0)\n" );
+        if ( sType1 ) strcpy( sType1, WILD_CARD_TYPE );
+        if ( sType2 ) strcpy( sType2, WILD_CARD_TYPE );
+        if ( sType3 ) strcpy( sType3, WILD_CARD_TYPE );
+        if ( sType4 ) strcpy( sType4, WILD_CARD_TYPE );
+        if ( iPN  ) *iPN  = 0;
+        if ( dPKp ) *dPKp = 0;
+        if ( dPP0 ) *dPP0 = 0;
+        if ( sDesc ) strcpy( sDesc, "??" );
         return;
     }
     tpPTorsion = PVAI( psLib->vaTorsions, TORSIONPARMt, i );
-    strcpy( sType1, tpPTorsion->sType1 );
-    strcpy( sType2, tpPTorsion->sType2 );
-    strcpy( sType3, tpPTorsion->sType3 );
-    strcpy( sType4, tpPTorsion->sType4 );
-    *iPN  = tpPTorsion->iN;
-    *dPKp = tpPTorsion->dKp;
-    *dPP0 = tpPTorsion->dP0;
-    *dPScEE = tpPTorsion->dScEE;
-    *dPScNB = tpPTorsion->dScNB;
-    strcpy( sDesc, tpPTorsion->sDesc );
+    if ( sType1 ) strcpy( sType1, tpPTorsion->sType1 );
+    if ( sType2 ) strcpy( sType2, tpPTorsion->sType2 );
+    if ( sType3 ) strcpy( sType3, tpPTorsion->sType3 );
+    if ( sType4 ) strcpy( sType4, tpPTorsion->sType4 );
+    if ( iPN  ) *iPN  = tpPTorsion->iN;
+    if ( dPKp ) *dPKp = tpPTorsion->dKp;
+    if ( dPP0 ) *dPP0 = tpPTorsion->dP0;
+    if ( dPScEE ) *dPScEE = tpPTorsion->dScEE;
+    if ( dPScNB ) *dPScNB = tpPTorsion->dScNB;
+    if ( sDesc ) strcpy( sDesc, tpPTorsion->sDesc );
 }
 
 
@@ -2942,10 +2748,10 @@ TORSIONPARMt   *tpPTorsion;
  *
  *      Return an improper parameter in the ParmSet
  */
-void    
-ParmSetImproper( PARMSET psLib, int i, 
-        char *sType1, char *sType2, char *sType3, char *sType4,
-        int *iPN, double *dPKp, double *dPP0, char *sDesc)
+void
+ParmSetImproper( PARMSET psLib, int i,
+        typeStr sType1, typeStr sType2, typeStr sType3, typeStr sType4,
+        int *iPN, double *dPKp, double *dPP0, DESCRIPTION sDesc )
 {
 TORSIONPARMt   *tpPImproper;
 
@@ -2953,26 +2759,26 @@ TORSIONPARMt   *tpPImproper;
         /*
          *  default values
          */
-        VPWARN(( "Using default improper torsion values (0)\n" ));
-        strcpy( sType1, WILD_CARD_TYPE );
-        strcpy( sType2, WILD_CARD_TYPE );
-        strcpy( sType3, WILD_CARD_TYPE );
-        strcpy( sType4, WILD_CARD_TYPE );
-        *iPN  = 0;
-        *dPKp = 0;
-        *dPP0 = 0;
-        strcpy( sDesc, "??" );
+        VPWARN("Using default improper torsion values (0)\n" );
+        if ( sType1 ) strcpy( sType1, WILD_CARD_TYPE );
+        if ( sType2 ) strcpy( sType2, WILD_CARD_TYPE );
+        if ( sType3 ) strcpy( sType3, WILD_CARD_TYPE );
+        if ( sType4 ) strcpy( sType4, WILD_CARD_TYPE );
+        if ( iPN  ) *iPN  = 0;
+        if ( dPKp ) *dPKp = 0;
+        if ( dPP0 ) *dPP0 = 0;
+        if ( sDesc ) strcpy( sDesc, "??" );
         return;
     }
     tpPImproper = PVAI( psLib->vaImpropers, TORSIONPARMt, i );
-    strcpy( sType1, tpPImproper->sType1 );
-    strcpy( sType2, tpPImproper->sType2 );
-    strcpy( sType3, tpPImproper->sType3 );
-    strcpy( sType4, tpPImproper->sType4 );
-    *iPN  = tpPImproper->iN;
-    *dPKp = tpPImproper->dKp;
-    *dPP0 = tpPImproper->dP0;
-    strcpy( sDesc, tpPImproper->sDesc );
+    if ( sType1 ) strcpy( sType1, tpPImproper->sType1 );
+    if ( sType2 ) strcpy( sType2, tpPImproper->sType2 );
+    if ( sType3 ) strcpy( sType3, tpPImproper->sType3 );
+    if ( sType4 ) strcpy( sType4, tpPImproper->sType4 );
+    if ( iPN  ) *iPN  = tpPImproper->iN;
+    if ( dPKp ) *dPKp = tpPImproper->dKp;
+    if ( dPP0 ) *dPP0 = tpPImproper->dP0;
+    if ( sDesc ) strcpy( sDesc, tpPImproper->sDesc );
 }
 
 
@@ -2985,8 +2791,8 @@ TORSIONPARMt   *tpPImproper;
  *      Return an HBond parameter in the ParmSet
  */
 void
-ParmSetHBond( PARMSET psLib, int i, char *sType1, char *sType2, 
-        double *dPA, double *dPB, char *sDesc )
+ParmSetHBond( PARMSET psLib, int i, typeStr sType1, typeStr sType2,
+        double *dPA, double *dPB, DESCRIPTION sDesc )
 {
 HBONDPARMt     *hpPHBond;
 
@@ -2994,20 +2800,20 @@ HBONDPARMt     *hpPHBond;
         /*
          *  default values
          */
-        VPWARN(( "Using default hbond values (0)\n" ));
-        strcpy( sType1, WILD_CARD_TYPE );
-        strcpy( sType2, WILD_CARD_TYPE );
-        *dPA = 0;
-        *dPB = 0;
-        strcpy( sDesc, "??" );
+        VPWARN("Using default hbond values (0)\n" );
+        if ( sType1 ) strcpy( sType1, WILD_CARD_TYPE );
+        if ( sType2 ) strcpy( sType2, WILD_CARD_TYPE );
+        if ( dPA ) *dPA = 0;
+        if ( dPB ) *dPB = 0;
+        if ( sDesc ) strcpy( sDesc, "??" );
         return;
     }
     hpPHBond = PVAI( psLib->vaHBonds, HBONDPARMt, i );
-    strcpy( sType1, hpPHBond->sType1 );
-    strcpy( sType2, hpPHBond->sType2 );
-    *dPA = hpPHBond->dA;
-    *dPB = hpPHBond->dB;
-    strcpy( sDesc, hpPHBond->sDesc );
+    if ( sType1 ) strcpy( sType1, hpPHBond->sType1 );
+    if ( sType2 ) strcpy( sType2, hpPHBond->sType2 );
+    if ( dPA ) *dPA = hpPHBond->dA;
+    if ( dPB ) *dPB = hpPHBond->dB;
+    if ( sDesc ) strcpy( sDesc, hpPHBond->sDesc );
 }
 
 
@@ -3020,9 +2826,9 @@ HBONDPARMt     *hpPHBond;
  *      Return a non-bonded pair edit in the ParmSet
  */
 void
-ParmSetNBEdit( PARMSET psLib, int i, char *sType1, char *sType2, 
-               double *dEI, double *dEJ, double *dRI, double *dRJ,
-               char *sDesc )
+ParmSetNBEdit( PARMSET psLib, int i, typeStr sType1, typeStr sType2,
+               double *dPEI, double *dPEJ, double *dPRI, double *dPRJ,
+               DESCRIPTION sDesc )
 {
 NBEDITt     *hpPNBEdit;
 
@@ -3030,24 +2836,24 @@ NBEDITt     *hpPNBEdit;
         /*
          *  default values
          */
-        VPWARN(( "Using zeros for edited Lennard-Jones values (0)\n" ));
-        strcpy( sType1, WILD_CARD_TYPE );
-        strcpy( sType2, WILD_CARD_TYPE );
-        *dEI = 0.0;
-        *dEJ = 0.0;
-        *dRI = 0.0;
-        *dRJ = 0.0;
-        strcpy( sDesc, "??" );
+        VPWARN("Using zeros for edited Lennard-Jones values (0)\n" );
+        if ( sType1 ) strcpy( sType1, WILD_CARD_TYPE );
+        if ( sType2 ) strcpy( sType2, WILD_CARD_TYPE );
+        if ( dPEI ) *dPEI = 0.0;
+        if ( dPEJ ) *dPEJ = 0.0;
+        if ( dPRI ) *dPRI = 0.0;
+        if ( dPRJ ) *dPRJ = 0.0;
+        if ( sDesc ) strcpy( sDesc, "??" );
         return;
     }
     hpPNBEdit = PVAI( psLib->vaNBEdits, NBEDITt, i );
-    strcpy( sType1, hpPNBEdit->sType1 );
-    strcpy( sType2, hpPNBEdit->sType2 );
-    *dEI = hpPNBEdit->dEI;
-    *dEJ = hpPNBEdit->dEJ;
-    *dRI = hpPNBEdit->dRI;
-    *dRJ = hpPNBEdit->dRJ;
-    strcpy( sDesc, hpPNBEdit->sDesc );
+    if ( sType1 ) strcpy( sType1, hpPNBEdit->sType1 );
+    if ( sType2 ) strcpy( sType2, hpPNBEdit->sType2 );
+    if ( dPEI ) *dPEI = hpPNBEdit->dEI;
+    if ( dPEJ ) *dPEJ = hpPNBEdit->dEJ;
+    if ( dPRI ) *dPRI = hpPNBEdit->dRI;
+    if ( dPRJ ) *dPRJ = hpPNBEdit->dRJ;
+    if ( sDesc ) strcpy( sDesc, hpPNBEdit->sDesc );
 }
 
 
@@ -3057,11 +2863,11 @@ NBEDITt     *hpPNBEdit;
         the parmsets parameter tables.  Only the values passed to the
         function are updated so that the parameters that the calling
         function does not want to update are not, if no value is passed.
-        
-        
+
+
         David Rivkin's Additions
         14 August 1992
-        
+
 **************************************/
 
 
@@ -3073,24 +2879,25 @@ NBEDITt     *hpPNBEdit;
  *      Return an atom parameter in the ParmSet
  */
 void
-ParmSetUpdateAtom( PARMSET psLib, int i, char *sType, 
-        double *dPMass, double *dPPolar, double *dPEpsilon, double *dPR, 
+ParmSetUpdateAtom( PARMSET psLib, int i, const typeStr sType,
+        double *dPMass, double *dPPolar, double *dPEpsilon, double *dPR,
         double *dPScreenF,
-        int *iPElement, int *iPHybrid, char *sDescription )
+        int *iPElement, int *iPHybrid, const char *sDescription )
 {
 ATOMPARMt        *apPAtom;
 
     apPAtom = PVAI( psLib->vaAtoms, ATOMPARMt, i );
 
-    if (       sType != (char*)NULL  )   strcpy( apPAtom->sType, sType);
-    if (      dPMass != (double*)NULL)   apPAtom->dMass = *dPMass;
-    if (     dPPolar != (double*)NULL)        apPAtom->dPolar = *dPPolar;
-    if (   dPEpsilon != (double*)NULL)        apPAtom->dEpsilon = *dPEpsilon;
-    if (         dPR != (double*)NULL)   apPAtom->dR = *dPR;
-    if (   dPScreenF != (double*)NULL)  apPAtom->dScreenF = *dPScreenF;
-    if (   iPElement != (int*)NULL   )        apPAtom->iElement = *iPElement;
-    if (    iPHybrid != (int*)NULL   )        apPAtom->iHybridization = *iPHybrid;
-    if (sDescription != (char*)NULL  )        strcpy(apPAtom->sDesc, sDescription);
+    if (       sType)   strcpy( apPAtom->sType, sType);
+    if (      dPMass)   apPAtom->dMass = *dPMass;
+    if (     dPPolar)        apPAtom->dPolar = *dPPolar;
+    if (   dPEpsilon)        apPAtom->dEpsilon = *dPEpsilon;
+    if (         dPR)   apPAtom->dR = *dPR;
+    if (   dPScreenF)  apPAtom->dScreenF = *dPScreenF;
+    if (   iPElement)        apPAtom->iElement = *iPElement;
+    if (    iPHybrid)        apPAtom->iHybridization = *iPHybrid;
+    if (sDescription) StringCopyMax(apPAtom->sDesc,
+                             sDescription, sizeof(apPAtom->sDesc));
 }
 
 
@@ -3112,69 +2919,23 @@ ATOMPARMt        *apPAtom;
 //   dPKpress:   stiffness constant for compression overtone
 //   dPRpress0:  length at which the compression overtone kicks in
 //---------------------------------------------------------------------------------------------
-void ParmSetUpdateBond(PARMSET psLib, int i, char *sType1, char *sType2, 
+void ParmSetUpdateBond(PARMSET psLib, int i, const typeStr sType1, const typeStr sType2,
                        double *dPKb, double *dPR0, double *dPKpull, double *dPRpull0,
-                       double *dPKpress, double *dPRpress0, char *sDescription)
+                       double *dPKpress, double *dPRpress0, const char *sDescription)
 {
   BONDPARMt *bpPBond;
 
   bpPBond = PVAI( psLib->vaBonds, BONDPARMt, i );
-  if (sType1 != (char*)NULL) {
-    strcpy(bpPBond->sType1, sType1);
-  }
-  if (sType2 != (char*)NULL) {
-    strcpy(bpPBond->sType2, sType2);
-  }
-  if (dPKb != (double*)NULL) {
-    bpPBond->dKb = *dPKb;
-  }
-  if (dPR0 != (double*)NULL) {
-    bpPBond->dR0 = *dPR0;
-  }
-  if (dPKpull != (double*)NULL) {
-    bpPBond->dKpull = *dPKpull;
-  }
-  if (dPRpull0 != (double*)NULL) {
-    bpPBond->dRpull0 = *dPRpull0;
-  }
-  if (dPKpress != (double*)NULL) {
-    bpPBond->dKpress = *dPKpress;
-  }
-  if (dPRpress0 != (double*)NULL) {
-    bpPBond->dRpress0 = *dPRpress0;
-  }
-  if (sDescription != (char*)NULL) {
-    strcpy(bpPBond->sDesc, sDescription);
-  }
-  if (sType1 || sType2) {
-    zParmSetOrderBondAtoms(bpPBond->sType1, bpPBond->sType2);
-  }
-}
-
-/* New 
- * ParmSetUpdateC4Pairwise
- */
-
-void ParmSetUpdateC4Pairwise(PARMSET psLib, int i, char *sType1, char *sType2, double *daC4Pairwise, char *sDescription)
-{
-  C4Pairwiset *cpPC4Pairwise;
-
-  cpPC4Pairwise = PVAI( psLib->vaC4Pairwise, C4Pairwiset, i );
-  if (sType1 != (char*)NULL) {
-    strcpy(cpPC4Pairwise->sType1, sType1);
-  }
-  if (sType2 != (char*)NULL) {
-    strcpy(cpPC4Pairwise->sType2, sType2);
-  }
-  if (daC4Pairwise != (double*)NULL) {
-    cpPC4Pairwise->daC4Pairwise = *daC4Pairwise;
-  }
-  if (sDescription != (char*)NULL) {
-    strcpy(cpPC4Pairwise->sDesc, sDescription);
-  }
-  if (sType1 || sType2) {
-    zParmSetOrderC4Pairwise(cpPC4Pairwise->sType1, cpPC4Pairwise->sType2);
-  }
+  if (sType1) strcpy(bpPBond->sType1, sType1);
+  if (sType2) strcpy(bpPBond->sType2, sType2);
+  if (dPKb) bpPBond->dKb = *dPKb;
+  if (dPR0) bpPBond->dR0 = *dPR0;
+  if (dPKpull) bpPBond->dKpull = *dPKpull;
+  if (dPRpull0) bpPBond->dRpull0 = *dPRpull0;
+  if (dPKpress) bpPBond->dKpress = *dPKpress;
+  if (dPRpress0) bpPBond->dRpress0 = *dPRpress0;
+  if (sDescription) StringCopyMax(bpPBond->sDesc, sDescription, sizeof(bpPBond->sDesc));
+  if (sType1 || sType2) zParmSetOrderBondAtoms(bpPBond->sType1, bpPBond->sType2);
 }
 
 
@@ -3188,19 +2949,20 @@ void ParmSetUpdateC4Pairwise(PARMSET psLib, int i, char *sType1, char *sType2, d
  *      Return a angle parameter in the ParmSet
  */
 void
-ParmSetUpdateAngle( PARMSET psLib, int i, 
-        char *sType1, char *sType2, char *sType3, 
-        double *dPKt, double *dPT0, char *sDescription )
+ParmSetUpdateAngle( PARMSET psLib, int i,
+        const typeStr sType1, const typeStr sType2, const typeStr sType3,
+        double *dPKt, double *dPT0, const char *sDescription )
 {
 ANGLEPARMt     *apPAngle;
 
     apPAngle = PVAI( psLib->vaAngles, ANGLEPARMt, i );
-    if(      sType1 != (char*)NULL  ) strcpy( apPAngle->sType1, sType1 );
-    if(      sType2 != (char*)NULL  ) strcpy( apPAngle->sType2, sType2 );
-    if(      sType3 != (char*)NULL  ) strcpy( apPAngle->sType3, sType3 );
-    if(        dPKt != (double*)NULL) apPAngle->dKt = *dPKt;
-    if(        dPT0 != (double*)NULL) apPAngle->dT0 = *dPT0;
-    if(sDescription != (char*)NULL  ) strcpy(apPAngle->sDesc, sDescription);
+    if (      sType1) strcpy( apPAngle->sType1, sType1 );
+    if (      sType2) strcpy( apPAngle->sType2, sType2 );
+    if (      sType3) strcpy( apPAngle->sType3, sType3 );
+    if (        dPKt) apPAngle->dKt = *dPKt;
+    if (        dPT0) apPAngle->dT0 = *dPT0;
+    if (sDescription)
+        StringCopyMax(apPAngle->sDesc, sDescription, sizeof(apPAngle->sDesc));
 
     if ( sType1  ||  sType2 )
             zParmSetOrderAngleAtoms( apPAngle->sType1,
@@ -3222,33 +2984,31 @@ ANGLEPARMt     *apPAngle;
  *      Return a torsion parameter in the ParmSet
  */
 void
-ParmSetUpdateTorsion( PARMSET psLib, int i, 
-        char *sType1, char *sType2, char *sType3, char *sType4,
+ParmSetUpdateTorsion( PARMSET psLib, int i,
+        const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4,
         int *iPN, double *dPKp, double *dPP0, double *dPScEE,
-        double *dPScNB, char *sDescription)
+        double *dPScNB, const char *sDescription)
 {
 TORSIONPARMt        *tpPTorsion;
-orderStr        sOrder;
 
     tpPTorsion = PVAI( psLib->vaTorsions, TORSIONPARMt, i );
 
-    if (      sType1 != (char*)NULL  ) strcpy( tpPTorsion->sType1, sType1 );
-    if (      sType2 != (char*)NULL  ) strcpy( tpPTorsion->sType2, sType2 );
-    if (      sType3 != (char*)NULL  ) strcpy( tpPTorsion->sType3, sType3 );
-    if (      sType4 != (char*)NULL  ) strcpy( tpPTorsion->sType4, sType4 );
-    if (         iPN != (int*)NULL   ) tpPTorsion->iN = *iPN;
-    if (        dPKp != (double*)NULL) tpPTorsion->dKp = *dPKp;
-    if (        dPP0 != (double*)NULL) tpPTorsion->dP0 = *dPP0;
-    if (      dPScEE != (double*)NULL) tpPTorsion->dScEE = *dPScEE;
-    if (      dPScNB != (double*)NULL) tpPTorsion->dScNB = *dPScNB;
-    if (sDescription != (char*)NULL  ) strcpy(tpPTorsion->sDesc, sDescription);
+    if (      sType1) strcpy( tpPTorsion->sType1, sType1 );
+    if (      sType2) strcpy( tpPTorsion->sType2, sType2 );
+    if (      sType3) strcpy( tpPTorsion->sType3, sType3 );
+    if (      sType4) strcpy( tpPTorsion->sType4, sType4 );
+    if (         iPN) tpPTorsion->iN = *iPN;
+    if (        dPKp) tpPTorsion->dKp = *dPKp;
+    if (        dPP0) tpPTorsion->dP0 = *dPP0;
+    if (      dPScEE) tpPTorsion->dScEE = *dPScEE;
+    if (      dPScNB) tpPTorsion->dScNB = *dPScNB;
+        StringCopyMax(tpPTorsion->sDesc, sDescription, sizeof(tpPTorsion->sDesc));
 
-    strcpy( sOrder, "0123" );
     zParmSetOrderTorsionAtoms( tpPTorsion->sType1,
                           tpPTorsion->sType2,
                           tpPTorsion->sType3,
                           tpPTorsion->sType4 );
-    strcpy( tpPTorsion->sOrder, sOrder );
+    strcpy( tpPTorsion->sOrder, "0123" );
 }
 
 
@@ -3262,24 +3022,24 @@ orderStr        sOrder;
  *      Return a torsion parameter in the ParmSet
  */
 void
-ParmSetUpdateImproper( PARMSET psLib, int i, 
-        char *sType1, char *sType2, char *sType3, char *sType4,
-        int *iPN, double *dPKp, double *dPP0, double *dScEE, double *dScNB, char *sDescription)
+ParmSetUpdateImproper( PARMSET psLib, int i,
+        const typeStr sType1, const typeStr sType2, const typeStr sType3, const typeStr sType4,
+        int *iPN, double *dPKp, double *dPP0, double *dScEE, double *dScNB, const char *sDescription)
 {
 TORSIONPARMt   *tpPTorsion;
-orderStr        sOrder;
+orderStr        sOrder="0123"; // only valid if given all atoms at the same time
 
     tpPTorsion = PVAI( psLib->vaImpropers, TORSIONPARMt, i );
-    if (      sType1 != (char*)NULL  ) strcpy( tpPTorsion->sType1, sType1 );
-    if (      sType2 != (char*)NULL  ) strcpy( tpPTorsion->sType2, sType2 );
-    if (      sType3 != (char*)NULL  ) strcpy( tpPTorsion->sType3, sType3 );
-    if (      sType4 != (char*)NULL  ) strcpy( tpPTorsion->sType4, sType4 );
-    if (         iPN != (int*)NULL   ) tpPTorsion->iN = *iPN;
-    if (        dPKp != (double*)NULL) tpPTorsion->dKp = *dPKp;
-    if (        dPP0 != (double*)NULL) tpPTorsion->dP0 = *dPP0;
-    if (sDescription != (char*)NULL  ) strcpy(tpPTorsion->sDesc, sDescription);
+    if (      sType1) strcpy( tpPTorsion->sType1, sType1 );
+    if (      sType2) strcpy( tpPTorsion->sType2, sType2 );
+    if (      sType3) strcpy( tpPTorsion->sType3, sType3 );
+    if (      sType4) strcpy( tpPTorsion->sType4, sType4 );
+    if (         iPN) tpPTorsion->iN = *iPN;
+    if (        dPKp) tpPTorsion->dKp = *dPKp;
+    if (        dPP0) tpPTorsion->dP0 = *dPP0;
+    if (sDescription)
+        StringCopyMax(tpPTorsion->sDesc, sDescription, sizeof(tpPTorsion->sDesc));
 
-    strcpy( sOrder, "0123" );
     zParmSetOrderImproperAtoms( tpPTorsion->sType1,
                           tpPTorsion->sType2,
                           tpPTorsion->sType3,
@@ -3299,17 +3059,18 @@ orderStr        sOrder;
  *      Return an HBond parameter in the ParmSet
  */
 void
-ParmSetUpdateHBond( PARMSET psLib, int i, char *sType1, char *sType2, 
-        double *dPA, double *dPB, char *sDescription )
+ParmSetUpdateHBond( PARMSET psLib, int i, const typeStr sType1, const typeStr sType2,
+        double *dPA, double *dPB, const char *sDescription )
 {
 HBONDPARMt     *hpPHBond;
 
     hpPHBond = PVAI( psLib->vaHBonds, HBONDPARMt, i );
-    if(      sType1 != (char*)NULL  )        strcpy( hpPHBond->sType1, sType1 );
-    if(      sType2 != (char*)NULL  )        strcpy( hpPHBond->sType2, sType2 );
-    if(         dPA != (double*)NULL)         hpPHBond->dA = *dPA;
-    if(         dPB != (double*)NULL)         hpPHBond->dB = *dPB;
-    if(sDescription != (char*)NULL  )        strcpy(hpPHBond->sDesc, sDescription);
+    if (      sType1)        strcpy( hpPHBond->sType1, sType1 );
+    if (      sType2)        strcpy( hpPHBond->sType2, sType2 );
+    if (         dPA)         hpPHBond->dA = *dPA;
+    if (         dPB)         hpPHBond->dB = *dPB;
+    if (sDescription)
+        StringCopyMax(hpPHBond->sDesc, sDescription, sizeof(hpPHBond->sDesc));
 
     if ( sType1 || sType2 )
             zParmSetOrderBondAtoms( hpPHBond->sType1, hpPHBond->sType2 );
@@ -3325,7 +3086,7 @@ HBONDPARMt     *hpPHBond;
  *        of that can hold the iCount number of parameters
  *
  */
- 
+
 void
 ParmSetNewAtoms( PARMSET psParmSet, int iCount )
 {
@@ -3333,7 +3094,7 @@ ParmSetNewAtoms( PARMSET psParmSet, int iCount )
     VarArrayDestroy( &psParmSet->vaAtoms );
     psParmSet->vaAtoms = vaVarArrayCreate( sizeof( ATOMPARMt ));
     VarArraySetSize( psParmSet->vaAtoms, iCount );
-    MESSAGE(( "Atom parameters size changed to %i\n", iCount ));
+    MESSAGE("Atom parameters size changed to %i\n", iCount );
 }
 
 
@@ -3346,33 +3107,14 @@ ParmSetNewAtoms( PARMSET psParmSet, int iCount )
  *        of that can hold the iCount number of parameters
  *
  */
- 
-void 
+
+void
 ParmSetNewBonds( PARMSET psParmSet, int iCount )
 {
     VarArrayDestroy( &psParmSet->vaBonds );
     psParmSet->vaBonds = vaVarArrayCreate( sizeof( BONDPARMt ));
     VarArraySetSize( psParmSet->vaBonds, iCount );
-    MESSAGE(( "Bond parameters size changed to %i\n", iCount ));
-}
-
-/*
- *        ParmSetNewC4Pairwise
- *
- *        New feather(2020)
- *
- *        Destroy the old parameters and create a new set that is empty
- *        of that can hold the iCount number of parameters
- *
- */
-
-void
-ParmSetNewC4Pairwise( PARMSET psParmSet, int iCount )
-{
-    VarArrayDestroy( &psParmSet->vaC4Pairwise );
-    psParmSet->vaC4Pairwise = vaVarArrayCreate( sizeof( C4Pairwiset ));
-    VarArraySetSize( psParmSet->vaC4Pairwise, iCount );
-    MESSAGE(( "C4 parameters size changed to %i\n", iCount ));
+    MESSAGE("Bond parameters size changed to %i\n", iCount );
 }
 
 
@@ -3385,17 +3127,17 @@ ParmSetNewC4Pairwise( PARMSET psParmSet, int iCount )
  *        of that can hold the iCount number of parameters
  *
  */
- 
+
 void
 ParmSetNewAngles( PARMSET psParmSet, int iCount )
 {
     VarArrayDestroy( &psParmSet->vaAngles );
     psParmSet->vaAngles = vaVarArrayCreate( sizeof( ANGLEPARMt ));
     VarArraySetSize( psParmSet->vaAngles, iCount );
-    MESSAGE(( "Angle parameters size changed to %i\n", iCount ));
+    MESSAGE("Angle parameters size changed to %i\n", iCount );
 }
-           
-            
+
+
 /*
  *        ParmSetNewTorsions
  *
@@ -3405,15 +3147,15 @@ ParmSetNewAngles( PARMSET psParmSet, int iCount )
  *        of that can hold the iCount number of parameters
  *
  */
- 
+
 void
 ParmSetNewTorsions( PARMSET psParmSet, int iCount )
 {
     VarArrayDestroy( &psParmSet->vaTorsions );
     psParmSet->vaTorsions = vaVarArrayCreate( sizeof( TORSIONPARMt ));
     VarArraySetSize( psParmSet->vaTorsions, iCount );
-    MESSAGE(( "Torsion parameters size changed to %i\n", iCount ));
-}  
+    MESSAGE("Torsion parameters size changed to %i\n", iCount );
+}
 
 
 
@@ -3426,14 +3168,14 @@ ParmSetNewTorsions( PARMSET psParmSet, int iCount )
  *        of that can hold the iCount number of parameters
  *
  */
- 
+
 void
 ParmSetNewHBonds( PARMSET psParmSet, int iCount )
 {
     VarArrayDestroy( &psParmSet->vaHBonds );
     psParmSet->vaHBonds = vaVarArrayCreate( sizeof( HBONDPARMt ));
     VarArraySetSize( psParmSet->vaHBonds, iCount );
-    MESSAGE(( "Hydgrogen Bond parameters size changed to %i\n", iCount ));
+    MESSAGE("Hydgrogen Bond parameters size changed to %i\n", iCount );
 }
 
 
@@ -3446,8 +3188,8 @@ ParmSetNewHBonds( PARMSET psParmSet, int iCount )
  *        Create a new Torsion parameter array that will hold the expansion/contraction
  *
  */
- 
-void 
+
+void
 ParmSetNewImpropers( PARMSET psParmSet, int iCount )
 {
 VARARRAY        vaTemp;
@@ -3455,10 +3197,10 @@ VARARRAY        vaTemp;
         /* Create a new VARARRAY to hold the torsions */
     vaTemp = vaVarArrayCreate( sizeof( TORSIONPARMt ));
     VarArraySetSize( vaTemp, iCount );
-    
+
     VarArrayDestroy( &psParmSet->vaImpropers );
     psParmSet->vaImpropers = vaTemp;
-    MESSAGE(("improper parameters size changed to %i\n", iCount ));
+    MESSAGE("improper parameters size changed to %i\n", iCount );
 }
 
 int
@@ -3484,9 +3226,9 @@ TORSIONPARMt        *tpPCur;
         tpPCur = PVAI( psParmSet->vaImpropers, TORSIONPARMt, 0 );
         for ( i=0; i<count; i++, tpPCur++ ) {
                 fprintf(stderr, " %s %s %s %s   %d   %f %f   %s   %s\n",
-                        tpPCur->sType1, tpPCur->sType2, 
+                        tpPCur->sType1, tpPCur->sType2,
                         tpPCur->sType3, tpPCur->sType4,
-                        tpPCur->iN, tpPCur->dKp, tpPCur->dP0/DEGTORAD,
+                        tpPCur->iN, tpPCur->dKp, tpPCur->dP0*RADTODEG,
                         tpPCur->sOrder, tpPCur->sDesc );
         }
 }
@@ -3501,9 +3243,9 @@ TORSIONPARMt        *tpPCur;
         tpPCur = PVAI( psParmSet->vaTorsions, TORSIONPARMt, 0 );
         for ( i=0; i<count; i++, tpPCur++ ) {
                 fprintf(stderr, " %d  %s %s %s %s   %d   %f %f   %s\n", i+1,
-                        tpPCur->sType1, tpPCur->sType2, 
+                        tpPCur->sType1, tpPCur->sType2,
                         tpPCur->sType3, tpPCur->sType4,
-                        tpPCur->iN, tpPCur->dKp, tpPCur->dP0/DEGTORAD, 
+                        tpPCur->iN, tpPCur->dKp, tpPCur->dP0*RADTODEG,
                         tpPCur->sDesc );
         }
 }

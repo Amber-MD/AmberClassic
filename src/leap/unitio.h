@@ -1,22 +1,8 @@
+#ifndef UNITIO_H
+#define UNITIO_H
 /*
  *      File:   unitio.h
  *
- ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
  ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
@@ -45,49 +31,215 @@
 *         zbUnitIOIndexBondParameters and zUnitDoAtoms are now "extern functions" 
 */ 
  
-#ifndef UNITIO_H
-#define UNITIO_H
 
-/*New
+#define AMBERINDEX(i)   3*(i-1)
+
+extern bool     bUnitIOLoadTables(UNIT uUnit, DATABASE db);
+extern void     UnitIOSaveTables(UNIT uUnit, DATABASE db);
+
+extern void     UnitIOBuildTables(UNIT uUnit, PARMLIB plParameters,
+                        bool *bPGeneratedParameters, bool bPert, bool bCheck);
+extern void     UnitIOBuildFromTables(UNIT uUnit);
+extern void     UnitIODestroyTables(UNIT uUnit);
+extern bool     bUnitIOIndexBondParameters(PARMLIB plLib, UNIT uUnit, bool bPert);
+
+extern void     UnitDoAtoms(UNIT uUnit, PARMLIB plParameters, RESIDUE rRes, int *iPPos, bool * bPFailed, bool bPert);
+extern void     UnitIOSaveAmberParmFormat(UNIT uUnit, char *prmtopName, bool bPolar, bool bPert, bool bNetcdf);
+
+extern void     UnitIOSaveAmberPrep( UNIT uUnit, FILE *fOut );
+extern void     UnitIOAddParmSet( UNIT uUnit, PARMSET psLib);
+
+extern int iUnitIOAmberOrderResidues(UNIT);
+
+extern void UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit, bool bPert, bool bPolar, int iMaxAtoms,
+                       VARARRAY vaExcludedAtoms, VARARRAY vaExcludedCount, VARARRAY vaNBIndexMatrix,
+                       VARARRAY vaNBParameters, VARARRAY vaNBIndex);
+extern void SaveAmberParmCMAP(UNIT uUnit, FILE * fOut);
+extern void UnitIOSaveAmberCoordNetcdf(UNIT uUnit, char *crdName);
+extern void UnitIOSaveAmberCoord(UNIT uUnit, char *crdName);
+extern bool bBondAugmentationFound(UNIT uUnit);
+extern void UnitIOFindAndCountMolecules(UNIT uUnit);
+
+extern int iMarkMainChainAtoms(RESIDUE rRes, bool bComplain);
+extern void MarkSideChainAtoms(RESIDUE rRes);
+
+/*
+ *        Private data types
+ *
+ */
+
+#define PERTURBED       0x00000001
+#define BOUNDARY        0x00000002
+
 typedef struct {
     CONTAINERNAMEt sName;
-    CONTAINERNAMEt sPertName;
     ATOMTYPEt sType;
-    ATOMTYPEt sPertType;
     int iTypeIndex;
-    int iPertTypeIndex;
     int iElement;
-    int iPertElement;
     double dCharge;
-    double dPertCharge;
     int iResidueIndex;
     VECTOR vPos;
-    VECTOR vVelocity;
     int iSequence;
     FLAGS fFlags;
     ATOM aAtom;
-} SAVEATOMt; 
-*/
+    double dOccupancy, dBFactor;
+#ifdef ENABLE_PERT
+    CONTAINERNAMEt sPertName;
+    ATOMTYPEt sPertType;
+    int iPertTypeIndex;
+    int iPertElement;
+    double dPertCharge;
+#endif
+#ifdef ENABLE_VELOCITY
+    VECTOR vVelocity;
+#endif
+} SAVEATOMt;
 
-extern BOOL     zbUnitIOLoadTables(UNIT uUnit, DATABASE db);
-extern void     zUnitIOSaveTables(UNIT uUnit, DATABASE db);
+typedef struct {
+    CONTAINERNAMEt sName; // was STRING
+    int iSequenceNumber;
+    int iaConnectIndex[MAXCONNECT];
+    int iNextChildSequence;
+    int iAtomStartIndex;
+    int iImagingAtomIndex;
+    int iPdbResSeq;
+    char sChainId[3], sICode[2];
+    char sResidueType[2];
+    RESIDUE rResidue;
+} SAVERESIDUEt;
 
-extern void     zUnitIOBuildTables(UNIT uUnit, PARMLIB plParameters,
-                        BOOL *bPGeneratedParameters, BOOL bPert, BOOL bCheck);
-extern void     zUnitIOBuildFromTables(UNIT uUnit);
-extern void     zUnitIODestroyTables(UNIT uUnit);
-extern BOOL     zbUnitIOIndexBondParameters(PARMLIB plLib, UNIT uUnit, BOOL bPert);
 
-extern BOOL     zbUNitIOIndexC4Pairwise(UNIT uUnit, double daC4Pairwise); //New
-extern void     zUnitDoAtoms(UNIT uUnit, PARMLIB plParameters, RESIDUE rRes, int *iPPos, BOOL * bPFailed, BOOL bPert);
-extern void     zUnitIOSaveAmberParmFormat(UNIT uUnit, FILE *fOut,
-                        char *crdName, BOOL bPolar, BOOL bPert, BOOL bNetcdf, char sA[8][16], char sB[8][16], double daC4Type[16], int iC4count ); //NewT
-extern void     zUnitIOSaveAmberParmFormat_old(UNIT uUnit, FILE *fOut,
-                        char *crdName, BOOL bPolar, BOOL bPert, char sA[8][16], char sB[8][16], double daC4Type[16], int iC4count ); //NewT
-extern void     zUnitIOSaveAmberNetcdf( UNIT uUnit, char *filename );
+typedef struct {
+    int iType;
+    FLAGS fFlags;
+    int iAtom1;
+    int iAtom2;
+    int iAtom3;
+    int iAtom4;
+    double dKx;
+    double dX0;
+    double dN;
+    int iParmIndex;  /* This is filled in when */
+                     /* the parameters are written */
+                     /* to the file */
+} SAVERESTRAINTt;
 
-extern void     UnitIOSaveAmberPrep( UNIT uUnit, FILE *fOut );
+typedef struct {
+    int iAtom1;
+    int iAtom2;
+    int iParmIndex;
+#ifdef ENABLE_PERT
+    int iPertParmIndex;
+#endif
+    FLAGS fFlags;
+} SAVEBONDt;
 
-//extern void     UnitIOSaveC4Type( UNIT uUnit, char *sA, char *sB, double daC4Type ); //NewT
+typedef struct {
+    int iAtom1;
+    int iAtom2;
+    int iAtom3;
+    int iParmIndex;
+#ifdef ENABLE_PERT
+    int iPertParmIndex;
+#endif
+    FLAGS fFlags;
+} SAVEANGLEt;
+
+typedef struct {
+    int iAtom1;
+    int iAtom2;
+    int iAtom3;
+    int iAtom4;
+    int iParmIndex;
+    bool bProper;
+    int iTerm;
+    bool bCalc14; // obsolete?
+#ifdef ENABLE_PERT
+    int iPertParmIndex;
+    bool bPertCalc14;
+#endif
+    FLAGS fFlags;
+} SAVETORSIONt;
+
+
+typedef struct {
+    int iAtom1;
+    int iAtom2;
+    FLAGS fFlags;
+} SAVECONNECTIVITYt;
+
+
+typedef struct {
+    STRING sName;
+    int iSequenceNumber;
+    int iNextChildSequence;
+    MOLECULE mMolecule;
+} SAVEMOLECULEt;
+
+typedef struct {
+    char sAboveType[2];
+    int iAboveIndex;
+    char sBelowType[2];
+    int iBelowIndex;
+} SAVEHIERARCHYt;
+
+typedef struct {
+    int iConnect;
+} SAVECONNECTt;
+
+
+typedef struct {
+    double dE;
+    double dR;
+    double dE14;  // CHARMM ext
+    double dR14;  // CHARMM ext
+    bool bCapableOfHBonding;
+    typeStr sType;
+} SAVENONBONDt;
+
+typedef struct {
+    double dA;
+    double dB;
+    double dA14;
+    double dB14;
+    double dC;
+} SAVENONBONDACt;
+
+                        /* Used to save the bounding box info */
+                        /* All of this is stored in one OFF entry */
+                        /* dUseBox is greater than zero if the bounding */
+                        /* box is used, and not greater than zero if it is */
+                        /* not */
+
+typedef struct {
+    double dUseBox;
+    double dBeta;
+    double dXWidth;
+    double dYWidth;
+    double dZWidth;
+} SAVEBOXt;
+
+typedef struct {
+    double dUseCap;
+    double dX;
+    double dY;
+    double dZ;
+    double dRadius;
+} SAVECAPt;
+
+
+typedef struct {
+    int iGroupIndex;
+    int iIndexAtom;
+} SAVEGROUPSt;
+
+// Data written to CMAP_INDEX, size=CMAP_KINDS (var 'mk' in old code)
+typedef struct {
+    int iAtom[5];
+    int iParmIndex;
+} SAVECMAPt;
+
+extern double dGBRadiusForAtom(SAVEATOMt *sa, int iElement, double dMass, bool bLastAtom);
+extern double dGBScreenForElement(int iElement);
 
 #endif  /* UNITIO_H */

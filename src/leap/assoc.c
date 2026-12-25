@@ -2,22 +2,6 @@
  *      File: assoc.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -87,14 +71,14 @@
  *      Create an ASSOC.
  */
 ASSOC   
-aAssocCreate()
+aAssocCreate(void)
 {
 ASSOC   aNew;
 
-    MALLOC( aNew, ASSOC, sizeof(ASSOCt) );
+    aNew = (ASSOC)MALLOC(sizeof(ASSOCt) );
     AssocSetName( aNew, "" );
     AssocSetObject( aNew, NULL );
-    return(aNew);
+    return aNew;
 }
 
 
@@ -128,8 +112,58 @@ void
 AssocDescribe( ASSOC aAssoc )
 {
 	if ( strlen(sAssocName(aAssoc)) == 0)
-		VP0(( " <assoc>: " ));
+		VP0(" <assoc>: " );
 	else
-		VP0(( "%s: ", sAssocName(aAssoc) ));
+		VP0("%s: ", sAssocName(aAssoc) );
 	Describe( oAssocObject(aAssoc) );
+}
+
+
+// Create a vector as LIST of ASCOC of DOUBLE from VECTOR 
+OBJEKT
+CreateAssocVector(VECTOR vVector) {
+    LIST lResult = (LIST)oCreate(LISTid);
+
+    OBJEKT oDouble = oCreate(ODOUBLEid);
+    ODoubleSet( oDouble,  vVector.dX );
+    ASSOC aAssoc = (ASSOC)oCreate(ASSOCid);
+    AssocSetName( aAssoc, "x" );
+    AssocSetObject( aAssoc, oDouble);
+    ListAddToEnd( lResult, (OBJEKT)aAssoc );
+
+    oDouble = oCreate(ODOUBLEid);
+    ODoubleSet( oDouble,  vVector.dY );
+    aAssoc = (ASSOC)oCreate(ASSOCid);
+    AssocSetName( aAssoc, "y" );
+    AssocSetObject( aAssoc, oDouble);
+    ListAddToEnd( lResult, (OBJEKT)aAssoc );
+
+    oDouble = oCreate(ODOUBLEid);
+    ODoubleSet( oDouble,  vVector.dZ );
+    aAssoc = (ASSOC)oCreate(ASSOCid);
+    AssocSetName( aAssoc, "z" );
+    AssocSetObject( aAssoc, oDouble);
+    ListAddToEnd( lResult, (OBJEKT)aAssoc );
+
+    return (OBJEKT)lResult;
+}
+
+bool
+GetAssocVector(OBJEKT oAssoc, VECTOR *vPResult) {
+LISTLOOP        llElements;
+ASSOC           aAssoc;
+double          dVector[3];
+int             i=0;
+    if (iObjectType(oAssoc) == LISTid) goto ERROR;
+    llElements = llListLoop((LIST)oAssoc);
+    while ( (aAssoc = ASSOC_from(oListNext(&llElements))) ) {
+        if ( i==3 ) goto ERROR;
+        if ( iObjectType(oAssocObject(aAssoc)) != ODOUBLEid ) goto ERROR;
+        dVector[i++] = dODouble(oAssocObject(aAssoc));
+    }
+    VectorDef( vPResult, dVector[0],dVector[1],dVector[2]);
+    return true;
+ERROR:
+    VPFATALEXIT("Invalid vector\n" );
+    return false;
 }

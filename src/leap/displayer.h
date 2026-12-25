@@ -2,22 +2,6 @@
  *	File:	displayer.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -40,12 +24,14 @@
 #ifndef DISPLAYER_H
 #define DISPLAYER_H
 
+#ifdef ENABLE_GUI
 #define	D_MODIFIED	0x01
 #define	D_SENSITIVE	0x02
 
+struct DISPLAYERs;
 typedef	struct	DISPLAYERNODEs {
 	struct DISPLAYERNODEs	*dnNext;
-	VFUNCTION		fCallback;
+	void                    (*fCallback)(struct DISPLAYERs*,GENP,GENP);
 	GENP			PData;
 } DISPLAYERNODEt;
 
@@ -66,16 +52,18 @@ extern	int		GiDisplayerAccumulateUpdates;
 extern DISPLAYER	dDisplayerCreate(GENP PObject);
 extern void		DisplayerDestroy(DISPLAYER *dPOld);
 
-extern void		DisplayerAdd(DISPLAYER dDisp, VFUNCTION vFunc, 
+extern void		DisplayerAdd(DISPLAYER dDisp,
+                                void (*vFunc)(struct DISPLAYERs*,GENP,GENP), 
 				GENP PData );
-extern BOOL		bDisplayerRemove(DISPLAYER dDisp, VFUNCTION vFunc, 
+extern bool		bDisplayerRemove(DISPLAYER dDisp,
+                                void (*vFunc)(struct DISPLAYERs*,GENP,GENP), 
 				GENP PData);
 extern void		DisplayerUpdate(DISPLAYER dDisp);
 
 #define	DisplayerAccumulateUpdates()	(GiDisplayerAccumulateUpdates++)
-extern void		DisplayerReleaseUpdates();
-extern void		TurnOffDisplayerUpdates();
-extern void		TurnOnDisplayerUpdates();
+extern void		DisplayerReleaseUpdates(void);
+extern void		TurnOffDisplayerUpdates(void);
+extern void		TurnOnDisplayerUpdates(void);
 
 #define	DisplayerSetSensitive(d,s) \
 (d->cStatus = (s ? (d->cStatus|D_SENSITIVE) : (d->cStatus&(~D_SENSITIVE))) )
@@ -84,6 +72,12 @@ extern void		TurnOnDisplayerUpdates();
 
 #define	DisplayerSetModified(d)	(d->cStatus|=D_MODIFIED)
 #define	bDisplayerModified(d)	(d->cStatus&D_MODIFIED)
+#else
+#define	DisplayerAccumulateUpdates()
+#define	DisplayerReleaseUpdates()
+#define	TurnOnDisplayerUpdates()
+#define	TurnOffDisplayerUpdates()
 
+#endif
 
 #endif /* DISPLAYER_H */

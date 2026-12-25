@@ -2,22 +2,6 @@
  *	File:	utilCrd2Off.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -65,11 +49,11 @@ typedef	struct	{
  *      Global variables
  */
 
-static	BOOL    SbIncludeAtomNumberInName = FALSE;
-static	BOOL    SbIncludeAtomTypeInName = FALSE;
-static	BOOL    SbPrintEnergy = FALSE;
-static	BOOL	SbIgnoreNonbonds = FALSE;
-static	BOOL	SbPrintNumbers = FALSE;
+static	bool    SbIncludeAtomNumberInName = false;
+static	bool    SbIncludeAtomTypeInName = false;
+static	bool    SbPrintEnergy = false;
+static	bool	SbIgnoreNonbonds = false;
+static	bool	SbPrintNumbers = false;
 
 int             ntotat, ntypes, nbonh, nbona, ntheth, ntheta, nphih, nphia;
 int             jhparm, jparm, next, ntotrs, mbona, mtheta, mphia, mumbnd;
@@ -145,7 +129,7 @@ int		iFirst;
     else strcpy( sType, "" );
     sprintf( sStr, "%2d(%3s):%s%s%s", iRes, PVAI(vaLabres,LABELTYPE,iRes-1),
                  sTemp, sType, sNumber );
-    return(sStr);
+    return sStr;
 }
 
 
@@ -228,7 +212,7 @@ int             i;
 LABELTYPE       lTemp;
 
 
-    MESSAGE(( "FillLabel #elements=%d\n", iElements ));
+    MESSAGE("FillLabel #elements=%d\n", iElements );
     *vaPArray = vaVarArrayCreate( sizeof(LABELTYPE) );
     VarArraySetSize( (*vaPArray), iElements );
     cPCur = PVAI( *vaPArray, char, 0 );
@@ -240,9 +224,8 @@ LABELTYPE       lTemp;
 	FortranSkipLine();
     }
 }
-void main( argc, argv )
-int             argc;
-char*           argv[];
+
+void main(int argc, char *argv[] )
 {
 int             iIndex;
 FILE*           fIn;
@@ -273,7 +256,7 @@ STRING		sTemp1, sTemp2;
         strcpy( sCoords, argv[2] );
         strcpy( sOff, argv[3] );
     } else {
-        fprintf( stderr, "Illegal number of arguments.\n" );
+        fprintf( stderr, "Invalid number of arguments.\n" );
         exit(1);
     }
 

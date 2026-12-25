@@ -2,22 +2,6 @@
  *      File:   utilDescTop.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -88,15 +72,15 @@ typedef	struct	{
  *      Global variables
  */
 
-static	BOOL    SbIncludeAtomNumberInName = FALSE;
-static	BOOL    SbIncludeAtomTypeInName = FALSE;
-static	BOOL    SbIncludeAtomName = FALSE;
-static	BOOL    SbIncludeResidueName = FALSE;
-static	BOOL    SbIncludeIndices = FALSE;
-static	BOOL    SbPrintEnergy = FALSE;
-static	BOOL	SbIgnoreNonbonds = FALSE;
-static	BOOL	SbDescLoad = FALSE;
-static	BOOL	SbSortTorsions = FALSE;
+static	bool    SbIncludeAtomNumberInName = false;
+static	bool    SbIncludeAtomTypeInName = false;
+static	bool    SbIncludeAtomName = false;
+static	bool    SbIncludeResidueName = false;
+static	bool    SbIncludeIndices = false;
+static	bool    SbPrintEnergy = false;
+static	bool	SbIgnoreNonbonds = false;
+static	bool	SbDescLoad = false;
+static	bool	SbSortTorsions = false;
 
 int             ntotat, ntypes, nbonh, nbona, ntheth, ntheta, nphih, nphia;
 int             jhparm, jparm, next, ntotrs, mbona, mtheta, mphia, mumbnd;
@@ -206,7 +190,7 @@ STRING		sName;
     }
 
     sRemoveSpaces( sName, sStr );
-    return(sStr);
+    return sStr;
 }
 
 
@@ -297,7 +281,7 @@ int             i;
 LABELTYPE       lTemp;
 
 
-    MESSAGE(( "FillLabel #elements=%d\n", iElements ));
+    MESSAGE("FillLabel #elements=%d\n", iElements );
     *vaPArray = vaVarArrayCreate( sizeof(LABELTYPE) );
     VarArraySetSize( (*vaPArray), iElements );
     if ( !iElements ) {
@@ -367,7 +351,7 @@ VARARRAY        vaIgraph;
 VARARRAY        vaIb;
 VARARRAY        vaJb;
 VARARRAY        vaIcb;
-BOOL		bRest;
+bool		bRest;
 {
 STRING          sI, sJ, sTemp;
 STRING          sName;
@@ -386,7 +370,7 @@ BLOCKt*		bPBlock;
     strcat( sName, sI ); strcat( sName, "-" );
     strcat( sName, sJ ); 
 
-    MALLOC( bPBlock, BLOCKt*, sizeof(BLOCKt) );
+    bPBlock = (BLOCKt*)MALLOC(sizeof(BLOCKt) );
     bPBlock->iIntI = *PVAI(vaIb,int,i);
     bPBlock->iIntJ = *PVAI(vaJb,int,i);
     bPBlock->PData = (GENP)PVAI(vaIcb,int,i);
@@ -411,7 +395,7 @@ VARARRAY        vaIt;
 VARARRAY        vaJt;
 VARARRAY        vaKt;
 VARARRAY        vaIct;
-BOOL		bRest;
+bool		bRest;
 {
 STRING          sI, sJ, sK, sTemp;
 STRING          sName;
@@ -455,9 +439,9 @@ VARARRAY        vaJp;
 VARARRAY        vaKp;
 VARARRAY        vaLp;
 VARARRAY        vaIcp;
-BOOL		bRest;
+bool		bRest;
 {
-BOOL            bImproper, bCalc14;
+bool            bImproper, bCalc14;
 STRING          sI, sJ, sK, sL, sTemp, sName;
 STRING          s1, s2, s3;
 BLOCKt*		bPBlock;
@@ -470,7 +454,7 @@ BLOCKt*		bPBlock;
         bImproper = (*PVAI(vaLp,int,i)<0);
         sGetName( i, vaLp, sL );
 
-        if ( bImproper ) bCalc14 = FALSE;
+        if ( bImproper ) bCalc14 = false;
 
                 /* Order the four atoms so that the outer ones are */
                 /* in ascending order, if it is a PROPER torsion */
@@ -530,7 +514,7 @@ BLOCKt*		bPBlock;
         strcat( sName, sK ); strcat( sName, "-" );
         strcat( sName, sL );
 
-	MALLOC( bPBlock, BLOCKt*, sizeof(BLOCKt) );    
+	bPBlock = (BLOCKt*)MALLOC(sizeof(BLOCKt) );    
 	bPBlock->iIntI = *PVAI(vaIp,int,i);
 	bPBlock->iIntJ = *PVAI(vaJp,int,i);
 	bPBlock->iIntK = *PVAI(vaKp,int,i);
@@ -708,7 +692,7 @@ char*		cPNew;
 DICTIONARY	dTorsions;
 int		iParm;
 double		dKp, dN, dPhase;
-BOOL		bImproper;
+bool		bImproper;
 int		iN;
 
 
@@ -787,9 +771,7 @@ int		iN;
 
 
 
-void main( argc, argv )
-int             argc;
-char*           argv[];
+int main(int argc, char *argv[] )
 {
 /*types*/
 int             iIndex;
@@ -834,35 +816,35 @@ extern  char    *optarg;
 	usage(argv[0]);
     }
 
-    SbSortTorsions = FALSE;
+    SbSortTorsions = false;
     while ((cc = getopt(argc, argv, "sDnartIei")) != EOF) {
 	switch( cc ) {
 	    case 's':
-		SbSortTorsions = TRUE;
+		SbSortTorsions = true;
 		break;
 	    case 'r':
-		SbIncludeResidueName = TRUE;
+		SbIncludeResidueName = true;
 		break;
 	    case 'I':
-		SbIncludeIndices = TRUE;
+		SbIncludeIndices = true;
 		break;
 	    case 'a':
-		SbIncludeAtomName = TRUE;
+		SbIncludeAtomName = true;
 		break;
             case 'n': 
-                SbIncludeAtomNumberInName = TRUE;
+                SbIncludeAtomNumberInName = true;
                 break;
             case 't':
-                SbIncludeAtomTypeInName = TRUE;
+                SbIncludeAtomTypeInName = true;
                 break;
 	    case 'i':
-		SbIgnoreNonbonds = TRUE;
+		SbIgnoreNonbonds = true;
 		break;
 	    case 'e':
-		SbPrintEnergy = TRUE;
+		SbPrintEnergy = true;
 		break;
 	    case 'D':
-		SbDescLoad = TRUE;
+		SbDescLoad = true;
 		break;
             default:
 		fprintf(stderr, "unprogrammed option: [%c] %d\n", cc, cc);
@@ -1374,7 +1356,7 @@ OVERPERT:
         VarArrayAdd( vaAtoms, (GENP)sEntry );
     }
     SortByString( PVAI(vaAtoms,STRING,0), ntotat, sizeof(STRING),
-                        PVAI(vaAtoms,STRING,0), TRUE );
+                        PVAI(vaAtoms,STRING,0), true );
 
         /* Construct a dictionary of atom type names to atom type IDs */
 
@@ -1391,7 +1373,7 @@ OVERPERT:
     fprintf( stderr, "Building bond information\n" );
     dBonds = dDictionaryCreate();
     for ( i=0; i<nbonh; i++ ) {
-        AddBondInteraction( dBonds, i, vaIgraph, vaIbh, vaJbh, vaIcbh, FALSE );
+        AddBondInteraction( dBonds, i, vaIgraph, vaIbh, vaJbh, vaIcbh, false );
     }
     for ( i=0; i<mbona; i++ ) {
         AddBondInteraction( dBonds, i, vaIgraph, vaIb, vaJb, vaIcb,
@@ -1405,7 +1387,7 @@ OVERPERT:
     dAngles = dDictionaryCreate();
     for ( i=0; i<ntheth; i++ ) {
         AddAngleInteraction( dAngles, i, vaIgraph, 
-                                vaIth, vaJth, vaKth, vaIcth, FALSE );
+                                vaIth, vaJth, vaKth, vaIcth, false );
     }
     for ( i=0; i<mtheta; i++ ) {
         AddAngleInteraction( dAngles, i, vaIgraph, 
@@ -1419,7 +1401,7 @@ OVERPERT:
     d14s = dDictionaryCreate();
     for ( i=0; i<nphih; i++ ) {
         AddTorsion14Interaction( dTorsions, d14s, i, vaIgraph,
-                                vaIph, vaJph, vaKph, vaLph, vaIcph, FALSE );
+                                vaIph, vaJph, vaKph, vaLph, vaIcph, false );
     }
     for ( i=0; i<mphia; i++ ) {
         AddTorsion14Interaction( dTorsions, d14s, i, vaIgraph,
@@ -1637,15 +1619,15 @@ OVERPERT:
                 	sDictLoopKey(dlLoop),
                 	fabs(*PVAI( vaPn, double, iIndex )),
                 	*PVAI( vaPk, double, iIndex ),
-               		*PVAI( vaPhase, double, iIndex )/DEGTORAD,
-			dAngle/DEGTORAD,
+               		*PVAI( vaPhase, double, iIndex )*RADTODEG,
+			dAngle*RADTODEG,
 			dEnergy );
 	    } else {
 		sprintf( sLine, "%s %1.1lf %9.3lE %5.1lf",
                 	sDictLoopKey(dlLoop),
                 	fabs(*PVAI( vaPn, double, iIndex )),
                 	*PVAI( vaPk, double, iIndex ),
-               		*PVAI( vaPhase, double, iIndex )/DEGTORAD );
+               		*PVAI( vaPhase, double, iIndex )*RADTODEG );
 	    }
 
             VarArrayAdd( vaTorsions, (GENP)sLine );
@@ -1655,7 +1637,7 @@ OVERPERT:
     printf( "Please wait, sorting . . .\n" );
     SortByString( PVAI( vaTorsions, STRING, 0 ), 
                 iVarArrayElementCount(vaTorsions),
-                sizeof(STRING), PVAI( vaTorsions, STRING, 0 ), TRUE );
+                sizeof(STRING), PVAI( vaTorsions, STRING, 0 ), true );
     for ( i=0; i<iVarArrayElementCount(vaTorsions); i++ ) {
         printf( "%s\n", PVAI( vaTorsions, STRING, i ) );
     }
@@ -1691,7 +1673,5 @@ OVERPERT:
 
     fclose( fIn );
 
-    
-
-    exit(0);
+    return 0;
 }

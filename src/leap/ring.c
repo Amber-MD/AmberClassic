@@ -2,22 +2,6 @@
  *	File:	ring.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -62,17 +46,17 @@
  *	Create and return a RING node.
  */
 static RINGNODEt *
-zrnPRingCreateNode()
+zrnPRingCreateNode(void)
 {
 RINGNODEt	*rnPNew;
 
-    MALLOC( rnPNew, RINGNODEt*, sizeof(RINGNODEt) );
+    rnPNew = (RINGNODEt*)MALLOC(sizeof(RINGNODEt) );
 
     rnPNew->PData = NULL;
     rnPNew->rnPPrev = NULL;
     rnPNew->rnPNext = NULL;
 
-    return(rnPNew);
+    return rnPNew;
 }
 
 
@@ -108,14 +92,14 @@ RINGLOOP	rlSearch;
 GENP		PCur;
 
     if ( PData == NULL ) 
-	return(rRing->rnPFirst);
+	return rRing->rnPFirst;
 
     rlRingLoop(rRing, &rlSearch);
     while ( (PCur = PRingNext(&rlSearch)) != NULL ) {
 	if ( PCur == PData ) 
 		return(rnPRingNode(rlSearch));
     }
-    return(NULL);
+    return NULL;
 }
 
 
@@ -138,15 +122,15 @@ GENP		PCur;
  *	Create and return a RING.
  */
 RING
-rRingCreate()
+rRingCreate(void)
 {
 RING	rNew;
 
-    MALLOC( rNew, RING, sizeof(RINGt) );
+    rNew = (RING)MALLOC(sizeof(RINGt) );
 
     rNew->iElements = 0;
     rNew->rnPFirst = NULL;
-    return(rNew);
+    return rNew;
 }
 
 
@@ -204,7 +188,7 @@ RINGNODEt	*rnPCur, *rnPNew;
     } else {
 	rnPCur = zrnPRingFind( rRing, PAfter );
 	if ( rnPCur == NULL )
-		DFATAL(( "RingAfterAdd() no PAfter\n" ));
+		DFATAL("RingAfterAdd() no PAfter\n" );
 
 	rnPNew->rnPPrev = rnPCur;
 	rnPNew->rnPNext = rnPCur->rnPNext;
@@ -243,7 +227,7 @@ RINGNODEt	*rnPCur, *rnPNew;
     } else {
 	rnPCur = zrnPRingFind( rRing, PBefore );
 	if ( rnPCur == NULL )
-		DFATAL(( "RingAfterAdd() no PBefore\n" ));
+		DFATAL("RingAfterAdd() no PBefore\n" );
 
 	rnPNew->rnPNext = rnPCur;
 	rnPNew->rnPPrev = rnPCur->rnPPrev;
@@ -290,10 +274,10 @@ PRingNext( RINGLOOP *rlPLoop )
 {
     rlPLoop->iCount--;
     if ( rlPLoop->iCount < 0 ) 
-	return(NULL);
+	return NULL;
     rlPLoop->rnPCur = rlPLoop->rnPNext;
     rlPLoop->rnPNext = rlPLoop->rnPNext->rnPNext;
-    return(rlPLoop->rnPCur->PData);
+    return rlPLoop->rnPCur->PData;
 }
 
 
@@ -305,7 +289,7 @@ PRingNext( RINGLOOP *rlPLoop )
  *
  *	Remove the node with the data PData from the RING.
  */
-BOOL
+bool
 bRingRemove( RING rRing, GENP PData )
 {
 RINGNODEt	*rnPNode;
@@ -314,7 +298,7 @@ RINGNODEt	*rnPNode;
 
     rnPNode = zrnPRingFind( rRing, PData );
     if ( rnPNode == NULL ) 
-	return(FALSE);
+	return false;
 
 	/* Remove the node from the RING */
 
@@ -331,7 +315,7 @@ RINGNODEt	*rnPNode;
 		rRing->rnPFirst = rnPNode->rnPNext;
 	zRingNodeDestroy( &rnPNode );
     }
-    return(TRUE);
+    return true;
 }
 
 

@@ -2,22 +2,6 @@
  *      Class:  UNIT
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -88,42 +72,47 @@
  *      If either of the ATOMs in the bond are to be perturbed then
  *      do the same with the perturbation parameter.
  *
- *      Return TRUE if there was a problem generating parameters.
+ *      Return true if there was a problem generating parameters.
  */
-static BOOL
+static bool
 zbUnitCheckBondParameters( PARMLIB plLib, UNIT uUnit)
 {
 LOOP            lTemp;
 ATOM            aAtom1, aAtom2;
-BOOL            bFailedGeneratingParameters;
+bool            bFailedGeneratingParameters;
 STRING          sAtom1, sAtom2;
 PARMSET         psTemp;
 int             iIndex;
     
-    VPTRACEENTER(( "zbUnitCheckBondParameters" ));
-    bFailedGeneratingParameters = FALSE;
+    VPTRACEENTER("zbUnitCheckBondParameters" );
+    bFailedGeneratingParameters = false;
     
-    VP0(( "Checking for bond parameters.\n" ));
+    VP0("Checking for bond parameters.\n" );
 
     lTemp = lLoop( (OBJEKT)uUnit, BONDS );
     while ( oNext(&lTemp) != NULL ) {
         LoopGetBond( &lTemp, &aAtom1, &aAtom2 );
         strcpy( sAtom1, sAtomType(aAtom1) );
         strcpy( sAtom2, sAtomType(aAtom2) );
+        iIndex = PARM_NOT_FOUND; // in case of empty parmSet
         PARMLIB_LOOP( plLib, psTemp,
                 ( iIndex = iParmSetFindBond( psTemp, sAtom1, sAtom2 )));
         if ( iIndex == PARM_NOT_FOUND ) {
-                bFailedGeneratingParameters = TRUE;
+                bFailedGeneratingParameters = true;
                 VECTOR vPos1 = vAtomPosition(aAtom1);
                 VECTOR vPos2 = vAtomPosition(aAtom2);
-                VPERROR(( "Could not find bond parameter for atom types: %s - %s\n"
-                        "        for atom %s at position %f, %f, %f \n"
-                        "        and atom %s at position %f, %f, %f.\n",
-                        sAtom1, sAtom2, sContainerName( aAtom1), vPos1.dX,
-                        vPos1.dY, vPos1.dZ, sContainerName( aAtom2),
-                        vPos2.dX, vPos2.dY, vPos2.dZ ));
+                RESIDUE rRes1 = (RESIDUE)cContainerWithin(aAtom1);
+                RESIDUE rRes2 = (RESIDUE)cContainerWithin(aAtom2);
+                VPERROR("Could not find bond parameter for atom types: %s - %s\n"
+                        "        for atom %s.%s:%d.%s at position %8.3f,%8.3f,%8.3f \n"
+                        "        and atom %s.%s:%d.%s at position %8.3f,%8.3f,%8.3f.\n",
+                        sAtom1, sAtom2,
+                        sContainerName(rRes1),sResidueChainId(rRes1),iResiduePdbSequence(rRes1),sContainerName(aAtom1),
+                        vPos1.dX, vPos1.dY, vPos1.dZ,
+                        sContainerName(rRes2),sResidueChainId(rRes2),iResiduePdbSequence(rRes2),sContainerName(aAtom2),
+                        vPos2.dX, vPos2.dY, vPos2.dZ );
         }
-
+#ifdef ENABLE_PERT
         if ( bAtomFlagsSet( aAtom1, ATOMPERTURB ) ||
                 bAtomFlagsSet( aAtom2, ATOMPERTURB ) ) {
 
@@ -137,54 +126,16 @@ int             iIndex;
             PARMLIB_LOOP( plLib, psTemp,
                     ( iIndex = iParmSetFindBond( psTemp, sAtom1, sAtom2 ))) ;
             if ( iIndex == PARM_NOT_FOUND ) {
-                    bFailedGeneratingParameters = TRUE;
-                    VPERROR(( "No bond parameter for: %s - %s\n", sAtom1, sAtom2 ));
+                    bFailedGeneratingParameters = true;
+                    VPERROR("No bond parameter for: %s - %s\n", sAtom1, sAtom2 );
             }
         }
+#endif
     }
 
-    VPTRACEEXIT (( "zbUnitCheckBondParameters" ));
-    return(bFailedGeneratingParameters);
+    VPTRACEEXIT("zbUnitCheckBondParameters" );
+    return bFailedGeneratingParameters;
 }
-
-/*
- * zbUnitCheckC4Pairwise
- * New2021
- *
-
-
-static BOOL
-zbUnitCheckC4Pairwise(UNIT uUnit)
-{
-LOOP            lTemp;
-ATOM            aAtom1, aAtom2;
-double          daC4Pairwise; // New
-BOOL            bFailedGeneratingParameters;
-STRING          sAtom1, sAtom2;
-PARMSET         psTemp;
-int             iIndex;
-
-    daC4Pairwise = 0.0; // New
-
-    bFailedGeneratingParameters = FALSE;
-
-    VP0(( "Checking for bond parameters.\n" ));
-
-    lTemp = lLoop( (OBJEKT)uUnit, C4Pairwise );
-    while ( oNext(&lTemp) != NULL ) { 
-        LoopGetC4Pairwise( &lTemp, &aAtom1, &aAtom2, &daC4Pairwise );
-        strcpy( sAtom1, sAtomType(aAtom1) );
-        strcpy( sAtom2, sAtomType(aAtom2) );
-        if ( iIndex == PARM_NOT_FOUND ) {
-                bFailedGeneratingParameters = TRUE;
-                VPERROR(( "Could not find C4 parameter for: %s - %s\n",
-                        sAtom1, sAtom2 ));
-        }
-    }
-
-    return(bFailedGeneratingParameters);
-}*/
-
 
 /*
  *      zbUnitCheckAngleParameters
@@ -198,22 +149,22 @@ int             iIndex;
  *      If any of the ATOMs in the angle  are to be perturbed then
  *      do the same with the perturbation parameter.
  *
- *      Return TRUE if there was a problem generating parameters.
+ *      Return true if there was a problem generating parameters.
  */
-static BOOL
+static bool
 zbUnitCheckAngleParameters( PARMLIB plLib, UNIT uUnit)
 {
 LOOP            lTemp;
 ATOM            aAtom1, aAtom2, aAtom3;
-BOOL            bFailedGeneratingParameters;
-STRING          sAtom1, sAtom2, sAtom3;
+bool            bFailedGeneratingParameters;
+typeStr         sAtom1, sAtom2, sAtom3;
 PARMSET         psTemp;
 int             iTemp = PARM_NOT_FOUND;
 
-    bFailedGeneratingParameters = FALSE;
+    bFailedGeneratingParameters = false;
 
             /* Now generate the ANGLE table */
-    VP0(( "Checking for angle parameters.\n" ));
+    VP0("Checking for angle parameters.\n" );
 
     lTemp = lLoop( (OBJEKT)uUnit, ANGLES );
     while ( oNext(&lTemp) != NULL ) {
@@ -222,33 +173,36 @@ int             iTemp = PARM_NOT_FOUND;
         strcpy( sAtom2, sAtomType( aAtom2 ));
         strcpy( sAtom3, sAtomType( aAtom3 ));
 
-/* TODO:Fix this UNGODLY HACK, the PARMSET type has to be modified to */
-/* TODO:Allow the user to specify interactions that should be ignored */
-/* TODO:Like HW-HW-OW angles for TIP3 waters */
-
-        if ( zbUnitIgnoreAngle( sAtom1, sAtom2, sAtom3 )) goto IGNORE1;
+        if ( bUnitIgnoreAngle( sAtom1, sAtom2, sAtom3 )) goto IGNORE1;
 
         PARMLIB_LOOP( plLib, psTemp, 
                 ( iTemp = iParmSetFindAngle( psTemp, sAtom1, 
                                                 sAtom2, sAtom3 ) ) );
         if ( iTemp == PARM_NOT_FOUND ) {
-                bFailedGeneratingParameters = TRUE;
+                bFailedGeneratingParameters = true;
                 VECTOR vPos1 = vAtomPosition(aAtom1);
                 VECTOR vPos2 = vAtomPosition(aAtom2);
                 VECTOR vPos3 = vAtomPosition(aAtom3);
-                VPERROR(( "Could not find angle parameter for atom types: %s - %s - %s\n"
-                        "        for atom %s at position %f, %f, %f,\n"
-                        "            atom %s at position %f, %f, %f,\n"
-                        "        and atom %s at position %f, %f, %f.\n",
-                        sAtom1, sAtom2, sAtom3, sContainerName( aAtom1),
-                        vPos1.dX, vPos1.dY, vPos1.dZ, sContainerName( aAtom2),
-                        vPos2.dX, vPos2.dY, vPos2.dZ, sContainerName( aAtom3),
-                        vPos3.dX, vPos3.dY, vPos3.dZ ));
+                RESIDUE rRes1 = (RESIDUE)cContainerWithin(aAtom1);
+                RESIDUE rRes2 = (RESIDUE)cContainerWithin(aAtom2);
+                RESIDUE rRes3 = (RESIDUE)cContainerWithin(aAtom3);
+                VPERROR("Could not find angle parameter for atom types: %s - %s - %s\n"
+                        "        for atom %s.%s:%d.%s at position %8.3f,%8.3f,%8.3f,\n"
+                        "            atom %s.%s:%d.%s at position %8.3f,%8.3f,%8.3f,\n"
+                        "        and atom %s.%s:%d.%s at position %8.3f,%8.3f,%8.3f.\n",
+                        sAtom1, sAtom2, sAtom3,
+                        sContainerName(rRes1),sResidueChainId(rRes1),iResiduePdbSequence(rRes1),sContainerName(aAtom1),
+                        vPos1.dX, vPos1.dY, vPos1.dZ,
+                        sContainerName(rRes2),sResidueChainId(rRes2),iResiduePdbSequence(rRes2),sContainerName(aAtom2),
+                        vPos2.dX, vPos2.dY, vPos2.dZ,
+                        sContainerName(rRes3),sResidueChainId(rRes3),iResiduePdbSequence(rRes3),sContainerName(aAtom3),
+                        vPos3.dX, vPos3.dY, vPos3.dZ );
         }
 
 IGNORE1:
         ;
 
+#ifdef ENABLE_PERT
         if ( bAtomFlagsSet( aAtom1, ATOMPERTURB ) ||
                 bAtomFlagsSet( aAtom2, ATOMPERTURB ) ||
                 bAtomFlagsSet( aAtom3, ATOMPERTURB ) ) {
@@ -263,26 +217,23 @@ IGNORE1:
             if ( bAtomFlagsSet( aAtom3, ATOMPERTURB ))
                 strcpy( sAtom3, sAtomPertType( aAtom3 ));
 
-/* TODO:Fix this UNGODLY HACK, the PARMSET type has to be modified to */
-/* TODO:Allow the user to specify interactions that should be ignored */
-/* TODO:Like HW-HW-OW angles for TIP3 waters */
-
-            if ( zbUnitIgnoreAngle( sAtom1, sAtom2, sAtom3 )) 
+            if ( bUnitIgnoreAngle( sAtom1, sAtom2, sAtom3 )) 
                         goto IGNORE2;
 
             PARMLIB_LOOP( plLib, psTemp, 
                         ( iTemp = iParmSetFindAngle( psTemp, sAtom1,
                                         sAtom2, sAtom3 )));
             if ( iTemp == PARM_NOT_FOUND ){
-                    bFailedGeneratingParameters = TRUE;
-                    VPERROR(( "Can't find angle parameter: %s - %s - %s\n", 
-                            sAtom1, sAtom2, sAtom3 ));
+                    bFailedGeneratingParameters = true;
+                    VPERROR("Can't find angle parameter: %s - %s - %s\n", 
+                            sAtom1, sAtom2, sAtom3 );
             }
         }
 IGNORE2:
         ;
+#endif
     }
-    return(bFailedGeneratingParameters);
+    return bFailedGeneratingParameters;
 }
 
 /*
@@ -297,17 +248,20 @@ IGNORE2:
  *      If any of the ATOMs in the torsion are to be perturbed then
  *      do the same with the perturbation parameter.
  *
- *      Return TRUE if there was a problem generating parameters.
+ *      Return true if there was a problem generating parameters.
  */
-static BOOL
+static bool
 zbUnitCheckTorsionParameters( PARMLIB plLib, UNIT uUnit)
 {
 LOOP            lTemp;
 ATOM            aAtom1, aAtom2, aAtom3, aAtom4;
 STRING          sAtom1, sAtom2, sAtom3, sAtom4;
+TORSION         tTorsion;
+#ifdef ENABLE_PERT
 STRING          sPert1, sPert2, sPert3, sPert4;
-TORSION         tTorsion, tPertTorsion;
-BOOL            bPerturbTorsion;
+TORSION         tPertTorsion;
+bool            bPerturbTorsion;
+#endif
 PARMSET         psTemp;
 
 #define         MAX_N           9999
@@ -330,15 +284,16 @@ PARMSET         psTemp;
         strcpy( sAtom4, sAtomType(aAtom4) );
 
                 /* Don't include torsions relating to extra points:  */
-        if( GDefaults.iDeleteExtraPointAngles ){
+        if( GDefaults.bDeleteExtraPointAngles ){
             if( strcmp( sAtom1, "EP" ) == 0 || strcmp( sAtom4, "EP" ) == 0 )
             continue;
         }
 
+#ifdef ENABLE_PERT
                 /* Check if the torsion is to be perturbed, if it */
                 /* is then set flags saying so, and create a TORSION for */
                 /* the perturbation */
-        bPerturbTorsion = FALSE;
+        bPerturbTorsion = false;
         if ( bAtomFlagsSet( aAtom1, ATOMPERTURB ) ||
                 bAtomFlagsSet( aAtom2, ATOMPERTURB ) ||
                 bAtomFlagsSet( aAtom3, ATOMPERTURB ) ||
@@ -359,12 +314,15 @@ PARMSET         psTemp;
             else strcpy( sPert4, sAtom4 );
         }
         
+#endif
                 /* First search through the PARMSET for the */
                 /* torsion parameters that we need. */
         tTorsion = tParmSetTORSIONCreate();
+#ifdef ENABLE_PERT
         if ( bPerturbTorsion ) {
             tPertTorsion = tParmSetTORSIONCreate();
         }
+#endif
 
                 /* Now search through the PARMLIB for all other */
                 /* torsion terms that might not already be in */
@@ -372,20 +330,24 @@ PARMSET         psTemp;
                         
         PARMLIB_LOOP_ALL( plLib, psTemp ) {
             iParmSetFindProperTerms( psTemp,
-                                        tTorsion, FALSE,
+                                        tTorsion, false,
                                         sAtom1, sAtom2,
                                         sAtom3, sAtom4 );
+#ifdef ENABLE_PERT
             if ( bPerturbTorsion ) {
                     iParmSetFindProperTerms( psTemp,
-                                            tPertTorsion, FALSE,
+                                            tPertTorsion, false,
                                             sPert1, sPert2,
                                             sPert3, sPert4 );
             }
+#endif
         }
         ParmSetTORSIONDestroy( &tTorsion );
+#ifdef ENABLE_PERT
         if ( bPerturbTorsion ) ParmSetTORSIONDestroy( &tPertTorsion );
+#endif
     }
-    return(FALSE);
+    return false;
 }
 
 
@@ -403,17 +365,17 @@ PARMSET         psTemp;
  *
  */
  
-static BOOL
+static bool
 zbUnitParmsMissing( UNIT uUnit, PARMLIB plParameters)
 {
-BOOL    bMissing = FALSE;
+bool    bMissing = false;
 
     if ( plParameters == NULL ) {
-        return(TRUE);
+        return true;
     }
     
     if ( !uUnit ) {
-        DFATAL(( "Unit is NULL!\n" ));
+        DFATAL("Unit is NULL!\n" );
     }
 
     bMissing |= 
@@ -429,7 +391,7 @@ BOOL    bMissing = FALSE;
     bMissing |=
         zbUnitCheckTorsionParameters( plParameters, uUnit);
 
-    return( bMissing );
+    return  bMissing ;
 }
 
 
@@ -442,42 +404,31 @@ BOOL    bMissing = FALSE;
  */
 
 
-
 /*
- *      zbUnitIgnoreAngle
+ *      bUnitIgnoreAngle
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      This is an ungodly hack that checks if the types are defining
- *      an angle interaction between HW-HW-OW.  If they are then return TRUE
+ *      This is an ungodly HACK that checks if the types are defining
+ *      an angle interaction between HW-HW-OW.  If they are then return true
  *      this will cause the code to ignore this interaction.
  *      This will allow LEAP to handle TIP3 waters.
  */
-BOOL
-zbUnitIgnoreAngle( STRING sA, STRING sB, STRING sC )
+bool
+bUnitIgnoreAngle( typeStr sA, typeStr sB, typeStr sC )
 {
-
-    if ( strcmp( sA, "OW" ) == 0 ) {
-        if ( strcmp( sB, "HW" ) == 0 &&
-             strcmp( sC, "HW" ) == 0 ) return(TRUE);
-    }
-	if( ! GDefaults.iFlexibleWater ){
-		if ( strcmp( sB, "OW" ) == 0 ) {
-			if ( strcmp( sA, "HW" ) == 0 &&
-				 strcmp( sC, "HW" ) == 0 ) return(TRUE);
-		}
-	}
-    if ( strcmp( sC, "OW" ) == 0 ) {
-        if ( strcmp( sB, "HW" ) == 0 &&
-             strcmp( sA, "HW" ) == 0 ) return(TRUE);
-    }
+    char key[128];
+    sprintf(key,"%s-%s-%s",sA,sB,sC);
+    
+    if ( !strcmp( key, "OW-HW-HW" )) return true;
+    if ( !strcmp( key, "HW-HW-OW" )) return true;
+    if ( !GDefaults.bFlexibleWater && !strcmp( key, "HW-OW-HW" )) return true;
 
 /*  delete all angles related to extra points    */
-        if( GDefaults.iDeleteExtraPointAngles ){
-        if ( strcmp( sA, "EP" ) == 0 || strcmp( sC, "EP" ) == 0 ) return(TRUE);
-        }
+    if ( GDefaults.bDeleteExtraPointAngles &&
+         ( strcmp( sA, "EP" ) == 0 || strcmp( sC, "EP" ) == 0 )) return true;
 
-    return(FALSE);
+    return false;
 }
  
 /*
@@ -491,46 +442,20 @@ zbUnitIgnoreAngle( STRING sA, STRING sB, STRING sC )
  *              Return a pointer to the UNIT created.
  */
 UNIT
-uUnitCreate()
+uUnitCreate(void)
 {
 UNIT    m;
 
-    MALLOC( m, UNIT, sizeof(UNITt) );
+    m = (UNIT)CALLOC(sizeof(UNITt) );
 
-        /* Allocate BAGs for RESTRAINTs */
+    UnitSetMode( m, UNITNORMAL );
+    UnitSetBeta( m, 90.0*DEGTORAD );
 
     m->bRestraints = bBagCreate();
-
-        /* Zero the VARARRAYs used to store the table representation of */
-        /* the UNIT used when writing the UNIT to a file */
-    m->cHeader.dDisp = NULL;
-    m->psParameters = NULL;
-    m->vaAtoms = NULL;
-    m->vaBonds = NULL;
-    m->vaC4Pairwise = NULL; //New
-    m->vaAngles = NULL;
-    m->vaTorsions = NULL;
-    m->vaConnectivity = NULL;
-    m->vaRestraints = NULL;
-    m->vaResidues = NULL;
-    m->vaMolecules = NULL;
-    m->vaHierarchy = NULL;
-    m->vaConnect = NULL;
-    m->vaGroupNames = NULL;
-    m->vaGroupAtoms = NULL;
-    UnitSetMode( m, UNITNORMAL );
-    UnitDefineFlags( m, 0 );
-    UnitSetUseBox( m, FALSE );
-    UnitSetBoxOct( m, FALSE );
-    UnitSetBox( m, 0.0, 0.0, 0.0 );
-    UnitSetBeta( m, 90.0*DEGTORAD );
-    UnitSetHead( m, NULL );
-    UnitSetTail( m, NULL );
-    UnitSetSolventCap( m, 0.0, 0.0, 0.0, 0.0 );
-    UnitSetUseSolventCap( m, FALSE );
     m->dAtomGroups = dDictionaryCreate();
+    m->dHeterogens = dDictionaryCreate();
 
-    return(m);
+    return m;
 }
 
 /*
@@ -552,7 +477,7 @@ UnitDestroy( UNIT *uPUnit )
 BAGLOOP         blRestraints;
 RESTRAINT       rRest;
 LIST            lGroup;
-DICTLOOP        dlGroups;
+DICTLOOP        dlGroups, dlHeterogens;
 
                 /* Destroy everything in the UNIT */
 
@@ -576,15 +501,19 @@ DICTLOOP        dlGroups;
         lGroup = (LIST)PDictLoopData(dlGroups);
         ListDestroy( &lGroup );
     }
-
     DictionaryDestroy( &((*uPUnit)->dAtomGroups) );
+
+    dlHeterogens = ydlDictionaryLoop( (*uPUnit)->dHeterogens );
+    while ( yPDictionaryNext( (*uPUnit)->dHeterogens, &dlHeterogens ) ) {
+        STRING *sDesc = (STRING*)PDictLoopData(dlHeterogens);
+        FREE(sDesc);
+    }
+    DictionaryDestroy( &((*uPUnit)->dHeterogens) );
 
     if ( (*uPUnit)->vaAtoms )
         VarArrayDestroy( &(*uPUnit)->vaAtoms );
     if ( (*uPUnit)->vaBonds )
         VarArrayDestroy( &(*uPUnit)->vaBonds );
-    if ( (*uPUnit)->vaC4Pairwise )
-	VarArrayDestroy( &(*uPUnit)->vaC4Pairwise ); //New
     if ( (*uPUnit)->vaAngles )
         VarArrayDestroy( &(*uPUnit)->vaAngles );
     if ( (*uPUnit)->vaTorsions )
@@ -605,6 +534,8 @@ DICTLOOP        dlGroups;
         VarArrayDestroy( &(*uPUnit)->vaGroupNames );
     if ( (*uPUnit)->vaGroupAtoms )
         VarArrayDestroy( &(*uPUnit)->vaGroupAtoms );
+    if ( (*uPUnit)->vaParmSets )
+        VarArrayDestroy( &(*uPUnit)->vaParmSets );
 
                 /* Destroy the UNIT */
 
@@ -637,48 +568,55 @@ UnitDescribe( UNIT uUnit )
 LOOP            lContents;
 OBJEKT          oObj;
 STRING          sTemp;
-double          dX, dY, dZ, dR;
+double          dX, dY, dZ, dR, dA, dB, dG;
 BAGLOOP         blRestraints;
 ATOM            aAtom1, aAtom2, aAtom3, aAtom4;
 STRING          sAtom1, sAtom2, sAtom3, sAtom4;
-double          dKr, dR0, dKt, dT0, dKp, dP0, dN;
+double          dKr, dR0, dKt, dT0, dKp, dP0;
+int             iN;
 RESTRAINT       rRest;
-DICTLOOP        dlGroups;
+DICTLOOP        dlGroups, dlHeterogens;
 LIST            lAtoms;
 LISTLOOP        llAtoms;
 ATOM            aAtom;
 STRING          sAtom;
 
 
-    VP0(( "UNIT name: %s\n", uUnit->cHeader.sName ));
-    if ( bUnitHeadUsed(uUnit) ) 
-        strcpy( sAtom1, sContainerFullDescriptor( (CONTAINER)aUnitHead(uUnit), sTemp ) );
-    else strcpy( sAtom1, "null" );
-    VP0(( "Head atom: %s\n", sAtom1 ));
-    if ( bUnitTailUsed(uUnit) ) 
-        strcpy( sAtom1, sContainerFullDescriptor( (CONTAINER)aUnitTail(uUnit), sTemp ) );
-    else strcpy( sAtom1, "null" );
-    VP0(( "Tail atom: %s\n", sAtom1 ));
+    VP0("UNIT name: %s\n", sContainerName(uUnit));
+    if ( uUnit->sDescription[0] ) {
+        VP0("UNIT Description: %s\n", uUnit->sDescription );
+    }
+    VP0("Head atom: %s\n", bUnitHeadUsed(uUnit) ?
+            sContainerFullDescriptor( CONTAINER_from(aUnitHead(uUnit)), sTemp ) : "null" );
+    VP0("Tail atom: %s\n", bUnitTailUsed(uUnit) ?
+            sContainerFullDescriptor( CONTAINER_from(aUnitTail(uUnit)), sTemp ) : "null" );
     
     if ( bUnitUseBox(uUnit) ) {
-        UnitGetBox( uUnit, &dX, &dY, &dZ );
-        VP0(( "Periodic box: %10.5lf, %10.5lf, %10.5lf\n",
-                dX, dY, dZ ));
+        UnitGetCell( uUnit, &dX, &dY, &dZ, &dA, &dB, &dG );
+        dA *= RADTODEG;
+        dB *= RADTODEG;
+        dG *= RADTODEG;
+        VP0("Periodic box: %10.5lf, %10.5lf, %10.5lf\n", dX, dY, dZ );
+        if ( fabs(dA-90.0) > 1e-4 || fabs(dB-90.0) > 1e-4 || fabs(dG-90.0) > 1e-4 ) {
+            VP0("              a=%8.4f, b=%8.4f, g=%8.4f\n", dA, dB, dG);
+        }
+        if (bUnitFlagsSet(uUnit,UNITBOXOCT)) VP0("(OCTAL)\n");
+        else if (bUnitFlagsSet(uUnit,UNITBOXCRYST1)) VP0("(Set by CRYST1)\n");
     }
     if ( bUnitUseSolventCap(uUnit) ) {
         UnitGetSolventCap( uUnit, &dX, &dY, &dZ, &dR );
-        VP0(( "Solvent cap origin:%10.5lf, %10.5lf, %10.5lf  radius:%10.5lf\n",
-                dX, dY, dZ, dR ));
+        VP0("Solvent cap origin:%10.5lf, %10.5lf, %10.5lf  radius:%10.5lf\n",
+                dX, dY, dZ, dR );
     }
     if ( iBagSize(uUnit->bRestraints) > 0 ) {
         blRestraints = blBagLoop(uUnit->bRestraints);
         while ( (rRest = (RESTRAINT)PBagNext(&blRestraints)) ) {
             if ( iRestraintType(rRest) == RESTRAINTBOND ) {
                 RestraintBondGet( rRest, &aAtom1, &aAtom2, &dKr, &dR0 );
-                VP0(( "Restraint BOND: %s - %s   Kr=%lf  R0=%lf\n",
-                        sContainerFullDescriptor( (CONTAINER)aAtom1, sAtom1 ),
-                        sContainerFullDescriptor( (CONTAINER)aAtom2, sAtom2 ),
-                        dKr, dR0 ));
+                VP0("Restraint BOND: %s - %s   Kr=%lf  R0=%lf\n",
+                        sContainerFullDescriptor( CONTAINER_from(aAtom1), sAtom1 ),
+                        sContainerFullDescriptor( CONTAINER_from(aAtom2), sAtom2 ),
+                        dKr, dR0 );
             }
         }
         blRestraints = blBagLoop(uUnit->bRestraints);
@@ -686,56 +624,63 @@ STRING          sAtom;
             if ( iRestraintType(rRest) == RESTRAINTANGLE ) {
                 RestraintAngleGet( rRest, &aAtom1, &aAtom2, &aAtom3,
                                   &dKt, &dT0 );
-                VP0(( "Restraint ANGLE: %s - %s - %s  Kt=%lf  T0=%lf\n",
-                        sContainerFullDescriptor( (CONTAINER)aAtom1, sAtom1 ),
-                        sContainerFullDescriptor( (CONTAINER)aAtom2, sAtom2 ),
-                        sContainerFullDescriptor( (CONTAINER)aAtom3, sAtom3 ),
-                        dKt, dT0 ));
+                VP0("Restraint ANGLE: %s - %s - %s  Kt=%lf  T0=%lf\n",
+                        sContainerFullDescriptor( CONTAINER_from(aAtom1), sAtom1 ),
+                        sContainerFullDescriptor( CONTAINER_from(aAtom2), sAtom2 ),
+                        sContainerFullDescriptor( CONTAINER_from(aAtom3), sAtom3 ),
+                        dKt, dT0 );
             }
         }
         blRestraints = blBagLoop(uUnit->bRestraints);
         while ( (rRest = (RESTRAINT)PBagNext(&blRestraints)) ) {
             if ( iRestraintType(rRest) == RESTRAINTTORSION ) {
                 RestraintTorsionGet( rRest, &aAtom1, &aAtom2, &aAtom3, &aAtom4,
-                                  &dKp, &dP0, &dN );
-        VP0(( "Restraint TORSION: %s - %s - %s - %s  Kt=%lf  T0=%lf  N=%lf\n",
-                        sContainerFullDescriptor( (CONTAINER)aAtom1, sAtom1 ),
-                        sContainerFullDescriptor( (CONTAINER)aAtom2, sAtom2 ),
-                        sContainerFullDescriptor( (CONTAINER)aAtom3, sAtom3 ),
-                        sContainerFullDescriptor( (CONTAINER)aAtom4, sAtom4 ),
-                        dKp, dP0, dN ));
+                                  &dKp, &dP0, &iN );
+        VP0("Restraint TORSION: %s - %s - %s - %s  Kt=%lf  T0=%lf  N=%d\n",
+                        sContainerFullDescriptor( CONTAINER_from(aAtom1), sAtom1 ),
+                        sContainerFullDescriptor( CONTAINER_from(aAtom2), sAtom2 ),
+                        sContainerFullDescriptor( CONTAINER_from(aAtom3), sAtom3 ),
+                        sContainerFullDescriptor( CONTAINER_from(aAtom4), sAtom4 ),
+                        dKp, dP0, iN );
             }
         }
     }
+    if ( iDictionaryElementCount(uUnit->dHeterogens) != 0 ) {
+        VP0("Heterogens:\n" );
+        dlHeterogens = ydlDictionaryLoop( uUnit->dHeterogens );
+        while ( yPDictionaryNext( uUnit->dHeterogens, &dlHeterogens ) ) {
+            VP0("  Name: %s  Desc: %s\n", sDictLoopKey(dlHeterogens),
+                        (STRING*)PDictLoopData(dlHeterogens) );
+        }
+    }
     BasicsResetInterrupt();
-    VP0(( "Contents: \n" ));
+    VP0("Contents: \n" );
     lContents = lLoop( (OBJEKT)uUnit, DIRECTCONTENTSBYSEQNUM );
     while ( (oObj = oNext(&lContents )) ) {
-        VP0(( "%s\n", sContainerDescriptor( (CONTAINER)oObj, sTemp ) ));
+        VP0("%s\n", sContainerDescriptor( CONTAINER_from(oObj), sTemp ) );
         if ( bBasicsInterrupt() ) {
             BasicsResetInterrupt();
-            VP0(( "Interrupted\n" ));
+            VP0("Interrupted\n" );
             break;
         }
     }
     if ( iDictionaryElementCount(uUnit->dAtomGroups) != 0 ) {
         int     i;
-        VP0(( "Atom groups:\n" ));
+        VP0("Atom groups:\n" );
         dlGroups = ydlDictionaryLoop( uUnit->dAtomGroups );
         while ( yPDictionaryNext( uUnit->dAtomGroups, &dlGroups ) ) {
-            VP0(( "  Group: %s\n", sDictLoopKey(dlGroups) ));
+            VP0("  Group: %s\n", sDictLoopKey(dlGroups) );
             lAtoms = (LIST)PDictLoopData(dlGroups);
             llAtoms = llListLoop(lAtoms);
             i = 0;
             while ( (aAtom = (ATOM)oListNext(&llAtoms)) ) {
-                VP0(( "    %s\n", sContainerFullDescriptor((CONTAINER)aAtom,sAtom) ));
+                VP0("    %s\n", sContainerFullDescriptor(CONTAINER_from(aAtom),sAtom) );
                 i++;
             }
             if ( !i )
-                VP0(( "    (empty group)\n" ));
+                VP0("    (empty group)\n" );
         }
     }
-    
 }
 
 
@@ -758,19 +703,20 @@ uUnitDuplicate( UNIT uOld )
 {
 UNIT            uNew;
 
-    MALLOC( uNew, UNIT, sizeof(UNITt) );
+    uNew = (UNIT)MALLOC(sizeof(UNITt) );
     memcpy( uNew, uOld, sizeof(UNITt) );
 
     uNew->bRestraints = bBagCreate();
     uNew->dAtomGroups = dDictionaryCreate();
+    uNew->dHeterogens = dDictionaryCreate();
 
-    return(uNew);
+    return uNew;
 }
 
 
 
 void
-UnitSetUseBox( UNIT uUnit, BOOL b )
+UnitSetUseBox( UNIT uUnit, bool b )
 {
         if ( b ) {
             UnitSetFlags(uUnit, UNITUSEBOUNDINGBOX);
@@ -780,7 +726,7 @@ UnitSetUseBox( UNIT uUnit, BOOL b )
 }
 
 void
-UnitSetBoxOct( UNIT uUnit, BOOL b )
+UnitSetBoxOct( UNIT uUnit, bool b )
 {
         if ( b ) {
             UnitSetFlags(uUnit, UNITBOXOCT);
@@ -790,7 +736,7 @@ UnitSetBoxOct( UNIT uUnit, BOOL b )
 }
 
 void
-UnitSetUseSolventCap( UNIT uUnit, BOOL b ) 
+UnitSetUseSolventCap( UNIT uUnit, bool b ) 
 {
         if ( b ) {
             UnitSetFlags(uUnit, UNITUSESOLVENTCAP);
@@ -861,7 +807,7 @@ OBJEKT  cCont;
 
     UnitResetPointers( uNewUnit );
 
-    return(uNewUnit);
+    return uNewUnit;
 }
 #endif
 
@@ -879,57 +825,30 @@ OBJEKT  cCont;
 static void
 UnitJoinTailHead( UNIT uA, UNIT uB, BONDt bBondOrder )
 {
-LOOP            lContents;
-OBJEKT          oObj;
-ATOM            aA, aB, aNext;
-RESIDUE         rRes;
+ATOM            aA, aB;
 
     if ( !bUnitTailUsed(uA) ) { 
-        VPWARN(( "UNIT (%s) does not have a tail atom.\n",
-                sContainerName(uA) ));
-        goto DONE;
-    } else aA = aUnitTail(uA);
-    if ( !bUnitHeadUsed(uB) ) {
-        VPWARN(( "UNIT (%s) does not have a head atom.\n",
-                sContainerName(uB) ));
-        goto DONE;
-    } else aB = aUnitHead(uB);
-
-                /* Get the tail atom on uB */
-    if ( !bUnitTailUsed(uB) ) aNext = NULL;
-    else aNext = aUnitTail(uB);
-
-                /* Remove all of the objects from uB and put them in uA */
-                /* This COMPLETELY empties the second UNIT, making it */
-                /* have NULL connect atoms */
-
-    lContents = lLoop( (OBJEKT)uB, DIRECTCONTENTSBYSEQNUM );
-    while ( (oObj = oNext(&lContents)) ) {
-        REF( oObj );    /* bContainerRemove() does a DEREF */
-        bContainerRemove( (CONTAINER)uB, oObj );
-
-                /* If the object being added is a RESIDUE then set */
-                /* default PDB sequence number to the Container sequence number */
-        if ( iObjectType(oObj) == RESIDUEid )
-            ResidueSetPdbSequence( oObj,  iContainerNextChildsSequence(uA));
-
-        ContainerAdd( (CONTAINER) uA, oObj );
-        DEREF( oObj );  /* ContainerAdd() does a REF */
+        VPWARN("UNIT (%s) does not have a tail atom.\n",
+                sContainerName(uA) );
+        Destroy((OBJEKT *) &uB );
+        return;
     }
+    if ( !bUnitHeadUsed(uB) ) {
+        VPWARN("UNIT (%s) does not have a head atom.\n",
+                sContainerName(uB) );
+        Destroy((OBJEKT *) &uB );
+        return;
+    }
+    aA = aUnitTail(uA);
+    aB = aUnitHead(uB);
+
+    UnitJoin( uA, uB );
 
                 /* Now connect the atoms together */
 
     AtomBondToOrder( aA, aB, bBondOrder );
-    UnitSetTail( uA, aNext );
 
-DONE:
-                /* Destroy UNIT uB */
-
-    DisplayerUpdate(dContainerDisplayer(uA));
-    Destroy((OBJEKT *) &uB );
-    CDU(uA);
 }
- 
     
 
 /*
@@ -947,32 +866,50 @@ UnitJoin( UNIT uA, UNIT uB )
 LOOP            lContents;
 OBJEKT          oObj;
 ATOM            aB;
-RESIDUE         rRes;
 
     aB = aUnitTail(uB);
 
                 /* Remove all of the objects from uB and put them in uA */
-
-    lContents = lLoop( (OBJEKT)uB, DIRECTCONTENTSBYSEQNUM );
-    while ( (oObj = oNext(&lContents)) ) {
-        REF( oObj );    /* bContainerRemove() does a DEREF */
-        bContainerRemove( (CONTAINER)uB, oObj );
-
-                /* If the object being added is a RESIDUE then set */
-                /* default PDB sequence number to the Container sequence number */
-        if ( iObjectType(oObj) == RESIDUEid )
-            ResidueSetPdbSequence( oObj,  iContainerNextChildsSequence(uA));
-
-        ContainerAdd( (CONTAINER) uA, oObj );
-        DEREF( oObj );  /* ContainerAdd() does a REF */
+                /* This COMPLETELY empties the second UNIT, making it */
+                /* have NULL connect atoms */
+    // If it is a Residue Template (UNIT with single RESIDUE) and has a
+    // Description, add it to the parent UNIT's heterogen list
+    // ASSUMPTION: Residue identifying data is only needed/useful for heterogens
+    if (iContainerNumberOfChildren(uB) == 1 && sUnitDescription(uB)[0]) {
+        RESIDUE rRes = (RESIDUE)oContainerFirstObject(uB);
+        if ( iObjectType(rRes) == RESIDUEid &&
+                !yPDictionaryFind( uA->dHeterogens, sContainerName(rRes)) ) {
+            STRING *sDesc;
+            sDesc = (STRING *)MALLOC(sizeof(STRING));
+            StringCopyMax( *sDesc, sUnitDescription(uB), sizeof(STRING) );
+            DictionaryAdd( uA->dHeterogens, sContainerName(rRes), sDesc);
+        }
     }
 
-                /* If the connect1 atom of the UNIT uB is defined then */
-                /* set up the new UNIT uA to have the same connect1 atom */
+    bool bCreatePdbSeq = true;
+    lContents = lLoop( (OBJEKT)uB, DIRECTCONTENTSBYSEQNUM );
+    while ( (oObj = oNext(&lContents)) ) {
+        REF( oObj );    /* bContainerRemove() does a DEREF -- we hold the REF until reassigned */
+        bContainerRemove( CONTAINER_from(uB), oObj );
+
+        /* If the object being added is a RESIDUE */
+        /* then set default PDB sequence number to the new parent Container sequence number */
+        // Attempt to preserver PsbSeq==0, but this check will fail if it is the first residue FIXME
+        if (bCreatePdbSeq && iObjectType(oObj) == RESIDUEid && !iResiduePdbSequence(oObj))
+            ResidueSetPdbSequence( oObj,  iContainerNextChildsSequence(uA));
+        else bCreatePdbSeq = false;
+
+        ContainerAdd( (CONTAINER) uA, oObj );
+        DEREF( oObj );  /* ContainerAdd() does a REF -- release our temprary REF */
+    }
+
+        /* If the connect1 atom of the UNIT uB is defined then */
+        /* set up the new UNIT uA to have the same connect1 atom */
 
     UnitSetTail( uA, aB );
-
+#ifdef ENABLE_GUI
     DisplayerUpdate(dContainerDisplayer(uA));
+#endif
     Destroy( (OBJEKT *)&uB );
     CDU(uA);
 }
@@ -996,27 +933,31 @@ RESIDUE         rRes;
 void
 UnitSequence( UNIT uA, UNIT uB )
 {
-BOOL            bA, bB;
+bool            bA, bB;
+STRING          sTemp;
 
     bA = bUnitTailUsed(uA);
     bB = bUnitHeadUsed(uB);
 
     if ( bA && bB ) {
-        MESSAGE(( "Joining %s - %s\n", 
+        MESSAGE("Joining %s - %s\n", 
                 sContainerName(cContainerWithin(aUnitTail(uA))),
                 sContainerName(cContainerWithin(aUnitHead(uB)))
-                ));
+                );
         UnitJoinTailHead( uA, uB, BONDSINGLE );
     } else if ( !bA && !bB ) {
-        VP1(( "Starting new chain with %s\n", sContainerName(uB ) ));
+        VP1("Starting new chain with %s\n", sContainerName(uB) );
+        VP2("       (After Residue %s)\n", uA,
+                sContainerFullDescriptor( CONTAINER_from(oContainerFirstObject(uA)), sTemp));
         UnitJoin( uA, uB );
     } else if ( !bA ) {
-        VPWARN(( "One sided connection. Residue (%s) missing connect%d atom.\n",
-                sContainerName(uA), LASTEND ));
+        VPWARN("One sided connection. Unit/Residue (%s) missing connect%d atom.\n",
+                iVerbosity()>1 ? sContainerFullDescriptor( CONTAINER_from(uA), sTemp) :
+                sContainerName(uA), LASTEND );
         UnitJoin( uA, uB );
     } else {
-        VPWARN(( "One sided connection. Residue (%s) missing connect%d atom.\n",
-                sContainerName(uB), FIRSTEND ));
+        VPWARN("One sided connection. Residue (%s) missing connect%d atom.\n",
+                sContainerName(uB), FIRSTEND );
 /* %%% */
         UnitJoin( uA, uB );
     }
@@ -1034,12 +975,12 @@ BOOL            bA, bB;
 void
 UnitSave( UNIT uUnit, DATABASE db, PARMLIB plParameters )
 {
-BOOL            bGeneratedParameters;
+bool            bGeneratedParameters;
 
-    zUnitIOBuildTables( uUnit, plParameters, &bGeneratedParameters, 
-                        TRUE, FALSE );
-    zUnitIOSaveTables( uUnit, db );
-    zUnitIODestroyTables( uUnit );
+    UnitIOBuildTables( uUnit, plParameters, &bGeneratedParameters, 
+                        true, false );
+    UnitIOSaveTables( uUnit, db );
+    UnitIODestroyTables( uUnit );
 }
 
 
@@ -1059,15 +1000,13 @@ uUnitLoad( DATABASE db )
 UNIT            uNew;
 
     uNew = (UNIT)oCreate(UNITid);
-    if ( !zbUnitIOLoadTables( uNew, db ) ) {
+    if ( !bUnitIOLoadTables( uNew, db ) ) {
         Destroy((OBJEKT *)&uNew);
-        uNew = NULL;
-        goto DONE;
+        return NULL;
     }
-    zUnitIOBuildFromTables( uNew );
-    zUnitIODestroyTables( uNew );
-DONE:
-    return(uNew);
+    UnitIOBuildFromTables( uNew );
+    UnitIODestroyTables( uNew );
+    return uNew;
 }
 
 
@@ -1084,28 +1023,33 @@ DONE:
  *              fOut    - FILE to write to.
  *              fCrd    - FILE to write coordinates to.
  *              plParms - Parameter library from which to obtain parameters.
- *              bPert   - TRUE means write a perturbation file to be run by GIBBS.
- *              bNcdf   - TRUE means write the coordinates in NetCDF format
+ *              bPert   - true means write a perturbation file to be run by GIBBS.
+ *              bNcdf   - true means write the coordinates in NetCDF format
  */
 void
-UnitSaveAmberParmFile( UNIT uUnit, FILE *fOut, char *crdName, 
-        PARMLIB plParms, BOOL bPolar, BOOL bPert, BOOL bNetcdf, char sA[8][16], char sB[8][16], double daC4Type[16], int iC4count ) //NewT
+UnitIOSaveAmberParmFormat_old( UNIT uUnit, FILE *fOut, char *crdName, 
+        bool bPolar, bool bPert);
+void
+UnitSaveAmberParmFile( UNIT uUnit, char *prmtopName, char *crdName, 
+        PARMLIB plParms, bool bPolar, bool bPert, bool bNetcdf)
 {
-        BOOL            bGeneratedParameters;
-        // VP0(("what saveparm returns before buildtable%d\n", iVarArrayElementCount(uUnit->vaAtoms))); //NewTdebug
-        zUnitIOBuildTables( uUnit, plParms, &bGeneratedParameters, bPert, TRUE );
-        // VP0(("what saveparm returns after buildtable %d\n", iVarArrayElementCount(uUnit->vaAtoms))); //NewTdebug
-        if ( bGeneratedParameters == TRUE ) {
-                if( GDefaults.iOldPrmtopFormat ) 
-                        zUnitIOSaveAmberParmFormat_old( uUnit, fOut, crdName, 
-                                                                bPolar, bPert, sA, sB, daC4Type, iC4count ); //NewT 
-                else
-                        zUnitIOSaveAmberParmFormat( uUnit, fOut, crdName, 
-                                                                bPolar, bPert, bNetcdf, sA, sB, daC4Type, iC4count ); //NewT 
+        bool            bGeneratedParameters;
+        UnitIOBuildTables( uUnit, plParms, &bGeneratedParameters, bPert, true );
+        if ( bGeneratedParameters ) {
+            if( GDefaults.bOldPrmtopFormat ) {
+                FILE *fOut=FOPENCOMPLAIN(prmtopName,"w");
+                UnitIOSaveAmberParmFormat_old( uUnit, fOut, crdName, bPolar, bPert);
+                fclose(fOut);
+            } else {
+                bool bPrmtopNetcdf = bNetcdf && GDefaults.bPrmtopNetcdf;
+                UnitIOSaveAmberParmFormat( uUnit, prmtopName, bPolar, bPert, bPrmtopNetcdf);
+                if (bNetcdf) UnitIOSaveAmberCoordNetcdf(uUnit, crdName);
+                else UnitIOSaveAmberCoord(uUnit, crdName);
+            }
         } else {
-                VPWARN(( "Parameter file was not saved.\n" ));
+                VPWARN("Parameter file was not saved.\n" );
         }
-        zUnitIODestroyTables( uUnit );
+        UnitIODestroyTables( uUnit );
 }
 
 /*
@@ -1118,7 +1062,7 @@ UnitSaveAmberParmFile( UNIT uUnit, FILE *fOut, char *crdName,
 void
 UnitYouAreBeingRemoved( UNIT uUnit )
 {
-    DFATAL(( "UNITs should never be removed from anything!" ));
+    DFATAL("UNITs should never be removed from anything!" );
 }
 
 
@@ -1141,7 +1085,7 @@ UnitIAmBeingRemoved( UNIT uUnit, CONTAINER cRemoved )
 {
 BAGLOOP         blRestraints;
 RESTRAINT       rRest;
-BOOL            bFoundOne;
+bool            bFoundOne;
 DICTLOOP        dlGroups;
 LIST            lAtoms;
 
@@ -1159,16 +1103,16 @@ LIST            lAtoms;
         }
 
                 /* Check the restraint bonds/angles/torsions */
-        bFoundOne = FALSE;
+        bFoundOne = false;
         blRestraints = blBagLoop(uUnit->bRestraints);
         while ( (rRest = (RESTRAINT)PBagNext(&blRestraints)) ) {
             if ( bRestraintContainsAtom( rRest, (ATOM)cRemoved ) ) {
-                bFoundOne = TRUE;
+                bFoundOne = true;
                 bBagRemove( uUnit->bRestraints, (GENP)rRest );
             }
         }
         if ( bFoundOne ) {
-            VP1(( "Removed all restraints that contained the atom.\n" ));
+            VP1("Removed all restraints that contained the atom.\n" );
         }
 
                 /* Check the ATOM groups, remove (cRemoved) from */
@@ -1193,19 +1137,19 @@ LIST            lAtoms;
  *      any of them can be perturbed.  If any of them can be
  *      then the UNIT can be perturbed.
  */
-BOOL
+bool
 bUnitCanBePerturbed( UNIT uUnit )
 {
 LOOP            lAtoms;
 ATOM            aAtom;
-BOOL            bCanBePerturbed;
+bool            bCanBePerturbed;
 
-    bCanBePerturbed = FALSE;
+    bCanBePerturbed = false;
     lAtoms = lLoop( (OBJEKT)uUnit, ATOMS );
     while ( (aAtom = (ATOM)oNext(&lAtoms)) ) {
         bCanBePerturbed |= bAtomPerturbed(aAtom);
     }
-    return(bCanBePerturbed);
+    return bCanBePerturbed;
 }
 
         
@@ -1246,16 +1190,16 @@ UnitAddRestraint( UNIT uUnit, RESTRAINT rRest )
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      Remove the RESTRAINT, return TRUE if it is found.
+ *      Remove the RESTRAINT, return true if it is found.
  */
-BOOL
+bool
 bUnitRemoveRestraint( UNIT uUnit, RESTRAINT rRest )
 {
-BOOL            bReturn;
+bool            bReturn;
 
     bReturn = bBagRemove( uUnit->bRestraints, (GENP)rRest );
     CDU(uUnit);    
-    return(bReturn);
+    return bReturn;
 }
 
 
@@ -1311,7 +1255,7 @@ int             iCount;
     while ( (rRest = (RESTRAINT)PBagNext(&blRestraints)) ) {
         if ( iRestraintType(rRest) == iType ) iCount++;
     }
-    return(iCount);
+    return iCount;
 }
 
 
@@ -1320,26 +1264,26 @@ int             iCount;
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      Return TRUE if the UNITs solvent cap contains
+ *      Return true if the UNITs solvent cap contains
  *      the ATOM.
  */
-BOOL
+bool
 bUnitCapContainsAtom( UNIT uUnit, ATOM aAtom )
 {
 VECTOR          vDiff;
 double          dDist2;
 
-        /* If there is no cap then return FALSE always */
+        /* If there is no cap then return false always */
 
-    if ( !bUnitUseSolventCap(uUnit) ) return(FALSE);
+    if ( !bUnitUseSolventCap(uUnit) ) return false;
     vDiff = vVectorSub( &vAtomPosition(aAtom), &(uUnit->vCapOrigin) );
 
     dDist2 = dVX(&vDiff)*dVX(&vDiff) +
                 dVY(&vDiff)*dVY(&vDiff) +
                 dVZ(&vDiff)*dVZ(&vDiff);
 
-    if ( dDist2 < (uUnit->dCapRadius)*(uUnit->dCapRadius) ) return(TRUE);
-    return(FALSE);
+    if ( dDist2 < (uUnit->dCapRadius)*(uUnit->dCapRadius) ) return true;
+    return false;
 }
 
     
@@ -1349,25 +1293,25 @@ double          dDist2;
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      Return TRUE if the UNITs solvent cap contains
+ *      Return true if the UNITs solvent cap contains
  *      the at least one ATOM within the CONTAINER
  */
-BOOL
+bool
 bUnitCapContainsContainer( UNIT uUnit, CONTAINER cCont )
 {
 LOOP            lAtoms;
 ATOM            aAtom;
 
-        /* If there is no cap then return FALSE always */
+        /* If there is no cap then return false always */
 
 
-    if ( !bUnitUseSolventCap(uUnit) ) return(FALSE);
+    if ( !bUnitUseSolventCap(uUnit) ) return false;
 
     lAtoms = lLoop( (OBJEKT)cCont, ATOMS );
     while ( (aAtom = (ATOM)oNext(&lAtoms)) ) {
-        if ( bUnitCapContainsAtom( uUnit, aAtom ) ) return(TRUE);
+        if ( bUnitCapContainsAtom( uUnit, aAtom ) ) return true;
     }
-    return(FALSE);
+    return false;
 }
 
 
@@ -1399,9 +1343,9 @@ STRING  sTemp1;
     if ( !((aAtom == NULL) || bObjektWarnType( (OBJEKT)aAtom, ATOMid )) ) 
         return;
     if ( aAtom != NULL ) {
-        if ( !bContainerContainedBy( (CONTAINER)aAtom, (CONTAINER)uUnit ) ) {
-            VPFATALEXIT(( "The UNIT must contain %s.\n",
-                sContainerFullDescriptor( (CONTAINER)aAtom, sTemp1 ) ));
+        if ( !bContainerContainedBy( CONTAINER_from(aAtom), CONTAINER_from(uUnit) ) ) {
+            VPFATALEXIT("The UNIT must contain %s.\n",
+                sContainerFullDescriptor( CONTAINER_from(aAtom), sTemp1 ) );
             return;
         }
     }
@@ -1425,9 +1369,9 @@ STRING  sTemp1;
     if ( !((aAtom == NULL) || bObjektWarnType( (OBJEKT)aAtom, ATOMid )) ) 
         return;
     if ( aAtom != NULL ) {
-        if ( !bContainerContainedBy( (CONTAINER)aAtom, (CONTAINER)uUnit ) ) {
-            VPFATALEXIT(( "The UNIT must contain %s.\n",
-                sContainerFullDescriptor( (CONTAINER)aAtom, sTemp1 ) ));
+        if ( !bContainerContainedBy( CONTAINER_from(aAtom), CONTAINER_from(uUnit) ) ) {
+            VPFATALEXIT("The UNIT must contain %s.\n",
+                sContainerFullDescriptor( CONTAINER_from(aAtom), sTemp1 ) );
             return;
         }
     }
@@ -1451,7 +1395,7 @@ RESIDUE         rRes;
 
     lResidues = lLoop( (OBJEKT)uUnit, RESIDUES );
     while ( (rRes = (RESIDUE)oNext(&lResidues)) ) {
-        ContainerSetAttribute( (CONTAINER)rRes, "restype", oObj );
+        ContainerSetAttribute( CONTAINER_from(rRes), "restype", oObj );
     }
 }
 
@@ -1466,52 +1410,34 @@ RESIDUE         rRes;
  *      Set the bounding box of the UNIT to the
  *      dimensions passed in oAttr.
  *      If oAttr is a single double then use that for all three dimensions.
- *      If oAttr use the first, second, and third values as x,y,z.
+ *      If oAttr is a LIST, use the first, second, and third values as x,y,z.
  *      If oAttr is NULL then don't use the bounding box.
  */
 static void
 zUnitSetBox( UNIT uUnit, OBJEKT oAttr )
 {
-double          dX, daVector[3];
-int             i;
-LISTLOOP        llElements;
-ASSOC           aAssoc;
-
+double          dX;
+VECTOR          vVector;
 
     switch ( iObjectType(oAttr) ) {
         case ODOUBLEid:
             dX = dODouble(oAttr);
             UnitSetBox( uUnit, dX, dX, dX );
             UnitSetBeta( uUnit, 90.0*DEGTORAD );
-            UnitSetUseBox( uUnit, TRUE );
+            UnitSetUseBox( uUnit, true );
             break;
         case LISTid:
-            i = 0;
-            llElements = llListLoop((LIST)oAttr);
-            while ( (aAssoc = (ASSOC)oListNext(&llElements)) ) {
-                if ( iObjectType(oAssocObject(aAssoc)) == ODOUBLEid ) {
-                    if ( i<3 ) {
-                        daVector[i++] = dODouble(oAssocObject(aAssoc));
-                    } else {
-                        VPFATALEXIT(( "Illegal vector\n" ));
-                        break;
-                    }
-                } else {
-                    VPFATALEXIT(( "Illegal vector\n" ));
-                    break;
-                }
-            }
-            if ( i==3 ) {
-                UnitSetBox( uUnit, daVector[0], daVector[1], daVector[2] );
-                UnitSetUseBox( uUnit, TRUE );
+            if (GetAssocVector(oAttr, &vVector)) {
+                UnitSetBox( uUnit, dVX(&vVector), dVY(&vVector), dVZ(&vVector));
+                UnitSetUseBox( uUnit, true );
                 UnitSetBeta( uUnit, 90.0*DEGTORAD );
             }
             break;
         case NULLid:
-            UnitSetUseBox( uUnit, FALSE );
+            UnitSetUseBox( uUnit, false );
             break;
         default:
-            VPFATALEXIT(( "Illegal box definition.\n" ));
+            VPFATALEXIT("Invalid box definition.\n" );
             break;
     }
 }
@@ -1544,11 +1470,11 @@ ASSOC           aAssoc;
                     if ( i<4 ) {
                         daVector[i++] = dODouble(oAssocObject(aAssoc));
                     } else {
-                        VPFATALEXIT(( "Illegal vector\n" ));
+                        VPFATALEXIT("Invalid vector\n" );
                         break;
                     }
                 } else {
-                    VPFATALEXIT(( "Illegal vector\n" ));
+                    VPFATALEXIT("Invalid vector\n" );
                     break;
                 }
             }
@@ -1556,14 +1482,14 @@ ASSOC           aAssoc;
                 UnitSetSolventCap( uUnit, 
                                 daVector[0], daVector[1], daVector[2],
                                 daVector[3] );
-                UnitSetUseSolventCap( uUnit, TRUE );
+                UnitSetUseSolventCap( uUnit, true );
             }
             break;
         case NULLid:
-            UnitSetUseSolventCap( uUnit, FALSE );
+            UnitSetUseSolventCap( uUnit, false );
             break;
         default:
-            VPFATALEXIT(( "Illegal box definition.\n" ));
+            VPFATALEXIT("Invalid box definition.\n" );
             break;
     }
 }
@@ -1588,38 +1514,93 @@ void
 UnitSetAttribute( UNIT uUnit, STRING sAttr, OBJEKT oAttr )
 {
 
-    if ( strcmp( sAttr, "head" ) == 0 ) {
+    if ( strcasecmp( sAttr, "head" ) == 0 ) {
         zUnitSetHead( uUnit, (ATOM)oAttr );
-        goto DONE;
-    } else if ( strcmp( sAttr, "tail" ) == 0 ) {
+    } else if ( strcasecmp( sAttr, "tail" ) == 0 ) {
         zUnitSetTail( uUnit, (ATOM)oAttr );
-        goto DONE;
-    } else if ( strcmp( sAttr, "restype" ) == 0 ) {
+    } else if ( strcasecmp( sAttr, "restype" ) == 0 ) {
         zUnitSetResidueType( uUnit, oAttr );
-        goto DONE;
-    } else if ( strcmp( sAttr, "box" ) == 0 ) {
+    } else if ( strcasecmp( sAttr, "box" ) == 0 ) {
         zUnitSetBox( uUnit, oAttr );
-        goto DONE;
-    } else if ( strcmp( sAttr, "cap" ) == 0 ) {
+    } else if ( strcasecmp( sAttr, "cap" ) == 0 ) {
         zUnitSetCap( uUnit, oAttr );
-        goto DONE;
-    } else if ( strcmp( sAttr, "name" ) == 0 ) {
+    } else if ( strcasecmp( sAttr, "name" ) == 0 ) {
         if ( !bObjektWarnType( oAttr, OSTRINGid ) ) return;
         ContainerSetName( uUnit, sOString(oAttr) );
-        goto DONE;
+    } else if ( strcasecmp( sAttr, "description" ) == 0 ) {
+        if ( !bObjektWarnType( oAttr, OSTRINGid ) ) return;
+        UnitSetDescription( uUnit, sOString(oAttr) );
+    } else {
+        VPFATALEXIT("%s: %s is a non-existent attribute for a unit.\n"
+                "\tUnit attributes: head, tail, restype, box, cap, name\n",
+                                    sContainerName(uUnit), sAttr );
+        if ( strncmp( sAttr, "connect", 7 ) == 0 )
+            VP0("\t-- 'connectX' is used for residues, e.g. %s.1\n",
+                                                    sContainerName(uUnit) );
+        return;
     }
 
-    VPFATALEXIT(( "%s: %s is a non-existent attribute for a unit.\n"
-            "\tUnit attributes: head, tail, restype, box, cap, name\n",
-                                sContainerName(uUnit), sAttr ));
-    if ( strncmp( sAttr, "connect", 7 ) == 0 )
-        VP0(( "\t-- 'connectX' is used for residues, e.g. %s.1\n",
-                                                sContainerName(uUnit) ));
-    return;
-
-DONE:
     CDU(uUnit);
 
+}
+
+OBJEKT
+oUnitGetAttribute( UNIT uUnit, STRING sAttr)
+{
+OBJEKT  oResult = NULL;
+
+    if ( strcasecmp( sAttr, "head" ) == 0 ) {
+        oResult = (OBJEKT)aUnitHead(uUnit);
+    } else if ( strcmp( sAttr, "tail" ) == 0 ) {
+        oResult = (OBJEKT)aUnitTail(uUnit);
+    } else if ( strcasecmp( sAttr, "box" ) == 0 ) {
+        VECTOR v = { uUnit->dXWidth, uUnit->dYWidth, uUnit->dYWidth};
+        oResult = CreateAssocVector(v);
+    } else if ( strcasecmp( sAttr, "box.x" ) == 0 ) {
+        oResult = (OBJEKT)oCreate(ODOUBLEid);
+        ODoubleSet((ODOUBLE)oResult, uUnit->dXWidth);
+    } else if ( strcasecmp( sAttr, "box.y" ) == 0 ) {
+        oResult = (OBJEKT)oCreate(ODOUBLEid);
+        ODoubleSet((ODOUBLE)oResult, uUnit->dYWidth);
+    } else if ( strcasecmp( sAttr, "box.z" ) == 0 ) {
+        oResult = (OBJEKT)oCreate(ODOUBLEid);
+        ODoubleSet((ODOUBLE)oResult, uUnit->dZWidth);
+    } else if ( strcasecmp( sAttr, "cap" ) == 0 ) {
+        oResult = CreateAssocVector(uUnit->vCapOrigin);
+    } else if ( strcasecmp( sAttr, "cap.x" ) == 0 ) {
+        oResult = (OBJEKT)oCreate(ODOUBLEid);
+        ODoubleSet((ODOUBLE)oResult, dVX(&(uUnit->vCapOrigin)));
+    } else if ( strcasecmp( sAttr, "cap.y" ) == 0 ) {
+        oResult = (OBJEKT)oCreate(ODOUBLEid);
+        ODoubleSet((ODOUBLE)oResult, dVY(&(uUnit->vCapOrigin)));
+    } else if ( strcasecmp( sAttr, "cap.z" ) == 0 ) {
+        oResult = (OBJEKT)oCreate(ODOUBLEid);
+        ODoubleSet((ODOUBLE)oResult, dVZ(&(uUnit->vCapOrigin)));
+    } else if ( strcasecmp( sAttr, "cap.r" ) == 0 ) {
+        oResult = (OBJEKT)oCreate(ODOUBLEid);
+        ODoubleSet((ODOUBLE)oResult, uUnit->dCapRadius);
+    } else if ( strcasecmp( sAttr, "pertcharge" ) == 0) {
+        double dCharge, dPertCharge;
+        ContainerTotalCharge(CONTAINER_from(uUnit), &dCharge, &dPertCharge );
+        oResult = (OBJEKT)oCreate(ODOUBLEid);
+        ODoubleSet( (ODOUBLE)oResult, dPertCharge);
+    } else if ( strcasecmp( sAttr, "charge" ) == 0) {
+        double dCharge, dPertCharge;
+        ContainerTotalCharge(CONTAINER_from(uUnit), &dCharge, &dPertCharge );
+        oResult = (OBJEKT)oCreate(ODOUBLEid);
+        ODoubleSet( (ODOUBLE)oResult, dCharge);
+    } else if ( strcasecmp( sAttr, "name" ) == 0 ) {
+        oResult = (OBJEKT)oCreate(OSTRINGid);
+        OStringDefine( (OSTRING)oResult, sContainerName( uUnit ) );
+    } else if ( strcasecmp( sAttr, "description" ) == 0 ) {
+        oResult = (OBJEKT)oCreate(OSTRINGid);
+        OStringDefine( (OSTRING)oResult, sUnitDescription( uUnit ) );
+    } else {
+        VPFATALEXIT("%s: %s is a non-existent attribute for a unit.\n"
+                "\tUnit attributes: head, tail, restype, box, cap, name\n",
+                                    sContainerName(uUnit), sAttr );
+    }
+    return oResult;
 }
 
 
@@ -1632,19 +1613,20 @@ DONE:
  *      Author: Christian Schafmeister (1991)
  *
  *      Create a new ATOM group within the UNIT.
- *      Return TRUE if the group was created.
+ *      Return true if the group was created.
  */
-BOOL
+bool
 bUnitGroupCreate( UNIT uUnit, char *cPName )
 {
 LIST    lAtoms;
 
     if ( yPDictionaryFind( uUnit->dAtomGroups, cPName ) ) {
-        return(FALSE);
+        return false;
     }
     lAtoms = (LIST)oCreate(LISTid);
-    DictionaryAdd( uUnit->dAtomGroups, cPName, (GENP)lAtoms );
-    return(TRUE);
+    lAtoms->bFreeChildren=true;
+    DictionaryAdd( uUnit->dAtomGroups, cPName, (GENP)lAtoms );  // GENP not ref counted
+    return true;
 }
 
 
@@ -1662,7 +1644,7 @@ lUnitGroup( UNIT uUnit, char *sGroup )
 LIST    lGroup;
 
     lGroup = (LIST)yPDictionaryFind( uUnit->dAtomGroups, sGroup );
-    return(lGroup);
+    return lGroup;
 }
 
 
@@ -1674,17 +1656,17 @@ LIST    lGroup;
  *      Author: Christian Schafmeister (1991)
  *
  *      Add an ATOM to the group.
- *      Return FALSE if the group does not exist.
+ *      Return false if the group does not exist.
  */
-BOOL
+bool
 bUnitGroupAddAtom( UNIT uUnit, char *sGroup, ATOM aAtom )
 {
 LIST    lGroup;
 
     lGroup = (LIST)yPDictionaryFind( uUnit->dAtomGroups, sGroup );
-    if ( lGroup == NULL ) return(FALSE);
+    if ( lGroup == NULL ) return false;
     ListAddUnique( lGroup, (GENP)aAtom );
-    return(TRUE);
+    return true;
 }
 
 
@@ -1695,22 +1677,22 @@ LIST    lGroup;
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      Set bFound to TRUE if the ATOM was found, otherwise FALSE.
- *      Return TRUE if the group exists.
+ *      Set bFound to true if the ATOM was found, otherwise false.
+ *      Return true if the group exists.
  */
-BOOL
-bUnitGroupFindAtom( UNIT uUnit, char *sGroup, ATOM aAtom, BOOL *bPFound )
+bool
+bUnitGroupFindAtom( UNIT uUnit, char *sGroup, ATOM aAtom, bool *bPFound )
 {
 LIST    lAtoms;
 
     lAtoms = (LIST)yPDictionaryFind( uUnit->dAtomGroups, sGroup );
-    if ( lAtoms == NULL ) return(FALSE);
+    if ( lAtoms == NULL ) return false;
 
     if ( bListContains( lAtoms, (GENP)aAtom ) ) 
-        *bPFound = TRUE;
-    else                                  *bPFound = FALSE;
+        *bPFound = true;
+    else                                  *bPFound = false;
     
-    return(TRUE);
+    return true;
 }
 
 
@@ -1721,18 +1703,18 @@ LIST    lAtoms;
  *      Author: Christian Schafmeister (1991)
  *
  *      Remove the ATOM from the group.
- *      Return FALSE if the group does not exist.
+ *      Return false if the group does not exist.
  */
-BOOL
+bool
 bUnitGroupRemoveAtom( UNIT uUnit, char *sGroup, ATOM aAtom )
 {
 LIST    lAtoms;
 
     lAtoms = (LIST)yPDictionaryFind( uUnit->dAtomGroups, sGroup );
-    if ( lAtoms == NULL ) return(FALSE);
+    if ( lAtoms == NULL ) return false;
 
-    bListRemove( lAtoms, (GENP)aAtom );
-    return(TRUE);
+    bListRemove( lAtoms, OBJEKT_from(aAtom) );
+    return true;
 }
 
 
@@ -1744,17 +1726,17 @@ LIST    lAtoms;
  *      Author: Christian Schafmeister (1991)
  *
  *      Destroy the group.
- *      Return TRUE if the group existed, otherwise FALSE.
+ *      Return true if the group existed, otherwise false.
  */
-BOOL
+bool
 bUnitGroupDestroy( UNIT uUnit, char *sGroup )
 {
 LIST    lAtoms;
 
     lAtoms = (LIST)yPDictionaryDelete( uUnit->dAtomGroups, sGroup );
-    if ( lAtoms == NULL ) return(FALSE);
+    if ( lAtoms == NULL ) return false;
     Destroy((OBJEKT *) &lAtoms );
-    return(TRUE);
+    return true;
 }
     
  
@@ -1784,7 +1766,7 @@ double          dLen;
 STRING          sTemp1, sTemp2;
 VECTOR          vVector;
 double          dCharge, dPertCharge, dFrac, dAbs;
-BOOL            bPert;
+bool            bPert;
 
 
     /* Check to make sure that all bond lengths are between MAXBONDLEN and */
@@ -1802,11 +1784,11 @@ BOOL            bPert;
 		 strcmp( sAtomName( aAtom2 ), "EPW" ) == 0 ) {
 	      /* Lone pair, ignore it  */
 	    } else {
-            VPWARN(( "There is a bond of %.3lf angstroms between %s and %s atoms:"
+            VPWARN("There is a bond of %.3lf angstroms between %s and %s atoms:"
                     "\n-------  %s and %s\n",
                     dLen, sAtomName( aAtom1 ), sAtomName( aAtom2 ),
-                    sContainerFullDescriptor( (CONTAINER)aAtom1, sTemp1 ),
-                    sContainerFullDescriptor( (CONTAINER)aAtom2, sTemp2 ) ));
+                    sContainerFullDescriptor( CONTAINER_from(aAtom1), sTemp1 ),
+                    sContainerFullDescriptor( CONTAINER_from(aAtom2), sTemp2 ) );
 	    }
         }
     }
@@ -1815,11 +1797,11 @@ BOOL            bPert;
      *  note whether any perturbation is involved
      */
 
-    bPert = FALSE;
+    bPert = false;
     lAtoms = lLoop( (OBJEKT)uUnit, ATOMS );
     while ( (aAtom1 = (ATOM)oNext(&lAtoms)) ) {
         if ( bAtomPerturbed( aAtom1 ) ) {
-            bPert = TRUE;
+            bPert = true;
             break;
         }
     }
@@ -1827,39 +1809,39 @@ BOOL            bPert;
                 /* Flag a warning if the charge is not integral */
                 /* Flag a warning if the charge is not zero */
 
-    ContainerTotalCharge( (CONTAINER)uUnit, &dCharge, &dPertCharge );
+    ContainerTotalCharge( CONTAINER_from(uUnit), &dCharge, &dPertCharge );
 
     dAbs = fabs(dCharge);
     dFrac = fabs( dAbs - (double)(int)(dAbs+0.5) );
     if ( dFrac > 0.01 ) {
-        VPWARN(( "The unperturbed charge of the unit (%lf) is not integral.\n",
-                dCharge ));
+        VPWARN("The unperturbed charge of the unit (%lf) is not integral.\n",
+                dCharge );
         (*iPWarnings)++;
     }
     if ( fabs(dCharge) > 0.01 ) {
-        VPWARN(( "The unperturbed charge of the unit (%lf) is not zero.\n",
-                dCharge ));
+        VPWARN("The unperturbed charge of the unit (%lf) is not zero.\n",
+                dCharge );
         (*iPWarnings)++;
     }
-    if ( bPert == TRUE ) {
+    if ( bPert ) {
         dAbs = fabs(dCharge + dPertCharge);
         dFrac = fabs( dAbs - (double)(int)(dAbs+0.5) );
         if ( dFrac > 0.01 ) {
-            VPWARN(( "The perturbed charge (%lf) is not integral.\n",
-                    (dCharge+dPertCharge) ));
+            VPWARN("The perturbed charge (%lf) is not integral.\n",
+                    (dCharge+dPertCharge) );
             (*iPWarnings)++;
         }
 
         if ( fabs(dCharge+dPertCharge) > 0.01 ) {
-            VPWARN(( "The perturbed charge (%lf) is not zero.\n",
-                    (dCharge+dPertCharge) ));
+            VPWARN("The perturbed charge (%lf) is not zero.\n",
+                    (dCharge+dPertCharge) );
             (*iPWarnings)++;
         }
     }
                 /* Check the contents */
 
     lContents = lLoop( (OBJEKT)uUnit, DIRECTCONTENTS );
-    while ( (cCont = (CONTAINER)oNext(&lContents)) ) {
+    while ( (cCont = CONTAINER_from(oNext(&lContents))) ) {
         ContainerCheck( cCont, iPErrors, iPWarnings );
     }
 }
@@ -1880,12 +1862,12 @@ BOOL            bPert;
 void
 UnitCheckForParms( UNIT uUnit, PARMLIB plParms, PARMSET psParmSet )
 {
-    // VP0(("what check returns %d\n", iVarArrayElementCount(uUnit->vaAtoms))); //NewTdebug
-    if ( zbUnitParmsMissing( uUnit, plParms) == TRUE ) {
+    // VP0("what check returns %d\n", iVarArrayElementCount(uUnit->vaAtoms)); //NewTdebug
+    if ( zbUnitParmsMissing( uUnit, plParms) ) {
     
-        VPWARN(( "There are missing parameters.\n" ));
+        VPWARN("There are missing parameters.\n" );
         if ( psParmSet ) {
-            VP0(( "Missing parameters have been added to the PARMSET.\n" ));
+            VP0("Missing parameters have been added to the PARMSET.\n" );
         }
     }
 }
@@ -1915,27 +1897,27 @@ double  dXMax, dYMax, dZMax;
     while ( (aAtom = (ATOM)oNext( &lAtoms ))) {
         if ( dXMin > dVX( &(vAtomPosition( aAtom )))) {
             dXMin = dVX( &(vAtomPosition( aAtom )));
-            MESSAGE(( "Min X Value:  %4.2lf\n", dXMin ));
+            MESSAGE("Min X Value:  %4.2lf\n", dXMin );
         }
         if ( dYMin > dVY( &(vAtomPosition( aAtom )))) {
             dYMin = dVY( &(vAtomPosition( aAtom )));
-            MESSAGE(( "Min Y Value:  %4.2lf\n", dYMin ));
+            MESSAGE("Min Y Value:  %4.2lf\n", dYMin );
         }
         if ( dZMin > dVZ( &(vAtomPosition( aAtom )))) {
             dZMin = dVZ( &(vAtomPosition( aAtom )));
-            MESSAGE(( "Min Z Value:  %4.2lf\n", dZMin ));
+            MESSAGE("Min Z Value:  %4.2lf\n", dZMin );
         }
         if ( dXMax < dVX( &(vAtomPosition( aAtom )))) {
            dXMax = dVX( &(vAtomPosition( aAtom )));
-           MESSAGE(( "Max X Value:  %4.2lf\n", dXMax ));
+           MESSAGE("Max X Value:  %4.2lf\n", dXMax );
         }
         if ( dYMax < dVY( &(vAtomPosition( aAtom )))) {
             dYMax = dVY( &(vAtomPosition( aAtom )));
-            MESSAGE(( "Max Y Value:  %4.2lf\n", dYMax ));
+            MESSAGE("Max Y Value:  %4.2lf\n", dYMax );
         }
         if ( dZMax < dVZ( &(vAtomPosition( aAtom )))) {
             dZMax = dVZ( &(vAtomPosition( aAtom )));
-            MESSAGE(( "Max Z Value:  %4.2lf\n", dZMax ));
+            MESSAGE("Max Z Value:  %4.2lf\n", dZMax );
         }
     }
     VectorDef( vPLower, dXMin, dYMin, dZMin );
@@ -1943,19 +1925,76 @@ double  dXMax, dYMax, dZMax;
 
 }
 
-// NewT
-/*
-void UnitSaveC4Type(UNIT uUnit, char *sA, char *sB, double daC4Type)
-{
-    VP0(("what unit passed %s %s %f %d\n", sA, sB, daC4Type, iVarArrayElementCount(uUnit->vaAtoms)));
-     
-    for (int i = 0; i < iVarArrayElementCount(uUnit->vaAtoms); i++)
-    {
-        VP0(("Atom type found!!!\n"));
-        if (! strcmp( sAtomType(PVAI(uUnit->vaAtoms, SAVEATOMt, i)->aAtom), sA ))
-        {
-            VP0(("Atom type found!!!\n"));
+
+int
+iUnitLabelMolecules(UNIT uUnit) {
+    RESIDUE rRes;
+    ATOM    aAtom;
+    int     iAtomCount=0, iResidueCount=0, iMolecule=0;
+
+    /* Clear the ATOMTOUCHED flag on all the ATOMs for molecule labelling */
+    /* Also clear the imaging atom flag which will be updated */
+    LOOPOVERALL(uUnit,ATOMS,aAtom,lAtoms) {
+      AtomSetSeenId(aAtom, -1);
+      AtomResetFlags(aAtom, ATOMTOUCHED|RESIDUEIMAGEATOM );
+      iAtomCount++;
+    }
+    uUnit->iAtomCount = iAtomCount;
+
+    /* Loop through solvent RESIDUEs and:
+     * 1) Count them
+     *      Normally iResidueCount == iCollectionSize(cContainerContents(uUnit)))
+     *      but leap allows container abuse, and it can contain anything.
+     * 2) set the temp flag saying if they are in the cap or not
+     * 3) label all molecule groups.
+     *     ==> This is repeated in zUnitIOFindAndCountMolecules()
+     *     ==> but must be repeated after residue ordering
+     *     TODO: zUnitIOFindAndCountMolecules can use labels instead
+     *     of repeating the full spanning tree search
+     * 4) set image atom flag if present; only valid if solvent residue
+    */
+    iAtomCount = 0;
+    LOOPOVERALL(uUnit,DIRECTCONTENTSBYSEQNUM,rRes,lResidues) {
+        iResidueCount++;
+        if (cResidueType(rRes) == RESTYPESOLVENT) {
+            if (bUnitCapContainsContainer(uUnit, CONTAINER_from(rRes)))
+                ResidueSetFlags(rRes, RESIDUEINCAP);
+            else
+                ResidueResetFlags(rRes, RESIDUEINCAP);
+            if (aResidueImagingAtom(rRes))
+                AtomSetFlags(aResidueImagingAtom(rRes),RESIDUEIMAGEATOM);
+        }
+        /* Search for the next RESIDUE whose first ATOM has not */
+        /* been touched */
+        aAtom = ATOM_from(oContainerFirstObject(rRes));
+        if (bAtomFlagsSet(aAtom, ATOMTOUCHED)) continue;
+        iMolecule++; // increment first: molecule index is 1-based
+
+        /* Touch all of the ATOMs within the molecule that */
+        /* contains the current RESIDUE */
+        LOOPOVERALL(aAtom,SPANNINGTREE,aAtom,lSpanning) {
+            AtomSetFlags(aAtom, ATOMTOUCHED);
+            iAtomCount++;
+            CONTAINER cParent = cContainerWithin(aAtom);
+            if (iObjectType(cParent) == RESIDUEid)
+                RESIDUE_from(cParent)->iMolecule = iMolecule;
         }
     }
-    
-}*/
+
+    if (iAtomCount != uUnit->iAtomCount) {
+        VPWARN("Found %d atoms disconnected from their residue\n", // FIXME: Missed if they are in atom position 1
+               uUnit->iAtomCount - iAtomCount);
+        LOOPOVERALL(uUnit,ATOMS,aAtom,lAtoms) {
+            if (!bAtomFlagsSet(aAtom, ATOMTOUCHED)) {
+                STRING sTemp;
+                VP0("%s\n",sFullDescriptor(aAtom,sTemp));
+            }
+        }
+    }
+    uUnit->iMoleculeCount = iMolecule;
+    uUnit->iResidueCount = iResidueCount;
+    ContainerResetAllAtomsFlags(CONTAINER_from(uUnit), ATOMTOUCHED);
+
+    return iResidueCount;
+}
+

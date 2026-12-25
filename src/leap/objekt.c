@@ -2,22 +2,6 @@
  *      File: object.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -66,13 +50,18 @@
 
 #include        "classes.h"
 
-
-
-
 #define DEFAULTSIZE     -1
 
+KLASSt GkTObjekt = { "OBJEKT", NULL };
 
-
+OBJEKT
+oObjectCreate(void)
+{
+OBJEKT  o;
+    PRINTF("A raw OBJEKT is being created!!\n" );
+    o = (OBJEKT)MALLOC(sizeof(OBJEKTt) );
+    return o;
+}
 
 /*
  *      oCreateSize
@@ -92,8 +81,7 @@ OBJEKT  o;
     switch ( iType ) {
     
         case OBJEKTid:
-            PRINTF(( "A raw OBJEKT is being created!!\n" ));
-            MALLOC( o, OBJEKT, sizeof(OBJEKTt) );
+            o = oObjectCreate();
             break;
 
         case ASSOCid:
@@ -113,12 +101,12 @@ OBJEKT  o;
             break;
 
         case COLLECTIONid:   
-            case LISTid:
+        case LISTid:
             o = (OBJEKT)cCollectionCreate(iType);
             break;
             
         case BYTEARRAYid:
-            o = (OBJEKT)baByteArrayCreate( iSize );
+            o = (OBJEKT)baByteArrayCreate(iSize);
             break;
             
         case ATOMid:
@@ -138,16 +126,19 @@ OBJEKT  o;
             break;
                     
         default:
-            DFATAL( ("Unknown object type=%d being created with size %d!", iType,
-                        iSize ) );
+            DFATAL("Unknown object type=%d being created with size %d!", iType,
+                        iSize );
             break;
     }
     
         /* Define the type. */
         
     o->cObjType = iType;
-    o->iReferences = 1;    
-    return(o);
+#ifdef DEBUG
+    o->PKlass = (GENP)&GkTObjekt;
+#endif
+    o->iReferences = 1;
+    return o;
 }
 
 
@@ -171,7 +162,7 @@ OBJEKT  o;
 
     o = oCreateSize( iType, DEFAULTSIZE );
                 
-    return(o);
+    return o;
 }
 
 
@@ -198,11 +189,11 @@ Destroy( OBJEKT  *oPObject )
     if ( *oPObject == NULL ) 
 	return;
 
-    MESSAGE(( "Destroying object: %c\n", iObjectType(*oPObject) ));
+    MESSAGE("Destroying object: %c\n", iObjectType(*oPObject) );
 
     switch ( iObjectType(*oPObject) ) {
         case OBJEKTid:
-            PRINTF(( "A raw OBJEKT is being destroyed!" ));
+            PRINTF( "A raw OBJEKT is being destroyed!" );
             FREE( *oPObject );
             break;
 
@@ -248,9 +239,9 @@ Destroy( OBJEKT  *oPObject )
             break;
             
         default:
-            DFATAL(("Unknown object type=%c/%d addr %p being destroyed!", 
+            DFATAL("Unknown object type=%c/%d addr %p being destroyed!", 
 		iObjectType(*oPObject), iObjectType(*oPObject),
-		*oPObject ));
+		(void*)*oPObject );
             break;
     }
     
@@ -277,7 +268,7 @@ OBJEKT	oNew;
 
 		/* First duplicate the OBJEKT */
 
-    MESSAGE( ("copying type %s\n", sObjectType(oCur) ));
+    MESSAGE("copying type %s\n", sObjectType(oCur) );
 
     oNew = oObjectDuplicate(oCur);
 
@@ -301,14 +292,14 @@ OBJEKT	oNew;
         case PARMSETid:
             break;
         default:
-            VP0( ("Unknown object type=%s being copied!",
-                 sObjectType(oCur)) );
+            VP0("Unknown object type=%s being copied!",
+                 sObjectType(oCur) );
 	    Destroy( &oNew );
-	    return(NULL);
+	    return NULL;
             break;
     }
 
-    return(oNew);
+    return oNew;
 }
 	
 
@@ -332,13 +323,13 @@ Describe( OBJEKT oObject )
 {
 
     if ( oObject == NULL ) {
-        VP0(( "--NULL--\n" ));
+        VP0("--NULL--\n" );
         return;
     }
 
     switch ( iObjectType(oObject) ) {
         case OBJEKTid:
-            VP0(( "OBJEKT\n" ));
+            VP0("OBJEKT\n" );
             break;
             
         case ASSOCid:
@@ -383,8 +374,8 @@ Describe( OBJEKT oObject )
             break;
             
         default:
-            DFATAL( ("Unknown object id=%c being described!",
-                 iObjectType(oObject)) );
+            DFATAL("Unknown object id=%c being described!",
+                 iObjectType(oObject) );
             break;
     }
     
@@ -397,11 +388,11 @@ Describe( OBJEKT oObject )
  *
  *	Author:	Christian Schafmeister (1991)
  *
- *      Return TRUE if the object has iClass as one of
+ *      Return true if the object has iClass as one of
  *      its superclasses.
  *      The ENTIRE class structure has to be represented here.
  */
-BOOL
+bool
 bObjectInClass( OBJEKT oObject, int iClass )
 {
 int             iObjClass;
@@ -409,83 +400,84 @@ int             iObjClass;
     iObjClass = iObjectType(oObject);
     
     switch ( iClass ) {
-        case OBJEKTid:
-            return(TRUE);
-        case ASSOCid:
-            if ( iObjClass==ASSOCid ) return(TRUE);
-            break;
-        case OINTEGERid:
-            if ( iObjClass==OINTEGERid ) return(TRUE);
-            break;
-        case ODOUBLEid:
-            if ( iObjClass==ODOUBLEid ) return(TRUE);
-            break;
-        case OSTRINGid:
-            if ( iObjClass==OSTRINGid ) return(TRUE);
-            break;
-        case BYTEARRAYid:
-            if ( iObjClass==BYTEARRAYid ) return(TRUE);
-            break;
-        case COLLECTIONid:
-            switch ( iObjClass ) {
-                case COLLECTIONid:
-                case LISTid:
-                    return(TRUE);
-            }
-            break;
-        case LISTid:
-            switch ( iObjClass ) {
-                case LISTid:
-                    return(TRUE);
-            }
-            break;
-        case CONTAINERid:
+        case CONTAINERid: // common case
             switch ( iObjClass ) {
                 case ATOMid:
                 case RESIDUEid:
                 case UNITid:
                 case MOLECULEid:
                 case CONTAINERid:
-                    return(TRUE);
+                    return true;
+            }
+            break;
+        case OBJEKTid:
+            return true;
+        case ASSOCid:
+            if ( iObjClass==ASSOCid ) return true;
+            break;
+        case OINTEGERid:
+            if ( iObjClass==OINTEGERid ) return true;
+            break;
+        case ODOUBLEid:
+            if ( iObjClass==ODOUBLEid ) return true;
+            break;
+        case OSTRINGid:
+            if ( iObjClass==OSTRINGid ) return true;
+            break;
+        case BYTEARRAYid:
+            if ( iObjClass==BYTEARRAYid ) return true;
+            break;
+        case COLLECTIONid:
+            switch ( iObjClass ) {
+                case COLLECTIONid:
+                case LISTid:
+                    return true;
+            }
+            break;
+        case LISTid:
+            switch ( iObjClass ) {
+                case LISTid:
+                    return true;
             }
             break;
         case UNITid:
             switch ( iObjClass ) {
                 case UNITid:
-                    return(TRUE);
+                    return true;
             }
             break;
         case MOLECULEid:
             switch ( iObjClass ) {
                 case MOLECULEid:
-                    return(TRUE);
+                    return true;
             }
             break;
         case RESIDUEid:
             switch ( iObjClass ) {
                 case RESIDUEid:
-                    return(TRUE);
+                    return true;
             }
             break;
         case ATOMid:
             switch ( iObjClass ) {
                 case ATOMid:
-                    return(TRUE);
+                    return true;
             }
             break;
         case INTERNALid:
             switch ( iObjClass ) {
                 case INTERNALid:
-                    return(TRUE);
+                    return true;
             }
             break;
         case PARMSETid:
             switch ( iObjClass ) {
                 case PARMSETid:
-                    return(TRUE);
+                    return true;
             }
     }
-    return(FALSE);
+    MESSAGE("Object type %c is not in class %c\n",iObjClass,iClass);
+    return false;
 }
           
             
@@ -527,7 +519,7 @@ OBJEKT  o;
             break;
             
         case OBJEKTid:
-            DFATAL( ( "A raw OBJEKT is being duplicated!!" ) );
+            DFATAL("A raw OBJEKT is being duplicated!!" );
             break;
  
         case OINTEGERid:
@@ -552,13 +544,13 @@ OBJEKT  o;
             
             
         default:
-            DFATAL( ("Unknown object id=%c being duplicated", 
-                        iObjectType(oOld) ) );
+            DFATAL("Unknown object id=%c being duplicated", 
+                        iObjectType(oOld) );
             break;
     }
     o->iReferences = 1;
     
-    return(o);
+    return o;
 }
 
 
@@ -575,23 +567,23 @@ sObjectIndexType( int iType )
 {
 
     switch ( iType ) {
-        case OBJEKTid:          return("Object");
-        case UNITid:            return("Unit");
-        case MOLECULEid:        return("Molecule");
-        case RESIDUEid:         return("Residue");
-        case ATOMid:            return("Atom");
-        case ASSOCid:           return("Association");
-        case COLLECTIONid:      return("Collection");
-        case LISTid:            return("List");
-        case BYTEARRAYid:       return("ByteArray");
-        case INTERNALid:        return("Internal");
-        case PARMSETid:         return("ParameterSet");
-        case OSTRINGid:         return("String");
-        case ODOUBLEid:         return("Double");
-        case OINTEGERid:        return("Integer");
-        default: return("?? Unknown type ??");
+        case OBJEKTid:          return "Object";
+        case UNITid:            return "Unit";
+        case MOLECULEid:        return "Molecule";
+        case RESIDUEid:         return "Residue";
+        case ATOMid:            return "Atom";
+        case ASSOCid:           return "Association";
+        case COLLECTIONid:      return "Collection";
+        case LISTid:            return "List";
+        case BYTEARRAYid:       return "ByteArray";
+        case INTERNALid:        return "Internal";
+        case PARMSETid:         return "ParameterSet";
+        case OSTRINGid:         return "String";
+        case ODOUBLEid:         return "Double";
+        case OINTEGERid:        return "Integer";
+        default: return "?? Unknown type ??";
     }
-    return("?? Unknown type ??");	/* for lint */
+    return "?? Unknown type ??";	/* for lint */
 }
 
 
@@ -606,7 +598,7 @@ sObjectIndexType( int iType )
 char *
 sObjectType( OBJEKT oObj )
 {
-    return(sObjectIndexType(iObjectType(oObj)));
+    return sObjectIndexType(iObjectType(oObj));
 }
 
 
@@ -616,16 +608,16 @@ sObjectType( OBJEKT oObj )
  *
  *	Author:	Christian Schafmeister (1991)
  *
- *      Check the type of the argument, print an error and return FALSE
+ *      Check the type of the argument, print an error and return false
  *      if it is not the correct type.
  */
-BOOL
+bool
 bObjektWarnType( OBJEKT oObj, int iType )
 {
 
-    if ( iObjectType(oObj) == iType ) return(TRUE);
-    VP0(( "The value must be of the type: %s\n", sObjectIndexType(iType) ));
-    return(FALSE);
+    if ( iObjectType(oObj) == iType ) return true;
+    VP0("The value must be of the type: %s\n", sObjectIndexType(iType) );
+    return false;
 }
 
 

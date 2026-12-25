@@ -2,22 +2,6 @@
  *      File: collection.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -85,11 +69,11 @@ COLLECTION      cCollect;
             cCollect = (COLLECTION)lListCreate();
             break;
         default:
-            DFATAL( ("Unknown COLLECTION sub-class\n") );
+            DFATAL("Unknown COLLECTION sub-class\n");
             break;
     }
     
-    return(cCollect);
+    return cCollect;
 }
 
 
@@ -111,7 +95,7 @@ CollectionDestroy( COLLECTION *cPCollect )
             ListDestroy((LIST *)cPCollect);
             break;
         default:
-            DFATAL( ("Unknown COLLECTION sub-class\n") );
+            DFATAL("Unknown COLLECTION sub-class\n");
             break;
     }
 }
@@ -133,7 +117,7 @@ CollectionDescribe( COLLECTION cCollect )
             ListDescribe( (LIST)cCollect );
             break;
         default:
-            DFATAL( ("Unknown COLLECTION sub-class\n") );
+            DFATAL("Unknown COLLECTION sub-class\n");
             break;
     }
 }
@@ -159,10 +143,10 @@ GENP    PLoop;
             PLoop = (GENP)llListLoop( (LIST)cCollect );
             break;
         default:
-            DFATAL( ("Attempting to loop over invalid collection id: %d",
-                        iObjectType(cCollect) ) );
+            DFATAL("Attempting to loop over invalid collection id: %d",
+                        iObjectType(cCollect) );
     }
-    return(PLoop);
+    return PLoop;
 }
 
 
@@ -184,10 +168,10 @@ OBJEKT  oObj;
             oObj = oListNext((LISTLOOP *)PPNode);
             break;
         default:
-            DFATAL( ("Unknown COLLECTION sub-class\n") );
+            DFATAL("Unknown COLLECTION sub-class\n");
             break;
     }
-    return(oObj);
+    return oObj;
 }
 
 
@@ -215,10 +199,10 @@ COLLECTION      cNew;
             cNew = (COLLECTION) lListDuplicate((LIST)cCol);
             break;
         default:
-            DFATAL( ("Cannot duplicate unknown COLLECTION subclass id: %d",
-                        iObjectType(cCol) ) );
+            DFATAL("Cannot duplicate unknown COLLECTION subclass id: %d",
+                        iObjectType(cCol) );
             break;
     }
     
-    return(cNew);
+    return cNew;
 }

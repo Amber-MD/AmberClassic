@@ -2,22 +2,6 @@
  *      File: oString.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -88,14 +72,14 @@
  *      Create and initialize a new string.
  */
 OSTRING
-osOStringCreate()
+osOStringCreate(void)
 {
 OSTRING osNew;
 
-    MALLOC( osNew, OSTRING, sizeof(OSTRINGt) );
+    osNew = (OSTRING)MALLOC(sizeof(OSTRINGt) );
     osNew->iMaxLen = 0;
     osNew->sString = NULL;
-    return(osNew);
+    return osNew;
 }
 
 
@@ -133,7 +117,7 @@ OStringDestroy( OSTRING *osPStr )
 void
 OStringDescribe( OSTRING osStr )
 {
-    VP0(( "STRING (with no reference): '%s'\n", sOString(osStr) ));
+    VP0("STRING (with no reference): '%s'\n", sOString(osStr) );
 }
 
 
@@ -162,7 +146,7 @@ OStringCopy( OSTRING osDest, OSTRING osSrc )
  
     if ( osSrc->sString != NULL ) {
         if ( strlen(osSrc->sString) >0 ) {
-            MALLOC( osDest->sString, char*, strlen(osSrc->sString)+1 );
+            osDest->sString = (char*)MALLOC(strlen(osSrc->sString)+1 );
             osDest->iMaxLen = strlen(osSrc->sString)+1;
             strcpy( osDest->sString, osSrc->sString );
         }
@@ -196,7 +180,7 @@ OStringDefine( OSTRING osStr, char *sStr )
 
     if ( sStr != NULL ) {
         if ( strlen(sStr) != 0 ) {
-            MALLOC( osStr->sString, char*, strlen(sStr)+1 );
+            osStr->sString = (char*)MALLOC(strlen(sStr)+1 );
             strcpy( osStr->sString, sStr );
             osStr->iMaxLen = strlen(sStr)+1;
         }
@@ -231,7 +215,7 @@ int             iSize;
         /* Figure out how big the new string will have to be. */
 
     iSize = strlen( osA->sString ) + strlen( osB->sString ) + 1;
-    REALLOC( osA->sString, char*, osA->sString, iSize ); 
+    osA->sString = (char*)REALLOC(osA->sString,iSize ); 
     osA->iMaxLen = iSize;
     strcat( osA->sString, osB->sString );
 }
@@ -257,7 +241,7 @@ OSTRING osNew;
 
     osNew = (OSTRING)oCreate(OSTRINGid);
     OStringDefine( osNew, sOString(os) );
-    return(osNew);
+    return osNew;
 }
 
 

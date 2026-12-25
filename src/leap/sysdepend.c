@@ -2,22 +2,6 @@
  *      File: sysdepend.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -37,21 +21,14 @@
 
 	/*
 	 * Define some macros that make determining the system 
-	 */
-	/*
 	 * easier 
 	 */
 
 #include        <errno.h>
 #include	<signal.h>
-
 #include	<sys/types.h>
-
 #include	<sys/stat.h>
-
 #include	"basics.h"
-
-
 #include        <stdarg.h>
 #include        <stdlib.h>
 
@@ -62,49 +39,34 @@
  *      and writes output to an optional log file.
  */
 
-#define	MAXCHARSPERPRINTF	5000	/*
-					 * 5000 characters max 
-					 */
-static char SsOutputBuffer[MAXCHARSPERPRINTF];
-extern void myPrintString();
-
-
 
 /*
- *      myPrintf
+ *  myPrintf
  *
- *      If the verbosity level in GiVerbosityLevel is greater than the
- *      value GiVerbosity then print the message to stdout.
- *      If the log file GFLog is defined then write the output to
- *      GFLog regardless of verbosity level, unless the verbosity level
- *      is -1.
+ *  iVerbosity: message level; compared against GiVerbosityLevel inside
+ *              myPrintString so the global GiVerbosity is no longer needed.
  */
-
-void 
-myPrintf (char *fmt,...)
+void
+myPrintf(int iVerbosity, const char *fmt, ...)
 {
-	va_list args;
+    char        sBuf[MAXCHARSPERPRINTF];
+    va_list     args;
 
-	if (GfPrintStringCallback == NULL) {
-		DFATAL (("Illegal print string callback!"));
-	}
+    if (GfPrintStringCallback == NULL) {
+        DFATAL("Invalid print string callback!");
+    }
 
-	va_start (args, fmt);
+    va_start(args, fmt);
+    vsnprintf(sBuf, sizeof(sBuf), fmt, args);   /* bounded — no overflow */
+    va_end(args);
 
-	vsprintf (SsOutputBuffer, fmt, args);
-	myPrintString (SsOutputBuffer);
+    myPrintString(sBuf, iVerbosity);
 
-	/*
-	 * Flush the file constantly so that we are sure 
-	 * that if the program crashes it will contain 
-	 * the session 
-	 */
-
-	if (GfLog != NULL)
-		fflush (GfLog);
-
-	va_end( args );
+    /* Flush log constantly so crashes don't lose the session */
+    if (GfLog != NULL)
+        fflush(GfLog);
 }
+
 
 /*
  *    SysdependDirectoryList
@@ -136,7 +98,7 @@ SysdependDirectoryList( char *cPPath, STRING *saPNames[], int *iPNumber)
   HANDLE findHandle;
 
   if ((findHandle = FindFirstFile(pathWithSuffix, &findData)) == INVALID_HANDLE_VALUE) {
-	VPFATALEXIT(("FindFirstFile(%s): %s\n", cPPath, strerror(errno) ));
+	VPFATALEXIT("FindFirstFile(%s): %s\n", cPPath, strerror(errno) );
     	*iPNumber = 0;
     	return;
   }
@@ -156,7 +118,7 @@ SysdependDirectoryList( char *cPPath, STRING *saPNames[], int *iPNumber)
   FindClose(findHandle);
   findHandle = FindFirstFile(pathWithSuffix, &findData);
 
-  MALLOC ((*saPNames), STRING *, sizeof (STRING) * fileCount);
+  (*saPNames) = (STRING *)MALLOC(sizeof (STRING) * fileCount);
 
   int index = 0;
 
@@ -185,7 +147,7 @@ SysdependDirectoryList( char *cPPath, STRING *saPNames[], int *iPNumber)
   int iNumber, i;
 
   if ((dp = opendir(cPPath)) == NULL) {
-	VPFATALEXIT(("opendir(%s): %s\n", cPPath, strerror(errno) ));
+	VPFATALEXIT("opendir(%s): %s\n", cPPath, strerror(errno) );
     	*iPNumber = 0;
     	return;
   }
@@ -199,7 +161,7 @@ SysdependDirectoryList( char *cPPath, STRING *saPNames[], int *iPNumber)
 
   rewinddir(dp);
 
-  MALLOC ((*saPNames), STRING *, sizeof (STRING) * iNumber);
+  (*saPNames) = (STRING *)MALLOC(sizeof (STRING) * iNumber);
 
   i = 0;
   while ((namelist = readdir(dp)) != NULL) {
@@ -222,12 +184,12 @@ SysdependDirectoryList( char *cPPath, STRING *saPNames[], int *iPNumber)
 
   iNumber = scandir (cPPath, &namelist, NULL, NULL);
   if (iNumber == -1) {
-	VPFATALEXIT(("scandir(%s): %s\n", cPPath, strerror(errno) ));
+	VPFATALEXIT("scandir(%s): %s\n", cPPath, strerror(errno) );
     	*iPNumber = 0;
     	return;
   }
 
-  MALLOC ((*saPNames), STRING *, sizeof (STRING) * iNumber);
+  (*saPNames) = (STRING *)MALLOC(sizeof (STRING) * iNumber);
   for (i = 0; i < iNumber; i++) {
     (void) strcpy ((char*)((*saPNames)[i]), (char*)(namelist[i]->d_name));
     FREE(namelist[i]);
@@ -269,7 +231,7 @@ fsSysdependFileStatus (char *cPName)
 
     fsStatus.iSize = buf.st_size;
   }
-  return(fsStatus);
+  return fsStatus;
 }
 
 
@@ -297,10 +259,10 @@ SysdependCurrentWorkingDirectory (STRING sPath)
 #endif
 
   if (cPResult == NULL) {
-    DFATAL (("Could not get working path\n"));
+    DFATAL("Could not get working path\n");
   }
   if (strlen (caPath) > sizeof (STRING)) {
-    DFATAL (("Path name %s is too long!", caPath));
+    DFATAL("Path name %s is too long!", caPath);
   }
   strcpy (sPath, caPath);
   strcat (sPath, "/");

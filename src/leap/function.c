@@ -2,22 +2,6 @@
  *	File:	function.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -66,7 +50,7 @@ FUNCTIONt	fFunction;
     fFunction.iStart = iStart;
     fFunction.iStop = iStop;
     strcpy( fFunction.sFunction, sFunction );
-    fFunction.bPrint = FALSE;
+    fFunction.bPrint = false;
 
     if ( GvaFunctions == NULL ) {
 	GvaFunctions = vaVarArrayCreate( sizeof(FUNCTIONt) );
@@ -93,12 +77,12 @@ FUNCTIONt	*fPFunc;
     for ( iCur = 0; iCur<iVarArrayElementCount(GvaFunctions); iCur++ ) {
 	if ( fPFunc->iStart <= iLine && iLine <= fPFunc->iStop ) {
 	    if ( strcmp( sFilename, fPFunc->sFilename ) == 0 ) {
-		return(iCur);
+		return iCur;
 	    }
 	}
 	fPFunc++;
     }
-    return(NO_FUNCTION);
+    return NO_FUNCTION;
 }
 
 
@@ -118,11 +102,11 @@ FUNCTIONt	*fPFunc;
     fPFunc = PVAI(GvaFunctions,FUNCTIONt,0);
     for ( iCur = 0; iCur<iVarArrayElementCount(GvaFunctions); iCur++ ) {
 	if ( strcmp( sFunction, fPFunc->sFunction ) == 0 ) {
-	    return(iCur);
+	    return iCur;
 	}
 	fPFunc++;
     }
-    DFATAL(( "Cannot find function: %s\n", sFunction ));
+    DFATAL("Cannot find function: %s\n", sFunction );
 }
 
 
@@ -163,10 +147,10 @@ int		i;
 
     for ( i=0; i<iVarArrayElementCount(GvaFiles); i++ ) {
 	if ( strcmp( sFilename, PVAI(GvaFiles,STRING,i) ) == 0 ) {
-	    return(i);
+	    return i;
 	}
     }
-    return(NO_FUNCTION);
+    return NO_FUNCTION;
 }
 
 

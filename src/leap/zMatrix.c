@@ -2,22 +2,6 @@
  *      File:   zMatrix.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -39,6 +23,7 @@
 
 
 #include	"basics.h"
+#include	"defaults.h"
 
 #include        "vector.h"
 #include        "matrix.h"
@@ -50,7 +35,7 @@
 VECTOR	vXAxis, vYAxis, vZAxis;
 
 void
-zMatrixInit()
+zMatrixInit(void)
 {
 	vXAxis.dX = 1.0;
 	vXAxis.dY = 0.0;
@@ -82,8 +67,8 @@ MATRIX          mT;
 double          dAngleX, dAngleY, dAngleZ;
 VECTOR          vTrans, vTemp32, vTemp43, vTempXZ, vNew;
 
-    MESSAGE(( "Bond: %lf   Angle: %lf    Torsion: %lf\n",
-                dBond, dAngle, dTorsion ));
+    MESSAGE("Bond: %lf   Angle: %lf    Torsion: %lf\n",
+                dBond, dAngle, dTorsion );
                    
                 /* The procedure for finding the the coordinate is: */
                 /* Translate vAtom2 to the origin -> 3'-2' */
@@ -151,11 +136,11 @@ VECTOR          vTrans, vTemp32, vTemp43, vTempXZ, vNew;
     MatrixTranslate( mT, dVX(&vTrans), dVY(&vTrans), dVZ(&vTrans) );
     MatrixTimesVector( vNew, mT, vNew );
     *vPPos = vNew;
-    MESSAGE(( "ZMatrixAll:  %lf,%lf,%lf\n", 
-			dVX(vPPos), dVY(vPPos), dVZ(vPPos) ));
+    MESSAGE("ZMatrixAll:  %lf,%lf,%lf\n", 
+			dVX(vPPos), dVY(vPPos), dVZ(vPPos) );
 }
 
-
+#if 0
 /*
  *      zvZMatrixCalculatePositionFromAngles
  *
@@ -213,12 +198,12 @@ VECTOR		vNew;
 		   (-dCosB + dCosA*dCosC + dCosX*dSinA*dSinC) + 
 		  2.0*dSinA*dSinA*dSinC*dSinC*dSinX*dSinX;
 
-        MESSAGE( ( "Iteration %d dF1=%lf  dF2=%lf  dB=%lf\n",
-                         iCount, dF1, dF2, dX ) );
+        MESSAGE("Iteration %d dF1=%lf  dF2=%lf  dB=%lf\n",
+                         iCount, dF1, dF2, dX );
         if ( fabs(dF1) < VERYSMALL*10.0 ) break;
         if ( fabs(dF2) < VERYSMALL ) {
-DFATAL(( "Could not optimize! dF1 = %lf, dF2 = %lfdX = %lf steps=%d", 
-		dF1, dF2, dX, iCount ));
+             DFATAL( "Could not optimize! dF1 = %lf, dF2 = %lfdX = %lf steps=%d", 
+		dF1, dF2, dX, iCount );
 	}
         dXNew = dX - dF1/dF2;
         if ( fabs(dXNew - dX) < VERYSMALL ) break;
@@ -228,8 +213,8 @@ DFATAL(( "Could not optimize! dF1 = %lf, dF2 = %lfdX = %lf steps=%d",
    
 #ifdef  DEBUG 
     if ( iCount > MAXNEWTONSTEPS ) 
-        DDEBUG( ("Exceeded maximum number of Newton Raphson steps: %d\n",
-                        MAXNEWTONSTEPS) );
+        DDEBUG("Exceeded maximum number of Newton Raphson steps: %d\n",
+                        MAXNEWTONSTEPS);
 #endif
 
                 /* Generate new coordinate */
@@ -237,9 +222,48 @@ DFATAL(( "Could not optimize! dF1 = %lf, dF2 = %lfdX = %lf steps=%d",
     VectorDef( &vNew, dBond*cos(dAngleA), 
                       dBond*sin(dAngleA)*cos(dX),
                       dBond*sin(dAngleA)*sin(dX) );
-    return(vNew);
+    return vNew;
 }
+#endif
+VECTOR
+zvZMatrixCalculatePositionFromAngles( double dAngleA, double dAngleB,
+                                               double dAngleC, double dBond )
+{
+double		dCosA, dSinA;
+double		dCosB, dCosC, dSinC;
+double		dCosX, dSinX;
+VECTOR		vNew;
 
+    dCosA = cos(dAngleA);
+    dSinA = sin(dAngleA);
+    dCosB = cos(dAngleB);
+    dCosC = cos(dAngleC);
+    dSinC = sin(dAngleC);
+
+    if ( fabs(dSinA) < VERYSMALL || fabs(dSinC) < VERYSMALL ) {
+        DFATAL( "Degenerate geometry: dAngleA or dAngleC is 0 or PI "
+                "(dAngleA=%lf dAngleC=%lf)", dAngleA, dAngleC );
+    }
+
+		/* DOT(vC,vB) = cosA*cosC + sinA*sinC*cosX = cosB   */
+		/* solve directly for cosX -- linear equation       */
+    dCosX = ( dCosB - dCosA*dCosC ) / ( dSinA*dSinC );
+
+    if ( dCosX > 1.0 )  dCosX = 1.0;    /* clamp for roundoff */
+    if ( dCosX < -1.0 ) dCosX = -1.0;
+
+    dSinX = sqrt( 1.0 - dCosX*dCosX );
+
+		/* Two solutions exist (+-dSinX); match whichever    */
+		/* branch the original Newton-Raphson converged to,  */
+		/* i.e. the one nearest dAngleB's own sign convention */
+    if ( sin(dAngleB) < 0.0 ) dSinX = -dSinX;
+
+    VectorDef( &vNew, dBond*dCosA,
+                      dBond*dSinA*dCosX,
+                      dBond*dSinA*dSinX );
+    return vNew;
+}
 
 
 
@@ -284,10 +308,10 @@ VECTOR          vTrans, vTempAC, vTempBC, vTempXZ, vNew, vLab;
     vTrans = *vPAtomC;
     vTempAC = vVectorSub( vPAtomA, vPAtomC );
     vTempBC = vVectorSub( vPAtomB, vPAtomC );
-MESSAGE(( "AC= %lf, %lf, %lf\n", 
-        dVX(&vTempAC), dVY(&vTempAC), dVZ(&vTempAC) ));
-MESSAGE(( "BC= %lf, %lf, %lf\n", 
-        dVX(&vTempBC), dVY(&vTempBC), dVZ(&vTempBC) ));
+MESSAGE("AC= %lf, %lf, %lf\n", 
+        dVX(&vTempAC), dVY(&vTempAC), dVZ(&vTempAC) );
+MESSAGE("BC= %lf, %lf, %lf\n", 
+        dVX(&vTempBC), dVY(&vTempBC), dVZ(&vTempBC) );
     vTempXZ = vTempAC;
     VectorSetY( &vTempXZ, 0.0 );
     if ( dVectorLen(&vTempXZ) != 0.0 ) {
@@ -297,11 +321,11 @@ MESSAGE(( "BC= %lf, %lf, %lf\n",
     MatrixYRotate( mT, -dAngleY );
     MatrixTimesVector( vTempAC, mT, vTempAC );
     MatrixTimesVector( vTempBC, mT, vTempBC );
-MESSAGE(( "Rotated around Y\n" ));
-MESSAGE(( "New AC= %lf, %lf, %lf\n", 
-        dVX(&vTempAC), dVY(&vTempAC), dVZ(&vTempAC) ));
-MESSAGE(( "New BC= %lf, %lf, %lf\n", 
-        dVX(&vTempBC), dVY(&vTempBC), dVZ(&vTempBC) ));
+MESSAGE("Rotated around Y\n" );
+MESSAGE("New AC= %lf, %lf, %lf\n", 
+        dVX(&vTempAC), dVY(&vTempAC), dVZ(&vTempAC) );
+MESSAGE("New BC= %lf, %lf, %lf\n", 
+        dVX(&vTempBC), dVY(&vTempBC), dVZ(&vTempBC) );
 
     dAngleZ = dVectorAbsAngle( &vTempAC, &vXAxis, &vZAxis );
     MatrixZRotate( mT, -dAngleZ );
@@ -309,11 +333,11 @@ MESSAGE(( "New BC= %lf, %lf, %lf\n",
 #ifdef DEBUG
     MatrixTimesVector( vTempAC, mT, vTempAC );
 #endif
-MESSAGE(( "Rotated around Z\n" ));
-MESSAGE(( "New AC= %lf, %lf, %lf\n", 
-        dVX(&vTempAC), dVY(&vTempAC), dVZ(&vTempAC) ));
-MESSAGE(( "New BC= %lf, %lf, %lf\n", 
-        dVX(&vTempBC), dVY(&vTempBC), dVZ(&vTempBC) ));
+MESSAGE("Rotated around Z\n" );
+MESSAGE("New AC= %lf, %lf, %lf\n", 
+        dVX(&vTempAC), dVY(&vTempAC), dVZ(&vTempAC) );
+MESSAGE("New BC= %lf, %lf, %lf\n", 
+        dVX(&vTempBC), dVY(&vTempBC), dVZ(&vTempBC) );
         
     VectorSetX( &vTempBC, 0.0 );
 
@@ -344,8 +368,8 @@ MESSAGE(( "New BC= %lf, %lf, %lf\n",
         
     MatrixTimesVector( vNew, mT, vLab );
     *vPPos = vNew;
-    MESSAGE(( "ZMatrix2Angle:  %lf,%lf,%lf\n", 
-			dVX(vPPos), dVY(vPPos), dVZ(vPPos) ));
+    MESSAGE("ZMatrix2Angle:  %lf,%lf,%lf\n", 
+			dVX(vPPos), dVY(vPPos), dVZ(vPPos) );
 }
 
 
@@ -392,26 +416,40 @@ VECTOR          vTrans, vTempX, vTempXZ, vNew;
         dAngleY = dVectorAbsAngle( &vTempXZ, &vXAxis, &vYAxis );
     } else dAngleY = 0.0;
    
-    MESSAGE(( "Angle around Y=%lf\n", dAngleY ));
+    MESSAGE("Angle around Y=%lf\n", dAngleY );
  
     MatrixYRotate( mT, -dAngleY );
     MatrixTimesVector( vTempX, mT, vTempX );
 
-MESSAGE(( "Rotated around Y = %lf, %lf, %lf\n",
-                dVX(&vTempX), dVY(&vTempX), dVZ(&vTempX) ));
+MESSAGE("Rotated around Y = %lf, %lf, %lf\n",
+                dVX(&vTempX), dVY(&vTempX), dVZ(&vTempX) );
     
     dAngleZ = dVectorAbsAngle( &vTempX, &vXAxis, &vZAxis );
 
 #ifdef  DEBUG  
 MatrixZRotate( mT, -dAngleZ );
 MatrixTimesVector( vTempX, mT, vTempX );
-MESSAGE(( "Rotated around Z = %lf, %lf, %lf\n",
-                dVX(&vTempX), dVY(&vTempX), dVZ(&vTempX) ));
+MESSAGE("Rotated around Z = %lf, %lf, %lf\n",
+                dVX(&vTempX), dVY(&vTempX), dVZ(&vTempX) );
 #endif
  
-    MESSAGE(( "Angle around Z=%lf\n", dAngleZ ));
+    MESSAGE("Angle around Z=%lf\n", dAngleZ );
  
     VectorDef( &vNew, dBond*cos(dAngle), dBond*sin(dAngle), 0.0 );
+
+    /* If random orientation is requested, spin the new atom randomly
+     * around the atom2->atom3 bond axis (local X) before rotating
+     * back into the lab frame.  This is the dihedral-angle freedom
+     * that's otherwise pinned to 0 by placing vNew in the XY plane.
+     */
+    if ( GDefaults.bRandomOrientation ) {
+        double dDihedral = 2.0 * PI * dUniformRandom();
+        MatrixXRotate( mT, dDihedral );
+        MatrixTimesVector( vNew, mT, vNew );
+        MESSAGE("Random dihedral=%lf -> %lf,%lf,%lf\n",
+                dDihedral, dVX(&vNew), dVY(&vNew), dVZ(&vNew) );
+    }
+
     MatrixZRotate( mT, dAngleZ );
     MatrixTimesVector( vNew, mT, vNew );
     MatrixYRotate( mT, dAngleY );
@@ -419,8 +457,8 @@ MESSAGE(( "Rotated around Z = %lf, %lf, %lf\n",
     MatrixTranslate( mT, dVX(&vTrans), dVY(&vTrans), dVZ(&vTrans) );
     MatrixTimesVector( vNew, mT, vNew );
     *vPPos = vNew;
-    MESSAGE(( "ZMatrixBondAngle:  %lf,%lf,%lf\n", 
-			dVX(vPPos), dVY(vPPos), dVZ(vPPos) ));
+    MESSAGE("ZMatrixBondAngle:  %lf,%lf,%lf\n", 
+			dVX(vPPos), dVY(vPPos), dVZ(vPPos) );
 }
 
 
@@ -441,14 +479,29 @@ void
 ZMatrixBond( VECTOR *vPPos, VECTOR *vPAtom2, double dBond )
 {
 VECTOR          vNew;
+double          dTheta, dPhi, dSinTheta;
 
-    VectorDef( &vNew, dBond, 0.0, 0.0 );
+    if (GDefaults.bRandomOrientation) {
+        /* Pick a uniformly random direction on the unit sphere.
+         * Standard approach: sample cos(theta) uniformly in [-1,1]
+         * and phi uniformly in [0, 2*PI), which avoids clustering
+         * at the poles that you'd get from sampling theta directly.
+         */
+        dTheta = acos( 1.0 - 2.0 * dUniformRandom() );
+        dPhi   = 2.0 * PI * dUniformRandom();
+        dSinTheta = sin(dTheta);
+        VectorDef( &vNew,
+                   dBond * dSinTheta * cos(dPhi),
+                   dBond * dSinTheta * sin(dPhi),
+                   dBond * cos(dTheta) );
+    } else 
+        VectorDef( &vNew, dBond, 0.0, 0.0 );
+
     vNew = vVectorAdd( &vNew, vPAtom2 );
     *vPPos = vNew;
-    MESSAGE(( "ZMatrixBond:  %lf,%lf,%lf\n", 
-			dVX(vPPos), dVY(vPPos), dVZ(vPPos) ));
+    MESSAGE("ZMatrixBond:  %lf,%lf,%lf\n", 
+			dVX(vPPos), dVY(vPPos), dVZ(vPPos) );
 }
-
 
 
 
@@ -467,8 +520,8 @@ void
 ZMatrixNothing( VECTOR *vPPos )
 {
     VectorDef( vPPos, 0.0, 0.0, 0.0 );
-    MESSAGE(( "ZMatrixNothing:  %lf,%lf,%lf\n", 
-			dVX(vPPos), dVY(vPPos), dVZ(vPPos) ));
+    MESSAGE("ZMatrixNothing:  %lf,%lf,%lf\n", 
+			dVX(vPPos), dVY(vPPos), dVZ(vPPos) );
 }
 
 

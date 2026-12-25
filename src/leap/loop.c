@@ -2,22 +2,6 @@
  *      File: loop.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -46,12 +30,29 @@
  *              can be used any way the programmer sees fit.
  *              More can be created as required.
  *
+ *              Goals:
+ *              DIRECTCONTENTS = loop over direct children, linked list order
+ *              DIRECTCONTENTSBYSEQNUM = direct children, sort order
+ *              DIRECTCONTENTSPARMORDER = direct children, PRMTOP order:
+ *                     sort by solvent_category, molecule_number, Sequence
+ *                     where solvent_category  0: non solvent, 1: RESTYPESOLVENT 2:RESIDUEINCAP
+ *                     and molecule number stored in residue iTemp
+ *                     sort function: iLoopParmOrder()
+ *
+ *              MOLECULES, RESIDUES, ATOMS,
+ *              CONTAINERS, INTERNALS = depth-first all matching objects
+ *                                   
+ *              BONDS, ANGLES, PROPERS, IMPROPERS = loops over 
+ *                      these objects stored in atoms
+ *
+ *
  */
 
 
 
 
 #include        "basics.h"
+#include        "defaults.h" // FIXME: only to turn off molecule re-ordering
 
 #include        "classes.h"
 
@@ -98,36 +99,37 @@ if ( iObjectType(Ov) == LISTid ) \
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      Return TRUE if the atom flags satisfy the
+ *      Return true if the atom flags satisfy the
  *      Visible/Invisible requirements of the loop.
  *      This means that the atom has ALL of the same flags 
  *      set as set in fVisibleFlagsOn and
  *      ALL the same flags reset as SET in fVisibleFlagsOff.
  */
-static BOOL
+static bool
 bLoopAtomVisible( LOOP *lPLoop, ATOM aAtom )
 {
 FLAGS           fFlags;
 
     fFlags = fAtomFlags(aAtom);
     if ( (fFlags&lPLoop->fVisibleFlagsOn)!=lPLoop->fVisibleFlagsOn )
-        return(FALSE);
+        return false;
 
     if ( (fFlags|(~(lPLoop->fVisibleFlagsOff)))!=(~(lPLoop->fVisibleFlagsOff)) )
-        return(FALSE);
+        return false;
 
 			/* If the TempInt field is being used to determine */
 			/* visibility, then check if the ATOM has the */
 			/* proper TempInt field */
+   // NOTE: it seems this is never used!
 
     if ( lPLoop->fVisibilityFlags & TEMPINTUSED ) {
 	if ( lPLoop->fVisibilityFlags & TEMPINTINVISIBLE ) {
 	    if ( iAtomTempInt(aAtom) == lPLoop->iTempInt ) {
-		return(FALSE);
+		return false;
 	    }
 	} else {
 	    if ( iAtomTempInt(aAtom) != lPLoop->iTempInt ) {
-		return(FALSE);
+		return false;
 	    }
 	}
     }	
@@ -136,9 +138,9 @@ FLAGS           fFlags;
 		/* Used to construct spanning trees that do not pass a */
 		/* certain ATOM, good for looping over side chains */
 
-    if ( lPLoop->aInvisibleAtom == (OBJEKT)aAtom ) return(FALSE);
+    if ( lPLoop->aInvisibleAtom == (OBJEKT)aAtom ) return false;
 
-    return(TRUE);
+    return true;
 }
  
 
@@ -149,19 +151,19 @@ FLAGS           fFlags;
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      Return TRUE if the atom is visible to a SPANNINGTREE loop.
+ *      Return true if the atom is visible to a SPANNINGTREE loop.
  *      This means that the atom has not been seen before ( Set
- *      bPSeenBefore to TRUE if it has ) and that the atom
+ *      bPSeenBefore to true if it has ) and that the atom
  *      has ALL of the same flags set as set in fVisibleFlagsOn and
  *      ALL the same flags reset as SET in fVisibleFlagsOff.
  */
-static BOOL
-bSpanAtomVisible( LOOP *lPLoop, ATOM aAtom, BOOL *bPSeenBefore )
+static bool
+bSpanAtomVisible( LOOP *lPLoop, ATOM aAtom, bool *bPSeenBefore )
 {
-    *bPSeenBefore = FALSE;
+    *bPSeenBefore = false;
     if ( iAtomSeenId(aAtom) == lPLoop->iSeenId ) {
-        *bPSeenBefore = TRUE;
-        return(FALSE);
+        *bPSeenBefore = true;
+        return false;
     }
 
 		/* If the ATOM in the spanning tree is too far */
@@ -170,7 +172,7 @@ bSpanAtomVisible( LOOP *lPLoop, ATOM aAtom, BOOL *bPSeenBefore )
     if ( lPLoop->iMaxDistanceFromRoot >= 0 ) {
 	if ( lPLoop->iMaxDistanceFromRoot <
 		iAtomBackCount(lPLoop->aCurSpan)+1 ) {
-	    return(FALSE);
+	    return false;
 	}
     }
     return(bLoopAtomVisible( lPLoop, aAtom ));
@@ -183,9 +185,9 @@ bSpanAtomVisible( LOOP *lPLoop, ATOM aAtom, BOOL *bPSeenBefore )
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      Return TRUE if the loop is satisfied by the object.
+ *      Return true if the loop is satisfied by the object.
  */
-static BOOL
+static bool
 bLoopSatisfiedBy( LOOP *lPLoop, OBJEKT oObject )
 {
 int             iGoal;
@@ -203,9 +205,9 @@ int             iGoal;
         case CONTAINERS:
             return(( bObjectInClass( oObject, CONTAINERid ) ));
         case DIRECTCONTENTS:
-            return(TRUE);
+            return true;
     }
-    return(FALSE);
+    return false;
 }
 
 
@@ -237,17 +239,17 @@ int             i;
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      Return TRUE if there is another BOND, ANGLE, TORSION, IMPROPER
- *      connected to the atom, FALSE if there is not.
+ *      Return true if there is another BOND, ANGLE, TORSION, IMPROPER
+ *      connected to the atom, false if there is not.
  *      If there is such a thing then place information in the loop
  *      so that it may be found again.
  */
-static BOOL
+static bool
 bNextObjectInAtom( LOOP *lPLoop )
 {
 CONTAINER       cCont;
 ATOM            aAtom1, aAtom2, aAtom3;
-BOOL            bDone, bAllowDuplicates;
+bool            bDone, bAllowDuplicates;
 
     cCont = (CONTAINER)cCurLoopOver(lPLoop);
 
@@ -277,30 +279,11 @@ BOOL            bDone, bAllowDuplicates;
                         lPLoop->oaObj[1] = (OBJEKT)
                                 aAtomBondedNeighbor(cCont,lPLoop->iIndex0);
                         lPLoop->iIndex0++;
-                        return(TRUE);
+                        return true;
                     }
                     lPLoop->iIndex0++;
                 }
                 break;
-
-		/* New for C4Pairwise */
-	case C4Pairwise:
-                while ( lPLoop->iIndex0 < iAtomC4Pairwise(cCont) ) {
-                    if ( (iAtomId(cCont) <
-                iAtomId(aAtomC4Pairwise(cCont,lPLoop->iIndex0))) ||
-                          bAllowDuplicates ) {
-                        lPLoop->oaObj[0] = (OBJEKT)cCont;
-                        lPLoop->oaObj[1] = (OBJEKT)
-                                aAtomC4Pairwise(cCont,lPLoop->iIndex0);
-                        lPLoop->daC4Pairwise = 
-                                dAtomC4Pairwise(cCont, lPLoop->iIndex0); 
-                        lPLoop->iIndex0++;
-                        return(TRUE);
-                    }
-                    lPLoop->iIndex0++;
-                }
-                break;
-
 
 			/* When LOOPing over ANGLES, use iIndex0 and    */
                         /* iIndex1 as the bond angle indices.           */
@@ -315,7 +298,7 @@ BOOL            bDone, bAllowDuplicates;
                         /*the LoopGetAngle routine                      */
         
 	case ANGLES:
-                bDone = FALSE;
+                bDone = false;
                 while ( ! bDone ) {
                                 /* First test if all the indices are valid */
                     if ( lPLoop->iIndex0>=iAtomCoordination(cCont) ) goto ANONE;
@@ -330,12 +313,12 @@ BOOL            bDone, bAllowDuplicates;
 
                                 /* Test if the atoms are unique */
 
-                    if ( (ATOM)cCont ==aAtom2 ) goto AINC1;
+                    if ( (ATOM)cCont == aAtom2 ) goto AINC1;
 
                                 /* If it passed all these tests then    */
                                 /* it is a valid angle                 */
 
-                    bDone = TRUE;
+                    bDone = true;
 
                                 /* Increment everything */
 AINC1:                   
@@ -349,7 +332,7 @@ AINC1:
                 lPLoop->oaObj[0] = (OBJEKT)cCont;
                 lPLoop->oaObj[1] = (OBJEKT)aAtom1;
                 lPLoop->oaObj[2] = (OBJEKT)aAtom2;
-                return(TRUE);
+                return true;
 ANONE:          break;
 
 
@@ -369,7 +352,7 @@ ANONE:          break;
                         /* The search is done using a test/increment    */
                         /* sequence.                                    */
         case PROPERS:
-                bDone = FALSE;
+                bDone = false;
                 while ( ! bDone ) {
                                 /* First test if all the indices are valid */
                     if ( lPLoop->iIndex0>=iAtomCoordination(cCont) ) goto TNONE;
@@ -382,12 +365,12 @@ ANONE:          break;
                     if ( !(iAtomId(cCont) < iAtomId(aAtom3)) &&
 				!bAllowDuplicates ) goto TINC2;
                                 /* Test if the atoms are unique */
-                    if ( (ATOM)cCont ==aAtom2 ) goto TINC1;
+                    if ( (ATOM)cCont == aAtom2 ) goto TINC1;
                     if ( (ATOM)cCont == aAtom3 ) goto TINC2;
                     if ( aAtom1 == aAtom3 ) goto TINC2;
                                 /* If it passed all these tests then    */
                                 /* it is a valid torsion                */
-                    bDone = TRUE;
+                    bDone = true;
                                 /* Increment everything */
 TINC2:
                     lPLoop->iIndex2++;
@@ -406,7 +389,7 @@ TINC1:
                 lPLoop->oaObj[1] = (OBJEKT)aAtom1;
                 lPLoop->oaObj[2] = (OBJEKT)aAtom2;
                 lPLoop->oaObj[3] = (OBJEKT)aAtom3;
-                return(TRUE);
+                return true;
 TNONE:          break;
 
                         /* When LOOPing over IMPROPERS, use iIndex0 and */
@@ -451,7 +434,7 @@ TNONE:          break;
                         aAtomBondedNeighbor( cCont, lPLoop->iIndex1 );
                     lPLoop->oaObj[3] = (OBJEKT)
                         aAtomBondedNeighbor( cCont, lPLoop->iIndex2 );
-                    return(TRUE);
+                    return true;
                 }
                 break;
 
@@ -460,7 +443,7 @@ TNONE:          break;
     }
     
     InitLoop(lPLoop);
-    return(FALSE);
+    return false;
 }
 
 
@@ -476,13 +459,55 @@ TNONE:          break;
  *      are cA<cB, cA==cB, cA>cB.
  */
 static int
-iLoopContainerMatch( CONTAINER *cPA, CONTAINER *cPB )
+iLoopContainerMatch(const void *A, const void *B)
 {
+    CONTAINER *cPA = (CONTAINER *)A;
+    CONTAINER *cPB = (CONTAINER *)B;
     if ( iContainerSequence(*cPA)<iContainerSequence(*cPB) ) 
-	return(-1);
+	return -1;
     if ( iContainerSequence(*cPA)==iContainerSequence(*cPB) ) 
-	return(0);
-    return(1);
+	return 0;
+    return 1;
+}
+
+
+/*
+ *      iLoopParmOrder
+ *      Prerequisite: run UnitLabelMolecules() (for molecule sort and imaging atom flag)
+ *      XXX Sorts contained UNITs and ATOMs to the end, which may be wrong
+ */
+static int
+iLoopParmOrder(const void *A, const void *B)
+{
+    OBJEKT oA = *((OBJEKT*)A);
+    OBJEKT oB = *((OBJEKT*)B);
+    if (iObjectType(oA) == ATOMid) {
+        if (iObjectType(oB) != ATOMid) return 1; // Sort bare atoms to the end
+        bool bImagingA = bAtomFlagsSet(ATOM_from(oA),RESIDUEIMAGEATOM);
+        bool bImagingB = bAtomFlagsSet(ATOM_from(oB),RESIDUEIMAGEATOM);
+        if (bImagingA != bImagingB) return bImagingB - bImagingA;
+    } else if (iObjectType(oA) == RESIDUEid) {
+        if (iObjectType(oB) != RESIDUEid) return 1;
+        RESIDUE rA = (RESIDUE)oA;
+        RESIDUE rB = (RESIDUE)oB;
+        int iSolA = bResidueFlagsSet(rA, RESIDUEINCAP) ? 2 :
+                ((cResidueType(rA) == RESTYPESOLVENT) ? 1 : 0);
+        int iSolB = bResidueFlagsSet(rB, RESIDUEINCAP) ? 2 :
+                ((cResidueType(rB) == RESTYPESOLVENT) ? 1 : 0);
+        if (iSolA < iSolB) return -1;
+        else if (iSolA > iSolB) return 1;
+        if (GDefaults.iMolecules == MOLECULES_REORDER) {
+            // RESIDUE.iMolecule MUST BE labelled with the molecule number
+            if (rA->iMolecule < rB->iMolecule) return -1;
+            if (rA->iMolecule > rB->iMolecule) return 1;
+        }
+    } else if (iObjectType(oA) == UNITid) {
+        // non-residues come last
+        return 1;
+    }
+    if (iContainerSequence((CONTAINER)oA) < iContainerSequence((CONTAINER)oB) ) return -1;
+    if (iContainerSequence((CONTAINER)oA) > iContainerSequence((CONTAINER)oB) ) return 1;
+    return 0;
 }
 
 
@@ -501,7 +526,7 @@ zLoopAddToMemory( LOOP *lPLoop, OBJEKT oObject )
 {
 LOOPNODE	lnNew;
 
-    MALLOC( lnNew, LOOPNODE, sizeof(LOOPNODEt) );
+    lnNew = (LOOPNODE)MALLOC(sizeof(LOOPNODEt) );
     if ( lPLoop->lnLast != NULL ) {
 	lPLoop->lnLast->lnNext = lnNew;
     } else {
@@ -528,15 +553,13 @@ LOOPNODE	lnNew;
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      Create an empty loop, over nothing.
- *      Further calls must be made to define what the loop is over
- *      and what it's goal is.
+ *      Create a loop over an objekt, with the given goal.
  *
  *      A loop over DIRECTCONTENTS returns only the OBJEKTs which
- *      are DIRECTLY contained within the cOver.
+ *      are DIRECTLY contained within the oOver.
  *
  *      A LOOP over DIRECTCONTENTSBYSEQNUM returns only the OBJEKTS
- *      which are DIRECTLY contained within cOver, sorted by
+ *      which are DIRECTLY contained within oOver, sorted by
  *      sequence number in ascending order.
  */
 LOOP
@@ -549,19 +572,19 @@ CONTAINER       *cPCur;
 CONTAINER	cTemp;
 
     if ( oOver == NULL ) {
-         DFATAL( ("Attempt to define LOOP over NULL") );
+         DFATAL("Attempt to define LOOP over NULL");
     }
     memset(&lL, 0, sizeof(lL));		/* for Purify */
 
-    MESSAGE(( "===Creating LOOP\n" ));
-    lL.bInitialized 	  = FALSE;
-    lL.bLoopDone          = FALSE;
+    MESSAGE("===Creating LOOP\n" );
+    lL.bInitialized 	  = false;
+    lL.bLoopDone          = false;
 
 		/* Initialize the LOOP memory fields to the default */
 		/* of no memory. */
 
-    lL.bUsingMemory	  = FALSE;
-    lL.bReplayingMemory   = FALSE;
+    lL.bUsingMemory	  = false;
+    lL.bReplayingMemory   = false;
     lL.lnMemory  = NULL;
     lL.lnLast = NULL;
 
@@ -579,29 +602,28 @@ CONTAINER	cTemp;
                 /* If the LOOP is by sequence number then first sort */
                 /* the CONTAINERs by sequence number and build a */
                 /* linked list */
-    if ( iGoal == DIRECTCONTENTSBYSEQNUM ) {
+    if ( iGoal == DIRECTCONTENTSBYSEQNUM ||
+         iGoal == DIRECTCONTENTSPARMORDER ) {
+
         i = iCollectionSize( cContainerContents(oOver) );
 	if ( i != 0 ) {
             vaSeqNum = vaVarArrayCreate( sizeof(CONTAINER) );
-	    TESTMEMORY();
             VarArraySetSize( vaSeqNum, i );
 
                 /* Fill the array with the CONTAINERs */
-	    TESTMEMORY();
             cPCur = PVAI( vaSeqNum, CONTAINER, 0 );
             lTemp = lLoop( oOver, DIRECTCONTENTS );
             while ( (cTemp = (CONTAINER)oNext(&lTemp)) ) {
 		*cPCur = cTemp;
 		cPCur++;
 	    }
-	    TESTMEMORY();
-            qsort( PVAI( vaSeqNum, CONTAINER, 0 ), i, sizeof(CONTAINER),
-                (int (*) (const void *, const void *) )iLoopContainerMatch );
-	    TESTMEMORY();
+            if ( iGoal == DIRECTCONTENTSBYSEQNUM )
+                qsort( PVAI( vaSeqNum, CONTAINER, 0 ), i, sizeof(CONTAINER), iLoopContainerMatch );
+            else /* DIRECTCONTENTSPARMORDER */
+                qsort( PVAI( vaSeqNum, CONTAINER, 0 ), i, sizeof(CONTAINER), iLoopParmOrder );
                 /* Create the sorted linked list */
             cPCur = PVAI( vaSeqNum, CONTAINER, 0 );
             lL.oaSubLoopOver[0] = (OBJEKT)(*cPCur);
-	    TESTMEMORY();
             for ( i=0; i< iVarArrayElementCount(vaSeqNum)-1; i++ ) {
                 ContainerSetLoopNext( *cPCur, *(cPCur+1) );
                 cPCur++;
@@ -611,7 +633,6 @@ CONTAINER	cTemp;
 	} else {
 	    lL.oaSubLoopOver[0] = (OBJEKT)NULL;
 	}
-	TESTMEMORY();
     } else if ( (iGoal&WAYONLY)==SPANNINGTREE ) {
 
                 /* Set up the LOOP for a spanning tree */
@@ -626,7 +647,7 @@ CONTAINER	cTemp;
     } else {
 	PushSubLoop( &lL, oOver );
     }
-    return(lL);
+    return lL;
 }
 
 
@@ -644,10 +665,10 @@ CONTAINER	cTemp;
 OBJEKT
 oNext( LOOP *lPLoop )
 {
-OBJEKT                  oObject;
+OBJEKT                  oObject=NULL;
 int                     iGoal, i;
 LISTLOOP                llPLoop;
-BOOL                    bSeenBefore;
+bool                    bSeenBefore;
 ATOM                    aPrev, aBond;
 
 		/* At the end of the function, there is code */
@@ -659,7 +680,8 @@ ATOM                    aPrev, aBond;
                 /* Handle the loop differently if it's goal is */
                 /* DIRECTCONTENTSBYSEQNUM */
 
-    if ( lPLoop->iGoal == DIRECTCONTENTSBYSEQNUM ) {
+    if ( lPLoop->iGoal == DIRECTCONTENTSBYSEQNUM ||
+            lPLoop->iGoal == DIRECTCONTENTSPARMORDER ) {
         oObject = lPLoop->oaSubLoopOver[0];
         if ( oObject == NULL ) goto DONE;
         lPLoop->oaSubLoopOver[0] = (OBJEKT)cContainerLoopNext(oObject);
@@ -691,11 +713,11 @@ ATOM                    aPrev, aBond;
         AtomSetNextSpan( aPrev, NULL );
         for ( i=0; i<iAtomCoordination(lPLoop->aCurSpan); i++ ) {
             aBond = aAtomBondedNeighbor( lPLoop->aCurSpan, i );
-            MESSAGE(( "---Looking at: %s\n", sContainerName(aBond) ));
+            MESSAGE("---Looking at: %s\n", sContainerName(aBond) );
 
                         /* If the atom is visible then add it */
             if ( bSpanAtomVisible( lPLoop, aBond, &bSeenBefore ) ) {
-                MESSAGE(( "--- Visible\n" ));
+                MESSAGE("--- Visible\n" );
                 AtomSetSeenId( aBond, lPLoop->iSeenId );
                 AtomSetBackCount( aBond, iAtomBackCount(lPLoop->aCurSpan)+1 );
                 AtomSetBackSpan( aBond, (ATOM)lPLoop->aCurSpan );
@@ -703,14 +725,14 @@ ATOM                    aPrev, aBond;
                 AtomSetNextSpan( aBond, NULL );
                 aPrev = aBond;
             } else {
-                MESSAGE(( "--- NOT Visible\n" ));
+                MESSAGE("--- NOT Visible\n" );
 
                         /* If the atom is invisible, but has not been seen */
                         /* before then it counts as an invisible collision */
                         /* Increment the collision count and save the atom */
                         /* which caused the collision                      */
                 if ( !bSeenBefore ) {
-                    MESSAGE(( "--- COLLISION!\n" ));
+                    MESSAGE("--- COLLISION!\n" );
                     lPLoop->iInvisibleCollisions++; 
                     lPLoop->aLastCollision = (OBJEKT)aBond;
                 }
@@ -803,7 +825,7 @@ ATOM                    aPrev, aBond;
 			/* The OBJECT (oOver) */
 
 	if ( !lPLoop->bInitialized ) {
-	    lPLoop->bInitialized = TRUE;
+	    lPLoop->bInitialized = true;
 	    oObject = lPLoop->oOver;
 	    goto DONE;
 	}
@@ -827,7 +849,7 @@ DONE:
 	if ( oObject != NULL ) zLoopAddToMemory( lPLoop, oObject );
     }
 
-    return(oObject);
+    return oObject;
 }
 
 
@@ -851,7 +873,7 @@ LOOPNODE	lnCur, lnFree;
 	FREE(lnFree);
     }
     lPLoop->lnMemory = NULL;
-    lPLoop->bUsingMemory = FALSE;
-    lPLoop->bReplayingMemory = FALSE;
+    lPLoop->bUsingMemory = false;
+    lPLoop->bReplayingMemory = false;
 }
 

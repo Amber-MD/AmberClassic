@@ -2,22 +2,6 @@
  *      File:   parser.y
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -34,8 +18,6 @@
  *      A YACC program for parsing commands to LEaP.
  *
  *      The syntax is described in this file.
- *      Comments are handled in the routine cGetChar, which skips over
- *      all text between '#' and '\n' inclusive.
  *
  *      The syntax has the form:        [] delimit necessary syntax elements
  *
@@ -44,7 +26,7 @@
  *      [variable] = ;                           Clears a variable 
  *      
  *
- *      The parser requires all commands to be ended with a semicolon ';'
+ *      The parser requires all commands to be ended with a semicolon ';' or newline
  *      Comments are started with a '#' and terminated with a '\n'.
  *      Strings can be delimited with double quotes '"', or
  *      started with a single '$' character and ended with a comma, space,
@@ -60,6 +42,7 @@
 %token  LASSIGN 
 %token  LENDOFCOMMAND
 %token  LOPENLIST
+%token  LASSOC
 %token  LCLOSELIST
 %token  LOPENPAREN
 %token  LCLOSEPAREN
@@ -71,8 +54,17 @@
 %token  LNULL
 %token  LNOTSINGLECHAR
 
+%token  LEVAL
+%token  LINT LFRAC LSTR
+%token  LPLUS LMINUS LMUL LDIV LPOW
+%left LPLUS LMINUS
+%left LMUL LDIV
+%right UMINUS LPOW
+%type <aVal> rawexp scalar evalcmd evalexpr evalterm evalfactor
+
 %{
 #include	<unistd.h>
+#include	<math.h>
 #include        "basics.h"
 
 #include        "classes.h"
@@ -86,8 +78,10 @@
 
 #include        "leap.h"
 #include        "block.h"
+#include        "select_mask.h"
 
 #include        "help.h"
+#include        "defaults.h"
 
 #define         MESSAGEFILTER   MESSPARSER
 
@@ -113,22 +107,22 @@
 
 
 char            GsInputLine[MAXINPUT] = "";
-BOOL		GbLastLine = FALSE;
-BOOL		bCmdDeleteObj;
+bool		GbLastLine = false;
 int             GiInputPos = 0;
+int             GiInputStartPos = 0;
 PARMLIB		GplAllParameters;
 RESULTt		GrMainResult;
 BLOCK		GbCommand = NULL;
 BLOCK		GbExecute = NULL;
 int		GiClipPrompts = 0;
-BOOL		GbGraphicalEnvironment;
+bool		GbGraphicalEnvironment;
 STRING		GsProgramName;
-
-extern int	iMemDebug;
+int             GiMemDebug = 0;
 
 static	STRING	*SbFirstSourceFiles = NULL;
 static	int	iFirstSource = 0;
-static	BOOL	SbUseStartup = TRUE;
+static	bool	SbUseStartup = true;
+static  char    *SsCurrentVariable;
 
 
 
@@ -164,7 +158,7 @@ FILE*           GfaInputFileStack[MAXINPUTFILES];
 
 ATOM            aDummy;
 ASSOC           aaArgs[MAXARGS];
-int             iArgCount, i;
+int             iArgCount;
 
                                 /* List stuff is used for input of nested */
                                 /* lists */
@@ -180,8 +174,8 @@ OBJEKT          o0;
 double          dTemp;
 ASSOC           aAssoc;
 STRING          sTemp;
-BOOL		bQuit = FALSE;
-BOOL		bCommandFound = FALSE;
+bool		bQuit = false;
+bool		bCommandFound = false;
 
                 /* There seems to be a problem with YACC not properly */
                 /* declaring yylval and yyval */
@@ -189,23 +183,22 @@ typedef struct  {
 	ASSOC		aVal;
 	double		dVal;
 	STRING		sVal;
-	FUNCTION	fCallback;
+	CMD_FUNCTION	fCallback;
 } YYSTYPEt;
 
 #define YYSTYPE YYSTYPEt
 
 
-extern  OBJEKT oGetObject( char *sName );
+static char * zsScanMaskLiteral(void);
+static  OBJEKT zoGetObject( char *sName );
 static  int    yyerror( const char *sStr );
-static  int    yylex();
-static  int    yyparse();
+static  int    yylex(void);
+static  int    yyparse(void);
+static ASSOC zaEvalBinary(char operator, ASSOC arg1, ASSOC arg2 );
 %}
 
-
 %start  input
-
-
-
+%expect 7
 
 
 %%
@@ -231,17 +224,18 @@ input   :       line
 line    :       LENDOFCOMMAND
 	|	instruct
                         {
-                        bCommandFound = FALSE;
+                            bCommandFound = false;
+                            SsCurrentVariable = NULL;
                         }
         |       error LENDOFCOMMAND
                         {
-                            VP0(( "\n" ));
+                            VP0("\n" );
                             yyerrok;
                         }
         ;
 
 instruct:       assign LENDOFCOMMAND
-        |       function LENDOFCOMMAND
+        |       function LENDOFCOMMAND { DEREF($<aVal>1); }
         ;
 
 assign  :       LVARIABLE LASSIGN express 
@@ -249,28 +243,29 @@ assign  :       LVARIABLE LASSIGN express
                                 /* Set the value of the variable */
                             aAssoc = $<aVal>3;
 			    if ( aAssoc != NULL ) {
-                                MESSAGE(( "Assigning a value to %s\n", 
-                                                        $<sVal>1 ));
+                                MESSAGE(">Assigning a value to %s\n", $<sVal>1);
                                 VariableSet( $<sVal>1, oAssocObject(aAssoc) );
-				MESSAGE(( "DEREF (assign) - %s\n",
-							sAssocName(aAssoc) ));
-                                DEREF( aAssoc );
+				MESSAGE("DEREF (assign) - %s\n",
+							sAssocName(aAssoc) );
 			    } else {
-				MESSAGE(("Not assigning value to %s - rmving\n",
-							$<sVal>1 ));
+				MESSAGE("Not assigning value to %s - rmving\n",
+							$<sVal>1 );
 				VariableRemove( $<sVal>1 );
 			    }
+                            DEREF( aAssoc );
 
                         }
         |       LVARIABLE LASSIGN 
                         {
-                            MESSAGE(( "Removing variable %s\n", $<sVal>1 ));
+                            MESSAGE("Removing variable %s\n", $<sVal>1 );
                             VariableRemove( $<sVal>1 );
                         }
+        |       LVARIABLE { SsCurrentVariable = $<sVal>1; } error
         ;
 
 express :       rawexp
         |       function
+        |       evalcmd
         ;
 
 rawexp  :       LOPENLIST 
@@ -279,7 +274,9 @@ rawexp  :       LOPENLIST
                                 /* Create an ASSOC for the list */
                             aAssoc = (ASSOC)oCreate(ASSOCid);
                             AssocSetName( aAssoc, "" );
-                            AssocSetObject( aAssoc, oCreate(LISTid) );
+                            OBJEKT oObject = oCreate(LISTid);
+                            LIST_from(oObject)->bFreeChildren = true;
+                            AssocTakeObject( aAssoc, oObject );
                             CURRENTLIST = aAssoc;
                         }
                     elements LCLOSELIST 
@@ -287,34 +284,12 @@ rawexp  :       LOPENLIST
                             $<aVal>$ = $<aVal>3;
                             POPLIST();
                         }
-        |       LNUMBER
+        |       LASSOC 
                         {
-                            aAssoc = (ASSOC)oCreate(ASSOCid);
-                            AssocSetName( aAssoc, "" );
-                            o0 = oCreate(ODOUBLEid);
-                            ODoubleSet( o0, $<dVal>1 );
-                            AssocSetObject( aAssoc, o0 );
-                            $<aVal>$ = aAssoc;
+                            $<aVal>$ = $<aVal>1;
                         }
-        |       LSTRING
-                        {
-                            aAssoc = (ASSOC)oCreate(ASSOCid);
-                            AssocSetName( aAssoc, "" );
-                            o0 = oCreate(OSTRINGid);
-                            OStringDefine( (OSTRING) o0, $<sVal>1 );
-                            AssocSetObject( aAssoc, o0 );
-			    DEREF( o0 );	/* keeps count = 1 */
-                            $<aVal>$ = aAssoc;
-                        }
-        |       LVARIABLE
-                        {
-			    OBJEKT	o = oGetObject($<sVal>1);
-                            aAssoc = (ASSOC)oCreate(ASSOCid);
-                            AssocSetName( aAssoc, $<sVal>1 );
-                            AssocSetObject( aAssoc, o ); /* REF's o */
-                            $<aVal>$ = aAssoc;
-                        }
-        |       LDUMMY
+        |       scalar
+        |       LDUMMY     /*  '*' wildcard   */
                         {
                             aAssoc = (ASSOC)oCreate(ASSOCid);
                             AssocSetName( aAssoc, "" );
@@ -323,58 +298,169 @@ rawexp  :       LOPENLIST
                         }
         |       LNULL
                         {
-                            MESSAGE(( "Parsed a null\n" ));
+                            MESSAGE("Parsed a null\n" );
                             aAssoc = (ASSOC)oCreate(ASSOCid);
                             AssocSetName( aAssoc, "" );
-                            AssocSetObject( aAssoc, NULL );
+                            AssocTakeObject( aAssoc, NULL );
                             $<aVal>$ = aAssoc;
                         }
         ;
 
+scalar :       LNUMBER
+                        {
+                            aAssoc = (ASSOC)oCreate(ASSOCid);
+                            AssocSetName( aAssoc, "" );
+                            o0 = oCreate(ODOUBLEid);
+                            ODoubleSet( o0, $<dVal>1 );
+                            AssocTakeObject( aAssoc, o0 );
+                            $<aVal>$ = aAssoc;
+                        }
+        |       LSTRING
+                        {
+                            aAssoc = (ASSOC)oCreate(ASSOCid);
+                            AssocSetName( aAssoc, "" );
+                            o0 = oCreate(OSTRINGid);
+                            OStringDefine( (OSTRING) o0, $<sVal>1 );
+                            AssocTakeObject( aAssoc, o0 );
+                            $<aVal>$ = aAssoc;
+                        }
+        |       LVARIABLE
+                        {
+			    OBJEKT o = zoGetObject($<sVal>1); /* returns with coutned REF */
+                            aAssoc = (ASSOC)oCreate(ASSOCid);
+                            AssocSetName( aAssoc, $<sVal>1 );
+                            AssocTakeObject( aAssoc, o );
+                            $<aVal>$ = aAssoc;
+                        }
+         ;
 
 function:       cmdname 
                         { iArgCount = 0;
                         } 
                     args  
                         {
-                                /* Execute the command */
-			    MESSAGE(( "executing function\n"));
-			    bCmdDeleteObj = FALSE;
-                            // XXX bCmdDeleteObj is never set to true. This causes small memory leaks
-                            // with literal that coccurs on the command line. Note that OBJEKTs by design
-                            // are refernce tracked but parsing is a bit hard to track and the leaks are small
+                            struct timespec tsStart, tsEnd;
+                            clock_t ctStart, ctEnd;
+                            clock_gettime(CLOCK_MONOTONIC, &tsStart);
+                            ctStart = clock();
+                            /* Execute the command */
+			    MESSAGE("executing function\n");
+                            /* Command execute;returns with counted REF */
                             o0 = $<fCallback>1( iArgCount, aaArgs );
 			    if ( o0 != NULL ) {
                             	aAssoc = (ASSOC)oCreate(ASSOCid);
-                            	AssocSetObject( aAssoc, o0 );
+                            	AssocTakeObject( aAssoc, o0 );
                             	$<aVal>$ = aAssoc;
 			    } else {
-				MESSAGE(( "func == NULL---\n"));
+				MESSAGE("func == NULL---\n");
 				$<aVal>$ = NULL;
 			    }
-
-                                /* DEREF each of the arguments */
-
-                            for ( i=0; i<iArgCount; i++ ) {
-				if ( bCmdDeleteObj ) {
-					MESSAGE(( "bCmdDeleteObj---\n" ));
-					DEREF( oAssocObject( aaArgs[i] ) );
-				}
-				MESSAGE(( "DEREF (function) - %s\n",
-						sAssocName(aaArgs[i])));
+                             /* DEREF each of the arguments */
+                            for (int i=0; i<iArgCount; i++ ) {
+				MESSAGE("DEREF (function) - %s\n", sAssocName(aaArgs[i]));
                                 DEREF( aaArgs[i] );
+                            }
+                            if(GDefaults.bTiming ){
+                                clock_gettime(CLOCK_MONOTONIC, &tsEnd);
+                                ctEnd = clock();
+                                double dt = (double)(tsEnd.tv_sec - tsStart.tv_sec)
+                                          + (double)(tsEnd.tv_nsec - tsStart.tv_nsec) / 1e9;
+                                double dCPU = ((double) (ctEnd - ctStart)) / (double)CLOCKS_PER_SEC;
+                                VP0("Command: %12s Elapsed time: %8g sec   CPU time: %8g sec\n",$<sVal>1,dt,dCPU);
                             }
                         }
         ;
 
+evalcmd :       LEVAL evalexpr
+                        {
+                            $<aVal>$ = $<aVal>2;
+                            if ($<aVal>$ != NULL && iVerbosity() > 2 ) {
+                                OBJEKT oVar = oAssocObject($<aVal>$);
+                                if (iObjectType(oVar) == OSTRINGid)
+                                    VP2("Expression evaluated to string: \"%s\"\n", sOString(oVar));
+                                else
+                                    VP2("Expression evaluated to number: %g\n", dODouble(oVar));
+                            }
+                        }
+        ;
 
-elements:       /* nothing */
+evalexpr: evalexpr LPLUS evalterm
+                        {
+                            $<aVal>$ = zaEvalBinary('+', $<aVal>1, $<aVal>3);
+                            DEREF($<aVal>1);
+                            DEREF($<aVal>3);
+                        }
+                        | evalexpr LMINUS evalterm
+                        {
+                            $<aVal>$ = zaEvalBinary('-', $<aVal>1, $<aVal>3);
+                            DEREF($<aVal>1);
+                            DEREF($<aVal>3);
+                        }
+                        | evalterm
+                        {
+                            $<aVal>$ = $<aVal>1;
+                        }
+                        ;
+
+evalterm : evalterm LDUMMY evalpower  /* LDUMMY == '*' */
+                        {
+                            $<aVal>$ = zaEvalBinary('*', $<aVal>1, $<aVal>3);
+                            DEREF($<aVal>1);
+                            DEREF($<aVal>3);
+                        }
+                        | evalterm LDIV evalpower
+                        {
+                            $<aVal>$ = zaEvalBinary('/', $<aVal>1, $<aVal>3);
+                            DEREF($<aVal>1);
+                            DEREF($<aVal>3);
+                        }
+                        | evalpower
+                        {
+                            $<aVal>$ = $<aVal>1;
+                        }
+         ;
+
+evalpower: evalfactor LPOW evalpower
+                        {
+                            $<aVal>$ = zaEvalBinary('^', $<aVal>1, $<aVal>3);
+                            DEREF($<aVal>1);
+                            DEREF($<aVal>3);
+                        }
+                        | evalfactor
+                        {
+                            $<aVal>$ = $<aVal>1;
+                        }
+          ;
+
+evalfactor: scalar
+                        | LMINUS evalfactor
+                        {
+                            // This is the only unary operator
+                            $<aVal>$ = $<aVal>2; // transfer ref
+                            dODouble(oAssocObject($<aVal>$)) *= -1.0;
+                        }
+                        | LINT LOPENPAREN evalexpr LCLOSEPAREN
+                        {
+                            OBJEKT doVal = oAssocObject($<aVal>3);
+                            double int_part;
+                            modf(dODouble(doVal), &int_part); 
+                            ODoubleSet(doVal, int_part);
+                            $<aVal>$ = $<aVal>3; //transfer ref
+                        }
+                        | LOPENPAREN evalexpr LCLOSEPAREN
+                        {
+                            $<aVal>$ = $<aVal>2; //transfer ref
+                        }
+          ;
+
+elements:       /* nothing */  {  $<aVal>$ = CURRENTLIST; }
         |       elements rawexp 
                         {
                                 /* Get the element and add it to the list */
-                            MESSAGE(( "Adding to list:\n" ));
+                            MESSAGE("Adding to list:\n" );
                             ListAddToEnd( (LIST)oAssocObject(CURRENTLIST), 
-							(OBJEKT) $<aVal>2 );
+							(OBJEKT) $<aVal>2 ); // adds REF
+			    DEREF( $<aVal>2 );
                             $<aVal>$ = CURRENTLIST;
                         } 
         ;
@@ -411,7 +497,7 @@ arg     :       rawexp
 
 */
 
-static  BOOL    SbGotUngetc = FALSE;
+static  bool    SbGotUngetc = false;
 static  char    ScUngetc;
 
 
@@ -423,22 +509,24 @@ static  char    ScUngetc;
 int
 yyerror( const char *sStr )
 {
-    VPFATALEXIT(( "Error from the parser: \n       %s.\n       "
-            "Check for typos, misspellings, etc.\n       "
-            "Try help on the command name and desc on the command arguments.\n",
-            sStr ));
+    VP0("\n%s%*s%.*s",GsInputLine,GiInputStartPos-1,"",
+              GiInputPos-GiInputStartPos,
+              "^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...");
+    VP0("\nError from the parser: %s.", sStr);
+    if (SsCurrentVariable)
+        VP0("\n\t(Note: '%.128s' is not a command)",SsCurrentVariable);
+    VPFATALEXIT("\tCheck for typos, misspellings, etc.\n"
+                "\tTry help on the command name and desc on the command arguments.\n");
     return 1;
 }
 
 FILE *
-fINPUTFILE()            
+fINPUTFILE(void)
 {
 	if ( GiInputFileStackPos < 0 )
 		return(NULL);
 	return( GfaInputFileStack[GiInputFileStackPos] );
 }
-
-
 
 /*
  *	zbGetLine
@@ -449,28 +537,28 @@ fINPUTFILE()
  *	Return FALSE if there is no more lines to be received from 
  *	the BLOCK.
  */
-BOOL
-zbGetLine( char *sLine, BOOL *bPFromExecute )
+bool
+zbGetLine( char *sLine, bool *bPFromExecute )
 {
-BOOL		bGotBlock;
+bool		bGotBlock;
 char		c;
 
-    /* VPTRACEENTER(( "zbGetLine" )); */
+    /* VPTRACEENTER("zbGetLine" ); */
 
     if ( fINPUTFILE() == NULL ) {
-	*bPFromExecute = FALSE;
-	/* VPTRACEEXIT (( "zbGetLine" )); */
+	*bPFromExecute = false;
+	/* VPTRACEEXIT("zbGetLine" ); */
 	return(bBlockReadLine( GbCommand, sLine ));
     }
 
-    *bPFromExecute = TRUE;
+    *bPFromExecute = true;
 
 		/* If there is no line in the execute BLOCK */
 		/* then read in another block from the current file */
 
     if ( bBlockEndOfRead(GbExecute) ) {
 	    BlockEmpty( GbExecute );
-	    bGotBlock = FALSE;
+	    bGotBlock = false;
 	    while ( !feof(fINPUTFILE()) && !bGotBlock ) {
 		c = fgetc(fINPUTFILE());
 		if ( feof(fINPUTFILE()) ) break;
@@ -489,21 +577,31 @@ char		c;
 	    	if ( fINPUTFILE() != NULL )
 	    		fclose( fINPUTFILE() );
 	    	INPUTPOPFILE();
-	    	VPTRACE(( "After pop in zbGetLine GiInputFileStackPos = %d\n",
-	    	          GiInputFileStackPos ));
+	    	VPTRACE("After pop in zbGetLine GiInputFileStackPos = %d\n",
+	    	          GiInputFileStackPos );
 	    }
     }
-    /* VPTRACEEXIT (( "zbGetLine" )); */
+    /* VPTRACEEXIT("zbGetLine" ); */
     return(bBlockReadLine( GbExecute, sLine ));
 }
 
-
-		
-	
+void zStripComment(char *s)
+{
+    bool bInQuote = false;
+    for (; *s; s++) {
+        if (*s == '"')
+            bInQuote = !bInQuote;
+        if (*s == '#' && !bInQuote) {
+            s[0] = '\n';
+            s[1] = 0;
+            break;
+        }
+    }
+}
 
 
 /*
- *      zcGetChar
+ *      cGetChar
  *
  *      Get the next character from the line buffer.
  *	If there are no more characters in the line buffer and
@@ -512,15 +610,15 @@ char		c;
  *	in it.
  */
 char
-zcGetChar()
+cGetChar(void)
 {
 char            c;
-BOOL		bFromExecute;
+bool		bFromExecute;
 
                 /* If there is a pushed character then return it */
 
     if ( SbGotUngetc ) {
-        SbGotUngetc = FALSE;
+        SbGotUngetc = false;
         c = ScUngetc;
         goto DONE;
     }
@@ -529,22 +627,23 @@ BOOL		bFromExecute;
     if ( GsInputLine[GiInputPos] == '\0' ) {
 	if ( GbLastLine ) {
 	    c = '\0';
-	    GbLastLine = FALSE;
+	    GbLastLine = false;
 	    goto DONE;
 	}
 	GbLastLine = zbGetLine( GsInputLine, &bFromExecute );
 	GiInputPos = 0;
 	if ( bFromExecute ) {
-	    for ( i=GiClipPrompts; i<=iINPUTSTACKDEPTH(); i++ ) VP2(( ">" ));
-	    VP2(( " " ));
-	    VP2(( "%s", GsInputLine ));
+	    for (int i=GiClipPrompts; i<=iINPUTSTACKDEPTH(); i++ ) VP2(">" );
+	    VP2(" " );
+	    VP2("%s", GsInputLine );
 	} else {
-	    VPLOG(( "> %s", GsInputLine ));
+	    VPLOG("> %s", GsInputLine );
 	}
+        zStripComment(GsInputLine);
     }
 
     c = GsInputLine[GiInputPos++];
-
+    
 DONE:
     return(c);
 
@@ -560,37 +659,12 @@ DONE:
 void
 zUngetc( char c )
 {
-    SbGotUngetc = TRUE;
+    SbGotUngetc = true;
     ScUngetc = c;
 }
 
 
 
-
-
-
-/*
- *      cGetChar
- *
- *      Return the next character, skipping over comments
- *      which start with '#' and end with '\n'.
- */
-char
-cGetChar()
-{
-char    c;
-
-	while (1) {
-        	c = zcGetChar();
-        	if ( c == '#' )
-            		while ( ( c=zcGetChar() ) != '\n' )  /* Nothing */ ;
-		else
-			break;
-        } 
-	return(c);
-}
-
- 
 int
 iOneCharToken( int c )
 {
@@ -614,6 +688,148 @@ iOneCharToken( int c )
 	}
 }
 
+/////////////////////////////////////////
+//#include <string.h>
+//#include <stdio.h>
+
+/*
+ * Assumed external declarations (adjust to match your actual headers):
+ *
+ *   typedef struct { ... } OBJEKT;
+ *
+ *   OBJEKT *oVariable(const char *sVarName);   // returns NULL if not found
+ *   char   *sOString(OBJEKT *oVar);            // returns string form of oVar
+ */
+
+#define MAX_VARNAME_LEN 128
+
+/*
+ * ReplaceVarPattern
+ * -----------------
+ * Scans sInput for occurrences of "{name}" style placeholders
+ * (a '[', an identifier, a ']'). For each one found:
+ *
+ *   - Extracts the identifier text between the braces -> sVarName
+ *   - Calls oVariable(sVarName) to look up the object
+ *   - If the lookup is NOT NULL, replaces "{sVarName}" in the output
+ *     with the string returned by sOString(oVar)
+ *   - If the lookup IS NULL, the placeholder is left untouched
+ *     (including its braces) in the output
+ *
+ * Parameters:
+ *   sInput      - the source string to scan (unmodified)
+ *   sOutput     - caller-supplied buffer to receive the result
+ *   nOutputSize - size of sOutput buffer, in bytes (including NUL)
+ *
+ * Returns:
+ *   0 on success
+ *  -1 if the output buffer was too small (result is truncated but
+ *     still NUL-terminated)
+ */
+int ReplaceVarPattern(const char *sInput, char *sOutput, size_t nOutputSize)
+{
+    size_t nOutPos = 0;
+    const char *p = sInput;
+    int bTruncated = 0;
+
+    if (!sInput || !sOutput || nOutputSize == 0)
+        return -1;
+
+    #define APPEND_CHAR(c)                                  \
+        do {                                                \
+            if (nOutPos + 1 < nOutputSize) {                \
+                sOutput[nOutPos++] = (c);                    \
+            } else {                                         \
+                bTruncated = 1;                              \
+            }                                                \
+        } while (0)
+
+    #define APPEND_STR(s)                                   \
+        do {                                                \
+            const char *_s = (s);                            \
+            while (*_s) {                                    \
+                APPEND_CHAR(*_s);                             \
+                _s++;                                          \
+            }                                                \
+        } while (0)
+    const char open='[', close=']';
+
+    while (*p != '\0')
+    {
+        if (*p == open)
+        {
+            const char *pOpen  = p;
+            const char *pScan  = p + 1;
+            char sVarName[MAX_VARNAME_LEN];
+            size_t nLen = 0;
+            int bFoundClose = 0;
+
+            /* Try to read an identifier up to a matching '}' */
+            while (*pScan != '\0' && *pScan != open  )
+            {
+                if (*pScan == close)
+                {
+                    bFoundClose = 1;
+                    break;
+                }
+                if (nLen + 1 < sizeof(sVarName))
+                {
+                    sVarName[nLen++] = *pScan;
+                }
+                else
+                {
+                    /* identifier too long to be a valid placeholder;
+                       bail out and treat '{' as a literal char */
+                    break;
+                }
+                pScan++;
+            }
+            sVarName[nLen] = '\0';
+
+            if (bFoundClose && nLen > 0)
+            {
+                OBJEKT oVar = oVariable(sVarName);
+
+                if (oVar != NULL && iObjectType(oVar) == OSTRINGid)
+                {
+                    APPEND_STR(sOString(oVar));
+                    /* advance past the closing '}' */
+                    p = pScan + 1;
+                    continue;
+                }
+                else
+                {
+                    /* oVariable() returned NULL: leave "{name}" as-is */
+                    size_t nSpan = (size_t)(pScan - pOpen) + 1; /* includes braces */
+                    size_t i;
+                    for (i = 0; i < nSpan; i++)
+                    {
+                        APPEND_CHAR(pOpen[i]);
+                    }
+                    p = pScan + 1;
+                    continue;
+                }
+            }
+            /* Not a valid {identifier} pattern; copy '{' literally */
+            APPEND_CHAR(*p);
+            p++;
+        }
+        else
+        {
+            APPEND_CHAR(*p);
+            p++;
+        }
+    }
+
+    sOutput[nOutPos < nOutputSize ? nOutPos : nOutputSize - 1] = '\0';
+
+    #undef APPEND_CHAR
+    #undef APPEND_STR
+
+    return bTruncated ? -1 : 0;
+}
+
+
 /*
  *      yylex
  *
@@ -636,13 +852,12 @@ iOneCharToken( int c )
  *
  */
 int
-yylex()
+yylex(void)
 {
 STRING          sStr;
-int             j, iMax, tok;
-BOOL            bGotExp, bGotDot;
+int             iMax, tok;
+bool            bGotExp, bGotDot;
 char            c;
-STRING		sCmd;
 STRING		sPossibleCmd;
 
     /*
@@ -653,12 +868,13 @@ STRING		sPossibleCmd;
     if ( c == '\0' ) 
 	return(LENDOFCOMMAND);
 
+    GiInputStartPos = GiInputPos;
     /*
      *  Check the 1-character possibilities: , ; = * ( ) { }
      */
     tok = iOneCharToken( c );
     if ( tok != LNOTSINGLECHAR ) {
-        MESSAGE(( "Parsed /%c/\n", c ));
+        MESSAGE("Parsed /%c/\n", c );
 	return(tok);
     }
 
@@ -667,10 +883,10 @@ STRING		sPossibleCmd;
      *	and push back the terminating char
      */
     sStr[0] = c;
-    for (j=1;;j++) {
+    for (int j=1;;j++) {
 
 	if ( j >= sizeof(STRING) )
-	    DFATAL(( "string too long" ));
+	    DFATAL("string too long");
 
 	c = cGetChar();
 	/*
@@ -680,6 +896,16 @@ STRING		sPossibleCmd;
 	    	sStr[j] = '\0';
 	    	break;
 	}
+
+        // Backslash gets \ plus next char, regardless of anything else
+        if ( c == '\\' ) {
+	    sStr[j++] = '\\';
+            c = cGetChar();
+            sStr[j] = c;
+            if ( c == '\0' ) break;
+            continue;
+        }
+             
 	/*
 	 *  allow anything inside quotes; chop closing quote
 	 */
@@ -697,12 +923,12 @@ STRING		sPossibleCmd;
 	if ( c == ' ' || c == '\t' || c == '\n' || c=='\r' || c == ',' ) {
 	    	sStr[j] = '\0';
 	    	if ( c=='\r' ) {
-	    	    VPNOTE(("A carriage return character has been read.\n"
+	    	    VPNOTE("A carriage return character has been read.\n"
 	    	            "This is an indicator of DOS line endings.\n"
 	    	            "Although LEaP treats it as whitespace, other"
 	    	            " programs may not.\n"
 	    	            "One can convert line endings from DOS to UNIX with"
-	    	            " various tools including:\n    dos2unix\n" ));
+	    	            " various tools including:\n    dos2unix\n" );
 	    	}
 	    	break;
 	}
@@ -719,6 +945,68 @@ STRING		sPossibleCmd;
 		sStr[j] = c;
 		continue;
 	}
+
+
+	/*
+	 *  '(' is a single-char token UNLESS the identifier collected
+	 *  so far names a UNIT, in which case this opens an inline
+	 *  AtomMask selection expression: UNIT(mask)
+	 */
+	if ( c == '(' ) {
+	    sStr[j] = '\0';   /* terminate identifier collected so far */
+	    OBJEKT oVar = oVariable( sStr );
+	    if ( oVar != NULL && iObjectType(oVar) == UNITid ) {
+                OBJEKT oResult;
+		char *sMask = zsScanMaskLiteral();   /* consumes up to matching ')' */
+                bool bSelectResidues = false;
+                if (*sMask=='R') {
+                    bSelectResidues = true;
+                    sMask++;
+                }
+		LIST lAtoms = lAtomMaskSelect((UNIT)oVar, sMask );
+                lAtoms->bFreeChildren = true;
+		aAssoc = (ASSOC)oCreate(ASSOCid);
+                if (bSelectResidues) {
+                    RESIDUE rCurrent = NULL;
+                    OBJEKT oObject;
+                    LIST lResidues = LIST_from(oCreate(LISTid));
+                    LISTLOOP llAtoms = llListLoop(lAtoms);
+                    while ( (oObject = oListNext(&llAtoms)) ) {
+                        ATOM aAtom = ATOM_from(oObject);
+                        RESIDUE rAtomRes = RESIDUE_from(cContainerWithin(aAtom));
+                        if (rAtomRes != rCurrent) {
+                            rCurrent = rAtomRes;
+                            ListAddToEnd(lResidues, OBJEKT_from(rAtomRes));
+                        }
+                    }
+                    VP2("AtomMask selected %d residues\n",
+                          iCollectionSize(lResidues));
+                    lResidues->bFreeChildren = true;
+                    ListDestroy(&lAtoms);
+                    if (iCollectionSize(lResidues) == 1) {
+                        oResult = lResidues->nPFirstNode->PObject;
+                        ListDestroy(&lResidues);
+                    } else oResult = OBJEKT_from(lResidues);
+                } else {
+                    VP2("AtomMask selected %d atoms\n",
+                          iCollectionSize(lAtoms));
+                    if (iCollectionSize(lAtoms) == 1) {
+                        oResult = lAtoms->nPFirstNode->PObject;
+                        ListDestroy(&lAtoms);
+                    } else oResult = OBJEKT_from(lAtoms);
+                }
+                AssocSetName( aAssoc, "atomMask" );
+                AssocTakeObject( aAssoc, oResult );
+		yylval.aVal = aAssoc;
+		MESSAGE("Parsed inline atomMask on UNIT %s: %s\n", sStr, sMask );
+		return(LASSOC);
+	    }
+	    /* preceding string is not a UNIT; '(' is a single-char token */
+	    zUngetc( c );
+	    break;
+	}
+
+
 	tok = iOneCharToken( c );
 	if ( tok != LNOTSINGLECHAR ) {
 		zUngetc( c );
@@ -728,51 +1016,60 @@ STRING		sPossibleCmd;
 	sStr[j] = c;
     }
 
+    // Unary minus or subtraction. Not in single char set because it
+    // may be a leading sign in a negative number or be in filenames.
+    if ( sStr[1] == 0 ) {
+        if ( sStr[0] == '-' ) return LMINUS;
+        if ( sStr[0] == '^' ) return(LPOW);
+        if ( sStr[0] == '+' ) return(LPLUS);
+        if ( sStr[0] == '/' ) return(LDIV);
+    }
+
     /*
      *  see if it's a number
      */
-    bGotExp = FALSE;
-    bGotDot = FALSE;
-    if ( isdigit(sStr[0]) || sStr[0] == '-' || sStr[0] == '+' || 
-				( sStr[0] == '.' && isdigit(sStr[1]) ) ) {
+    bGotExp = false;
+    bGotDot = false;
+    if ( isdigit((unsigned char)sStr[0]) || sStr[0] == '-' || sStr[0] == '+' || 
+				( sStr[0] == '.' && isdigit((unsigned char)sStr[1]) ) ) {
 
-        for ( j=0; j<sizeof(STRING); j++ ) {
-            MESSAGE(( "Thinking NUMBER got: %c\n", sStr[j] ));
+        for (int j=0; j<sizeof(STRING); j++ ) {
+            MESSAGE("Thinking NUMBER got: %c\n", sStr[j] );
 	    switch ( sStr[j] ) {
 		case '\0':
         	    if ( sscanf( sStr, "%lf", &yylval.dVal ) != 1 ) {
-			VPWARN(( " Couldn't scan NUMBER from (%s)\n", sStr ));
+			VPWARN(" Couldn't scan NUMBER from (%s)\n", sStr );
 			return(LNULL);
 		    }
-        	    MESSAGE(( "Parsed a number: %lf\n", yylval.dVal ));
+        	    MESSAGE("Parsed a number: %lf\n", yylval.dVal );
         	    return(LNUMBER);
 		case '.':
 		    if ( bGotDot ) {
-			VPERROR(( "Multiple decimal points in NUMBER-like token"
-					" (%s).\n", sStr ));
+			VPERROR("Multiple decimal points in NUMBER-like token"
+					" (%s).\n", sStr );
 			goto notnum;
 		    }
 		    if ( bGotExp ) {
-			VPERROR(( "Decimal point follows exponent in NUMBER-like"
-					" token (%s).\n", sStr ));
+			VPERROR("Decimal point follows exponent in NUMBER-like"
+					" token (%s).\n", sStr );
 			goto notnum;
 		    }
-        	    bGotDot = TRUE;
+        	    bGotDot = true;
 		    break;
 		case 'e':
 		case 'E':
             	    if ( bGotExp ) {
-			VPERROR(( "Multiple exponent indicators ('e') in "
-					"NUMBER-like token (%s).\n", sStr ));
+			VPERROR("Multiple exponent indicators ('e') in "
+					"NUMBER-like token (%s).\n", sStr );
 			goto notnum;
 		    }
-                    bGotExp = TRUE;
+                    bGotExp = true;
                     break;
 		case '+':
 		case '-':
                     break;
 		default:
-            	    if ( !isdigit(sStr[j]) ) {
+            	    if ( !isdigit((unsigned char)sStr[j]) ) {
 			goto notnum;
 		    }
             	    break;
@@ -785,7 +1082,7 @@ notnum:
      */
     if ( sStr[0] == '"' ) {
         strcpy( yylval.sVal, &sStr[1] );
-        MESSAGE(( "Parsed a STRING: %s\n", sStr ));
+        MESSAGE("Parsed a STRING: %s\n", sStr );
         return(LSTRING);
     }
 
@@ -794,7 +1091,7 @@ notnum:
      */
     if ( sStr[0] == '$' ) {
         strcpy( yylval.sVal, &sStr[1] );
-        MESSAGE(( "Parsed a STRING: %s\n", sStr ));
+        MESSAGE("Parsed a STRING: %s\n", sStr );
         return(LSTRING);
     }
 
@@ -803,9 +1100,29 @@ notnum:
      */
     if ( sStr[0] == '@' ) {
         strcpy( yylval.sVal, &sStr[1] );
-        MESSAGE(( "Parsed a @variable: %s\n", sStr ));
+        MESSAGE("Parsed a @variable: %s\n", sStr );
         return(LVARIABLE);
     }
+
+    /*
+     *  see if it's an eval function)
+     */
+    if ( !strcmp(sStr,"int") ) {
+        strcpy( yylval.sVal, sStr );
+        return(LINT);
+    }
+    if ( !strcmp(sStr,"frac") ) {
+        strcpy( yylval.sVal, sStr );
+        return(LFRAC);
+    }
+    if ( !strcmp(sStr,"str") ) {
+        strcpy( yylval.sVal, sStr );
+        return(LSTR);
+    }
+
+    /* Check for parser based eval command first */
+    if ( strcasecmp( sStr, "eval" ) == 0 ) return(LEVAL);
+
                 /* LASTLY!!!!!!!! */
     /* 
      *  see if it's a variable/command 
@@ -813,30 +1130,29 @@ notnum:
     strcpy( yylval.sVal, sStr );
     strcpy( sPossibleCmd, sStr );
     StringLower( sPossibleCmd );
-
-    		/* Check if there is an alias that is an exact match */
+    
+    /* Check if there is an alias that is an exact match */
     if ( (iMax = iVarArrayElementCount( GvaAlias )) ) {
 	ALIAS		aAlias;
 	aAlias = PVAI( GvaAlias, ALIASt, 0 );
-	for ( i=0; i<iMax; i++, aAlias++ ) {
-	    if ( strcmp( aAlias->sName, sPossibleCmd ) == 0 ) {
+	for (int i=0; i<iMax; i++, aAlias++ ) {
+	    if ( strcasecmp( aAlias->sName, sPossibleCmd ) == 0 ) {
 	    	strcpy( sPossibleCmd, aAlias->sCommand );
 	    }
         }
     }
-                /* Check if there is an exact match of the command */
-                /* If a command has already been found for this input
-                	line, then do not consider the string a command
-                	but rather as a STRING variable */
+
+    /* Check if there is an exact match of the command */
+    /* If a command has already been found for this input
+    	line, then do not consider the string a command
+    	but rather as a STRING variable */
                 	
     if ( !bCommandFound ) {
-	for ( j=0; strlen(cCommands[j].sName) != 0; j++ ) {
-	    strcpy( sCmd, cCommands[j].sName );
-	    StringLower( sCmd );
-            if ( strcmp( sCmd, sPossibleCmd ) == 0 ) {
+	for (int j=0; cCommands[j].fCallback; j++ ) {
+            if ( strcasecmp( sPossibleCmd, cCommands[j].sName ) == 0 ) {
 		yylval.fCallback = cCommands[j].fCallback;
-		MESSAGE(( "Parsed a command: %s\n", sStr ));
-		bCommandFound = TRUE;
+		MESSAGE("Parsed a command: %s\n", sStr );
+		bCommandFound = true;
 		return(LCOMMAND);
 	    }
         }
@@ -851,212 +1167,479 @@ notnum:
                 /* Return the variable name */
 
     strcpy( yylval.sVal, sStr );
-    MESSAGE(( "Parsed a variable: %s\n", sStr ));
+    MESSAGE("Parsed a variable: %s\n", sStr );
     return(LVARIABLE);
 
 }
 
+#define NOBODYSMASKWILLOVERRUNME 4096
+/*
+ *      sScanMaskLiteral
+ *
+ *      Called immediately after consuming the opening '(' of an
+ *      inline AtomMask expression: UNIT(mask).
+ *
+ *      Reads raw characters up to the matching ')', treating the
+ *      mask text as a foreign sub-grammar:
+ *        - whitespace and commas are passed through verbatim
+ *          (AtomMask is whitespace-sensitive; LEaP's usual
+ *          comma-as-whitespace rule does NOT apply inside here)
+ *        - '(' / ')' are depth-counted so AtomMask's own grouping
+ *          parens don't terminate the scan early
+ *        - '[' ... ']' is treated as opaque: '(' or ')' characters
+ *          inside a bracket class (fnmatch-style patterns) do NOT
+ *          affect paren depth and are not otherwise interpreted
+ *
+ *      Returns the mask text with the closing ')' already consumed.
+ */
+static char *
+zsScanMaskLiteral(void)
+{
+static char sBuf[NOBODYSMASKWILLOVERRUNME];
+int     j = 0;
+int     iDepth = 1;       /* opening '(' already consumed by caller */
+bool    bInBracket = false;
+char    c;
 
+    for ( ;; ) {
 
+	if ( j >= NOBODYSMASKWILLOVERRUNME - 1 )
+	    DFATAL("AtomMask expression too long");
+
+	c = cGetChar();
+
+	if ( c == '\0' )
+	    DFATAL("unterminated AtomMask expression, missing ')'");
+
+	if ( bInBracket ) {
+	    sBuf[j++] = c;
+	    if ( c == ']' )
+		bInBracket = false;
+	    continue;
+	}
+
+	if ( c == '[' ) {
+	    bInBracket = true;
+	    sBuf[j++] = c;
+	    continue;
+	}
+
+	if ( c == '(' ) {
+	    iDepth++;
+	    sBuf[j++] = c;
+	    continue;
+	}
+
+	if ( c == ')' ) {
+	    iDepth--;
+	    if ( iDepth == 0 ) {
+		sBuf[j] = '\0';
+		return(sBuf);
+	    }
+	    sBuf[j++] = c;
+	    continue;
+	}
+
+	sBuf[j++] = c;
+    }
+}
+
+//----------- Molecular object hierarchy parser ---------------
+// main function is zoFindObject() which uses the following
+// internal tokenizer helpers. If not resolved, the full token
+// is returned as a string.
+//
+// Parser syntax:
+// Initial object resolved as variable, which can be indirect:
+//      $var1 resolves to varible named by var1
+// input stream requires 2 
+// <COLLECTION>.<integer> -- single depth list/vector member
+// <UNIT>.<RESIDUE>.<ATOM>
+
+typedef enum {
+    CTOK_ERROR    = -1,
+    CTOK_INT      =  0,
+    CTOK_STRING   =  1,
+    CTOK_CHAINRES =  2,
+} eContTokenType;
+
+static int
+zsNextObjectToken(char *string, char **next_return)
+{
+char    *next;
+    for (next = string; *next; next++) {
+        if (strchr(".@%", *next)) {
+            char sep = *next;
+            *next = 0;
+            *next_return = next + 1;
+            return sep;
+        }
+    }
+    return 0;
+}
+
+/* Returns TRUE if s is a non-empty string of digits */
+static bool
+zbResidNumeric(const char *s, char *cICode)
+{
+    if (!*s) return false;
+    for (const char *p = s; *p; p++)
+        if (!isdigit((unsigned char)*p)) {
+            if (cICode && p != s && !p[1] && *p >= 'A' && *p <= 'Z') {
+                *cICode = *p;
+                return true;
+            }
+            return false;
+        }
+    return true;
+}
 
 /*
- *      oGetObject
+ * Resolve a token (which may have a leading '$' and/or a ':' separator)
+ * into a typed value.
  *
- *      If the string is a variable then return the OBJEKT that
- *      it is attached to, otherwise if the string is
- *      a string like: 'unit.mol.res.atom' then parse the
- *      individual names and search the CONTAINERS for
- *      the subcontainers.
+ * Literals are untyped: digit-only -> CTOK_INT, otherwise -> CTOK_STRING,
+ *   except that a ':' anywhere means CTOK_CHAINRES (left side may be empty).
+ * Variables are typed by their object type: ODOUBLEid -> CTOK_INT,
+ *   OSTRINGid -> CTOK_STRING or CTOK_CHAINRES if value contains ':'.
+ *   A numeric-looking OSTRINGid is NOT converted to CTOK_INT.
+ *
+ * For CTOK_CHAINRES: sOut receives chain (may be ""), *piValue receives resid.
+ *                                                 -> iCode returned in *cICode
+ * For CTOK_STRING:   sOut receives the name.
+ * For CTOK_INT:      *piValue receives the index.
+ * Emits VPWARN and returns CTOK_ERROR on any problem.
  */
-OBJEKT
-oGetObject( char *sName )
+static eContTokenType
+eResolveToken(const char *cPPos, char *sOut, int *piValue, char *cICode)
 {
-CONTAINER       cCont[5];
-int             j, k, iSeq;
-OBJEKT          oObj;
-STRING          sLine, sHead;
-BOOL		bDot, bAt, bPdbSeq;
-STRING		sGroup;
-LIST		lGroup;
-OSTRING		osString;
-LOOP		lRes;
-RESIDUE		rRes;
+OBJEKT      oVar;
+const char  *sVal;
+char        sBuf[MAXSTRINGLENGTH];
+char        *cPColon;
+bool        bFromVar = false;
 
-    oObj = oVariable( sName );
-    if ( oObj != NULL ) return(oObj);
-
-        /* Now try to parse the name */
-    strcpy( sLine, sName );
-    bDot = FALSE;
-    bAt = FALSE;
-    bPdbSeq = FALSE;
-    for ( k=0; k<strlen(sName); k++ ) {
-	if ( sLine[k] == '.' ) {
-	    sLine[k]=' ';
-	    bDot = TRUE;
-/*fprintf(stderr, "GOTDOT\n"); */
-	} else if ( sLine[k] == '@' ) {
-	    sLine[k] = ' ';
-	    bAt = TRUE;
-	} else if ( sLine[k] == '%' ) {
-	    if ( !bDot ) {
-	        sLine[k] = ' ';
-	        bPdbSeq = TRUE;
-	    }
-	}
+    *cICode = ' ';
+    /* --- expand leading '$' if present --- */
+    if (*cPPos == '$') {
+        cPPos++;
+        oVar = oVariable(cPPos);
+        if (!oVar) {
+            VPWARN("Variable %s not found\n", cPPos);
+            return CTOK_ERROR;
+        }
+        if (iObjectType(oVar) == ODOUBLEid) {
+            *piValue = (int)dODouble(oVar);
+            return CTOK_INT;
+        }
+        if (iObjectType(oVar) != OSTRINGid) {
+            VPWARN("Variable %s is not a string or numeric\n", cPPos);
+            return CTOK_ERROR;
+        }
+        sVal = sOString(oVar);
+        bFromVar = true;
+    } else {
+        sVal = cPPos;
     }
 
+    /* --- check for 'chain:resid' pattern (chain may be empty) --- */
+    strcpy(sBuf, sVal);
+    cPColon = strchr(sBuf, ':');
+    if (cPColon) {
+        const char *sResid;
+        *cPColon = '\0';
+        strcpy(sOut, sBuf);     /* chain -- preserve as-is, may be "" or "042" etc */
+        sResid = cPColon + 1;
 
-    sRemoveFirstString( sLine, sHead );
-    cCont[0] = (CONTAINER)oVariable(sHead);
-    if ( cCont[0] == NULL ) {
-/* fprintf(stderr, "STRING %s\n", sName); */
-    	/* It is not an object variable so...
-    	   return the whole string as a OSTRING */
-	goto String;
-    }
-    
-/*fprintf(stderr, "VARIABLE %c %c\n", bAt, bPdbSeq);*/
-    if ( bPdbSeq ) {
-	sRemoveLeadingSpaces( sLine );
-	sRemoveFirstString( sLine, sHead );
-	if ( strlen(sHead) == 0 ) {
-	    goto String;
-	}
-	if ( isdigit(sHead[0]) ) {
-
-			/* Make sure the rest are digits */
-			/* If not return NULL */
-	    for ( j=1; j<strlen(sHead); j++ ) {
-		if ( !isdigit(sHead[j]) ) {
-			    /* It is not an object variable so...
-			       return the whole string as a OSTRING */
-		    goto String;
-		}
-	    }
-	
-			/* Find the PDB sequence number */
-
-	    cCont[1] = NULL;	
-	    iSeq = atoi(sHead);
-	    lRes = lLoop( (OBJEKT)cCont[0], RESIDUES );
-	    while ( (rRes = (RESIDUE)oNext(&lRes)) ) {
-		if ( iResiduePdbSequence(rRes)==iSeq ) {
-		    cCont[1] = (CONTAINER) rRes;
-		}
-	    }
-
-	    if ( !cCont[1] ) {
-		goto String;
-	    }
-
-	    if ( bDot ) {
-		sRemoveLeadingSpaces( sLine );
-		sRemoveFirstString( sLine, sHead );
-		if ( strlen(sHead) == 0 ) {
-		    goto String;
-		}
-		if ( isdigit(sHead[0]) ) {
-
-				/* Make sure the rest are digits */
-				/* If not return NULL */
-		    for ( j=1; j<strlen(sHead); j++ ) {
-			if ( !isdigit(sHead[j]) ) {
-				    /* It is not an object variable so...
-				       return the whole string as a OSTRING */
-			    goto String;
-			}
-		    }
-			
-		    iSeq = atoi(sHead);
-		    cCont[2] = cContainerFindSequence( cCont[1], 
-						DIRECTCONTENTS, iSeq );
-		} else {
-		    cCont[2] = 
-			cContainerFindName( cCont[1], DIRECTCONTENTS, sHead );
-		}
-		return((OBJEKT)cCont[2]);
-	    } else {
-		return((OBJEKT)cCont[1]);
-	    }
-	} else {
-	    goto String;
-	}
+        /* right side: may itself have a leading '$' */
+        if (*sResid == '$') {
+            sResid++;
+            oVar = oVariable(sResid);
+            if (!oVar) {
+                VPWARN("Variable %s not found\n", sResid);
+                return CTOK_ERROR;
+            }
+            if (iObjectType(oVar) == ODOUBLEid) {
+                *piValue = (int)dODouble(oVar);
+            } else if (iObjectType(oVar) == OSTRINGid) {
+                const char *sR = sOString(oVar);
+                if (!zbResidNumeric(sR,cICode)) {
+                    VPWARN("Resid variable %s value '%s' is not numeric\n", sResid, sR);
+                    return CTOK_ERROR;
+                }
+                *piValue = atoi(sR);
+            } else {
+                VPWARN("Resid variable %s is not a string or numeric\n", sResid);
+                return CTOK_ERROR;
+            }
+        } else {
+            if (!zbResidNumeric(sResid,cICode)) {
+                VPWARN("Resid '%s' is not numeric\n", sResid);
+                return CTOK_ERROR;
+            }
+            *piValue = atoi(sResid);
+        }
+        return CTOK_CHAINRES;
     }
 
-
-    if ( bDot ) {
-	k = 0;
-	do {
-	    sRemoveLeadingSpaces( sLine );
-	    sRemoveFirstString( sLine, sHead );
-	    if ( strlen(sHead) == 0 ) break;
-	    k++;
-	    if ( cCont[k-1]->oHeader.cObjType == PARMSETid ) {
-		/*  semi-HACK - parmsets don't have contents in this sense */
-		cCont[k] = NULL;
-	    } else if ( isdigit(sHead[0]) ) {
-
-			    /* Make sure the rest are digits */
-			    /* If not return NULL */
-		for ( j=1; j<strlen(sHead); j++ ) {
-		    if ( !isdigit(sHead[j]) ) {
-   				/* It is not an object variable so...
-			    	   return the whole string as a OSTRING */
-			goto String;
-    		    }
-		}
-		iSeq = atoi(sHead);
-		cCont[k] = cContainerFindSequence( cCont[k-1], 
-					    DIRECTCONTENTS, iSeq );
-	    } else {
-		cCont[k] = 
-			cContainerFindName( cCont[k-1], DIRECTCONTENTS, sHead );
-	    }
-	    if ( cCont[k] == NULL ) break;
-	} while ( strlen(sHead) != 0 ) ;
-        if ( cCont[k] == NULL ) {
-    		/* It is not an object variable so...
-    		   return the whole string as a OSTRING */
-		goto String;
-    	}
-	return((OBJEKT)cCont[k]);
+    /* --- no colon ---
+     * vars: OSTRINGid is always a name, even if digits only
+     * literals: digit-only  int, otherwise -> string             */
+    if (!bFromVar && zbResidNumeric(sVal,NULL)) {
+        *piValue = atoi(sVal);
+        return CTOK_INT;
     }
-
-			/* If group notation then return the group */
-
-    if ( bAt ) {
-	sRemoveLeadingSpaces( sLine );
-	sRemoveFirstString( sLine, sGroup );
-	if ( iObjectType(cCont[0]) != UNITid ) {
-    		/* It is not an object variable so...
-    		   return the whole string as a OSTRING */
-		goto String;
-	}
-
-	lGroup = lUnitGroup( (UNIT)cCont[0], sGroup );
-	return((OBJEKT)lGroup);
-    }
-
-String:
-
-   /* 
-    *  It is not an object variable so...
-    *	   return the whole string as a OSTRING
-    *	   -- need to set refs to 0 so that
-    *	      it will be freed later.. HACK
-    *   XXX This is done because the parser tokens are never
-    *   freed, and bits of memory are leaked, except this one.
-    */
-
-    osString = (OSTRING)oCreate(OSTRINGid);
-    OStringDefine( osString, sName );
-    ((OBJEKT)(osString))->iReferences = 0;
-    return((OBJEKT)osString );
+    strcpy(sOut, sVal);
+    return CTOK_STRING;
 }
 
 
+OBJEKT
+zoFindObject(char *sIdentifier)
+{
+CONTAINER       cCont;
+int             iType, iValue;
+OBJEKT          oObj;
+STRING          sLine;
+STRING          sOut;
+char            cSep, cSepNext, cICode;
+char            *cPPos, *cPNext;
+LOOP            lRes;
+RESIDUE         rRes;
+eContTokenType  eTok;
 
+    strcpy(sLine, sIdentifier);
+
+    cPPos    = sLine;
+    cSepNext = zsNextObjectToken(cPPos, &cPNext);
+
+    if (*cPPos == '$') {
+        cPPos++;
+        OBJEKT oVar = oVariable(cPPos);
+        if (!oVar) {
+            VPWARN("Variable %s not found\n", cPPos);
+            return NULL;
+        }
+        if (iObjectType(oVar) != OSTRINGid) {
+            VPWARN("Variable %s is not a string\n", cPPos);
+            return NULL;
+        }
+        cPPos = sOString(oVar);
+    }
+    oObj = oVariable(cPPos);
+    if (!cSepNext) return oObj;
+
+    cPPos    = cPNext;
+    cSep     = cSepNext;
+    cSepNext = zsNextObjectToken(cPPos, &cPNext);
+
+    if ( bObjectInClass(oObj, COLLECTIONid ) && isdigit((unsigned char)*cPPos))  {
+        int index = atoi(cPPos);
+        ASSOC aAssocElem;
+        int i=0;
+        LISTLOOP ll = llListLoop((LIST)oObj);
+        while ( (aAssocElem = (ASSOC)oListNext(&ll)) ) {
+            i=i+1;
+            if (i == index) return oAssocObject(aAssocElem);
+        }
+        VPWARN("Index %d out of bounds trying to index object\n", index );
+        return NULL;
+    }
+
+    while (cSep) {
+        if (!bObjectInClass(oObj, CONTAINERid)) return NULL;
+        iType = iObjectType(oObj);
+        cCont = NULL;
+
+        switch (cSep) {
+        case '.':
+            eTok = eResolveToken(cPPos, sOut, &iValue, &cICode);
+            switch (eTok) {
+            case CTOK_ERROR:
+                return NULL;
+
+            case CTOK_CHAINRES:
+                if (iObjectType(oObj) != UNITid) {
+                    VPWARN("ChainId:ResId selection only valid within UNIT\n");
+                    return NULL;
+                }
+                lRes = lLoop(oObj, RESIDUES);
+                while ((rRes = (RESIDUE)oNext(&lRes))) {
+                    if (iResiduePdbSequence(rRes) == iValue &&
+                            !strcmp(sOut, rRes->sChainId) &&
+                            rRes->cICode == cICode) {
+                        cCont = (CONTAINER)rRes;
+                        break;
+                    }
+                }
+                if (!cCont) {
+                    if (cICode != ' ') {
+                        VPWARN("ChainId \"%s\", ResId %d, iCode '%c' not found in %s %s\n",
+                                sOut, iValue, cICode, sObjectIndexType(iType), sContainerName(oObj));
+                    } else {
+                        VPWARN("ChainId \"%s\", ResId %d not found in %s %s\n",
+                                sOut, iValue, sObjectIndexType(iType), sContainerName(oObj));
+                    }
+                    return NULL;
+                }
+                break;
+
+            case CTOK_INT:
+                /* try flat index first; fall through to name on failure */
+                cCont = cContainerFindSequence((CONTAINER)oObj, DIRECTCONTENTS, iValue);
+                if (cCont) break;
+                /* not found by index -- try as name using the original token */
+                strcpy(sOut, cPPos);
+                /* FALLTHROUGH */
+            case CTOK_STRING:
+                cCont = cContainerFindName((CONTAINER)oObj, DIRECTCONTENTS, sOut);
+                if (!cCont) {
+                    VPWARN("Name/index %s not found in %s %s\n",
+                            sOut, sObjectIndexType(iType), sContainerName(oObj));
+                    return NULL;
+                }
+                break;
+            }
+            break;
+
+        case '@':
+            /* '@' always means name -- no numeric interpretation.
+             * Only '$' expansion allowed; var must be OSTRINGid.        */
+            if (*cPPos == '$') {
+                const char *sVarName = cPPos + 1;
+                OBJEKT oVar = oVariable(sVarName);
+                if (!oVar) {
+                    VPWARN("Variable %s not found\n", sVarName);
+                    return NULL;
+                }
+                if (iObjectType(oVar) != OSTRINGid) {
+                    VPWARN("Atom name variable %s is not a string\n", sVarName);
+                    return NULL;
+                }
+                strcpy(sOut, sOString(oVar));
+            } else {
+                strcpy(sOut, cPPos);
+            }
+            /* check for group notation if parent is UNIT */
+            if (iObjectType(oObj) == UNITid) {
+                OBJEKT oGroup = (OBJEKT)lUnitGroup((UNIT)oObj, sOut);
+                if (oGroup) return oGroup;
+            }
+            cCont = cContainerFindName((CONTAINER)oObj, DIRECTCONTENTS, sOut);
+            if (!cCont) {
+                VPWARN("Name %s not found in %s %s\n",
+                        sOut, sObjectIndexType(iType), sContainerName(oObj));
+                return NULL;
+            }
+            break;
+
+        case '%':
+            /* Legacy: resid without chainid. Must be UNIT, must be int. */
+            if (iObjectType(oObj) != UNITid) {
+                VPWARN("Selection delimiter %% is only valid within UNIT\n");
+                return NULL;
+            }
+            eTok = eResolveToken(cPPos, sOut, &iValue, &cICode);
+            if (eTok == CTOK_ERROR) return NULL;
+            if (eTok != CTOK_INT) {
+                VPWARN("Resid selection requires an integer\n");
+                return NULL;
+            }
+            lRes = lLoop(oObj, RESIDUES);
+            while ((rRes = (RESIDUE)oNext(&lRes))) {
+                if (iResiduePdbSequence(rRes) == iValue) {
+                    cCont = (CONTAINER)rRes;
+                    break;
+                }
+            }
+            if (!cCont) {
+                VPWARN("PDB resId %d not found in %s %s\n",
+                        iValue, sObjectIndexType(iType), sContainerName(oObj));
+                return NULL;
+            }
+            break;
+
+        default:
+            VPFATAL("Programming error (cSep %c) %s %s\n", cSep, __FILE__, __func__);
+            return NULL;
+        }
+
+        oObj     = (OBJEKT)cCont;
+        cPPos    = cPNext;
+        cSep     = cSepNext;
+        if (cSep) cSepNext = zsNextObjectToken(cPPos, &cPNext);
+    }
+
+    return oObj;
+
+}
+ 
+static OBJEKT
+zoGetObject(char *sName)
+{
+    OBJEKT oObj;
+    OSTRING osString;
+
+    oObj = zoFindObject(sName);
+    if (oObj != NULL) return REF(oObj);
+
+    /*
+     * Not an object variable or resolvable object reference.
+     * Return the whole string as an OSTRING.
+     */
+    osString = (OSTRING)oCreate(OSTRINGid);
+    STRING sResult;
+    ReplaceVarPattern(sName, sResult, sizeof(sResult));
+    OStringDefine(osString, sResult);
+    return (OBJEKT)osString;
+}
+
+static ASSOC
+zaEvalBinary(char operator, ASSOC arg1, ASSOC arg2 ) {
+OBJEKT oResult = NULL;
+int iType1 = iObjectType(oAssocObject(arg1));
+int iType2 = iObjectType(oAssocObject(arg2));
+OBJEKT oArg1 = oAssocObject(arg1);
+OBJEKT oArg2 = oAssocObject(arg2);
+    if (iType1 == OSTRINGid && iType2 == OSTRINGid) {
+        if (operator == '+') {
+            oResult = oCreate(OSTRINGid);
+            OStringCopy((OSTRING)oResult, (OSTRING)oArg1);
+            OStringConcat((OSTRING)oResult, (OSTRING)oArg2);
+        } else oResult = NULL;
+    }
+    else if (iType1 == OSTRINGid && iType2 == ODOUBLEid) {
+        if (operator == '+') {
+            STRING sLine;
+            double d2 = dODouble(oAssocObject(arg2));
+            sprintf(sLine,"%s%lg",sOString(oArg1), d2);
+            oResult = oCreate(OSTRINGid);
+            OStringDefine((OSTRING)oResult, sLine);
+        } else oResult = NULL;
+    }
+    else if (iType1 == ODOUBLEid && iType2 == ODOUBLEid) {
+        oResult = oCreate(ODOUBLEid);
+        double d1 = dODouble(oArg1);
+        double d2 = dODouble(oArg2);
+        switch (operator) {
+            case '*': ODoubleSet(oResult,d1*d2); break;
+            case '/': ODoubleSet(oResult,d1/d2); break; // check for divide by zero? Or just let NaN take over?
+            case '+': ODoubleSet(oResult,d1+d2); break;
+            case '-': ODoubleSet(oResult,d1-d2); break;
+            case '^': ODoubleSet(oResult,pow(d1,d2)); break;
+            default: Destroy(&oResult); break;
+        }
+    }
+
+    if (!oResult) {
+        VPFATAL("Invalid operator/type: %s %c %s\n",sObjectIndexType(iType1),
+                         operator, sObjectIndexType(iType2));
+        return NULL;
+    }
+    ASSOC aResult = (ASSOC)oCreate(ASSOCid);
+    AssocTakeObject( aResult, oResult);
+    return aResult;
+}
 
 
     
@@ -1084,16 +1667,16 @@ extern	char	*optarg;
     while ( (c = getopt( argc, argv, "hsI:f:" )) != (char)(EOF) ) {
 	switch (c) {
 	    case 'h':
-		printf( "Usage: %s [options]\n", argv[0] );
-		printf( "Options:\n" );
-		printf( " -h         Generate this message.\n" );
-		printf( " -s         Ignore %s startup file.\n", LEAPRC );
-		printf( " -I {dir}   Add {dir} to search path.\n" );
-		printf( " -f {file}  Source {file}.\n" );
+		printf( "Usage: %s [options]\n"
+		        "Options:\n"
+		        " -h         Generate this message.\n"
+		        " -s         Ignore %s startup file.\n"
+		        " -I {dir}   Add {dir} to search path.\n"
+		        " -f {file}  Source {file}.\n", argv[0], LEAPRC );
 		exit(0);
 	    case 's':
 		printf( "-s: Ignoring all %s startup files.\n", LEAPRC );
-		SbUseStartup = FALSE;
+		SbUseStartup = false;
 		break;
 	    case 'I':
 		printf( "-I: Adding %s to search path.\n", optarg );
@@ -1102,14 +1685,12 @@ extern	char	*optarg;
 	    case 'f':
 		printf( "-f: Source %s.\n", optarg );
 		if ( iFirstSource == 0 ) {
-			MALLOC( SbFirstSourceFiles, STRING *, sizeof(STRING) );
-			iFirstSource = 1;
+			SbFirstSourceFiles = (STRING *)MALLOC(sizeof(STRING));
 		} else {
-			iFirstSource++;
-			REALLOC( SbFirstSourceFiles, STRING *, SbFirstSourceFiles,
+			SbFirstSourceFiles = (STRING *)REALLOC(SbFirstSourceFiles,
 					iFirstSource * sizeof(STRING));
 		}
-		strcpy( SbFirstSourceFiles[iFirstSource-1], optarg );
+		strcpy( SbFirstSourceFiles[iFirstSource++], optarg );
 		break;
 	}
     }
@@ -1132,15 +1713,12 @@ ParseInit( RESULTt *rPResult )
 FILE	*fStartup;
 int	iFile;
 
-    VPTRACEENTER(( "ParseInit" ));
-    VP0(( "\nWelcome to LEaP!\n" ));
+    VPTRACEENTER("ParseInit" );
+    VP0("\nWelcome to LEaP!\n" );
 
 #ifdef  DEBUG
-    VP0(( "LEaP is running in DEBUG mode!\n" ));
+    VP0("LEaP is running in DEBUG mode!\n" );
 #endif
-
-		/* Initialize memory manager debugging */
-    INITMEMORYDEBUG();
 
     HelpInitialize();
 
@@ -1156,25 +1734,25 @@ int	iFile;
     GplAllParameters = plParmLibCreate();
 
     VariablesInit();
-    GrMainResult.iCommand = CNONE;
-    rPResult->iCommand = CNONE;
+    GrMainResult.iCommand = CMD_NONE;
+    rPResult->iCommand = CMD_NONE;
     
                 /* Parse the LEAPRC file if bUseStartup is TRUE */
 
     if ( SbUseStartup ) {
         fStartup = FOPENNOCOMPLAIN( LEAPRC, "r" );
         if ( fStartup == NULL ) {
-	    VP0(( "(no %s in search path)\n", LEAPRC ));
+	    VP0("(no %s in search path)\n", LEAPRC );
 	} else {
 	    /*
 	     *  source the leaprc
 	     */
-	    VP0(( "Sourcing %s: %s\n", LEAPRC, GsBasicsFullName ));
+	    VP0("Sourcing %s: %s\n", LEAPRC, GsBasicsFullName );
 	    INPUTPUSHFILE( fStartup );
 	    GiClipPrompts = 1;
 	    while ( fINPUTFILE() != NULL ) {
 	        yyparse();
-		if ( GrMainResult.iCommand == CQUIT ) {
+		if ( GrMainResult.iCommand == CMD_QUIT ) {
 	    	    if ( fINPUTFILE() != NULL )
 	    	    	fclose( fINPUTFILE() );
 	    	    INPUTPOPFILE();
@@ -1191,19 +1769,19 @@ int	iFile;
     for (iFile=0; iFile<iFirstSource; iFile++) {
 	fStartup = FOPENCOMPLAIN( SbFirstSourceFiles[iFile], "r" );
 	if ( fStartup != NULL ) {
-	    VP0(( "Sourcing: %s\n", GsBasicsFullName ));
+	    VP0("Sourcing: %s\n", GsBasicsFullName );
 	    INPUTPUSHFILE( fStartup );
-	    VPTRACE(( "After push GiInputFileStackPos = %d\n",
-	               GiInputFileStackPos ));
+	    VPTRACE("After push GiInputFileStackPos = %d\n",
+	               GiInputFileStackPos );
 	    GiClipPrompts = 1;
 	    while ( fINPUTFILE() != NULL ) {
 		yyparse();
-		if ( GrMainResult.iCommand == CQUIT ) {
+		if ( GrMainResult.iCommand == CMD_QUIT ) {
 	    	    if ( fINPUTFILE() != NULL )
 	    	    	fclose( fINPUTFILE() );
 	    	    INPUTPOPFILE();
-	    	    VPTRACE(( "After pop GiInputFileStackPos = %d\n",
-	    	              GiInputFileStackPos ));
+	    	    VPTRACE("After pop GiInputFileStackPos = %d\n",
+	    	              GiInputFileStackPos );
 		}
 	    }
 	    *rPResult = GrMainResult;
@@ -1214,7 +1792,7 @@ int	iFile;
     }
     if ( SbFirstSourceFiles )
 	FREE( SbFirstSourceFiles );
-    VPTRACEEXIT (( "ParseInit" ));
+    VPTRACEEXIT("ParseInit" );
 }
 
 
@@ -1231,12 +1809,12 @@ ParseBlock( BLOCK bBlock, RESULTt *rPResult )
 {
 		/* Set up the BLOCK from which to read the command */
 
-    VPTRACEENTER(( "ParseBlock" ));
-    MESSAGE(( "Parsing block: %s\n", sBlockText(bBlock) ));
+    VPTRACEENTER("ParseBlock" );
+    MESSAGE("Parsing block: %s\n", sBlockText(bBlock) );
     GbCommand = bBlock;
     BlockResetRead( GbCommand );
 
-    GrMainResult.iCommand = CNONE;
+    GrMainResult.iCommand = CMD_NONE;
 
 		/* Parse the BLOCK */
 		/* Keep parsing as long as the 'execute' command */
@@ -1244,30 +1822,30 @@ ParseBlock( BLOCK bBlock, RESULTt *rPResult )
 
     do {
 	yyparse();
-	if ( GrMainResult.iCommand == CQUIT ) {
+	if ( GrMainResult.iCommand == CMD_QUIT ) {
 	    if ( fINPUTFILE() != NULL )
 	    	fclose( fINPUTFILE() );
 	    INPUTPOPFILE();
-	    VPTRACE(( "After pop GiInputFileStackPos = %d\n",
-	              GiInputFileStackPos ));
+	    VPTRACE("After pop GiInputFileStackPos = %d\n",
+	              GiInputFileStackPos );
 	}
     } while ( fINPUTFILE() != NULL );
 
 	/* Reset the bCommandFound variable as a new command may be
 	   available in a new input */
-    bCommandFound = FALSE;
+    bCommandFound = false;
     
 	/* Copy the RESULT from the global result variable */
 
     *rPResult = GrMainResult;
 
-    VPTRACEEXIT (( "ParseBlock" ));
+    VPTRACEEXIT("ParseBlock" );
 }
 
 
 
 
-
+extern void CMAPDestroy(void);
 /*
  *	ParseShutdown
  *
@@ -1276,10 +1854,9 @@ ParseBlock( BLOCK bBlock, RESULTt *rPResult )
  *	freed when process exits anyway.
  */
 void
-ParseShutdown()
+ParseShutdown(void)
 {
-	if ( !iMemDebug )
-		return;
+	if ( !GiMemDebug )
 
 	Destroy( (OBJEKT *)&aDummy );
 	VariablesDestroy();

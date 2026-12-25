@@ -2,22 +2,6 @@
  *	File:   database.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -125,7 +109,7 @@ int	GiDBLastError = DB_ERROR_NONE;
 
 
 #define	DB_CHECK_ACCESS(db,a) {if (db->iAccessMode!=a) {\
-DFATAL(( "The DATABASE has the wrong access mode." ));}}
+DFATAL("The DATABASE has the wrong access mode." );}}
 
 
 /*
@@ -157,7 +141,7 @@ STRING          sTemp;
     sRemoveControlAndPadding( sOld, sTemp );
     strcat( sNew, sTemp );
 
-    return(sNew);
+    return sNew;
 }
 
 
@@ -173,8 +157,8 @@ STRING          sTemp;
 static void
 ReportError( DATABASE db, char *sError )
 {
-    VPFATALEXIT(( "An error occured in line: %d\n" "Message: %s\n",
-                    db->iCurrentLine, sError ));
+    VPFATALEXIT("An error occured in line: %d\n" "Message: %s\n",
+                    db->iCurrentLine, sError );
 }
 
 
@@ -235,7 +219,7 @@ ConstructDataHeader( char *sLine, char *sName, int iType )
  *      header line.
  */
 static void
-AddColumnType( char *sLine, int iType, char *sName )
+AddColumnType( char *sLine, int iType, const char *sName )
 {
         /* Add an extra space to separate columns */
 
@@ -292,11 +276,11 @@ WriteDataLine( DATABASE db, char *sLine )
  *      Read a line from the database file.
  *	Copy the line into the sLookAhead field.
  *
- *	Return FALSE if no data line was read,
+ *	Return false if no data line was read,
  *	which occurs if end of file is hit or a new
  *	header line is hit.
  */
-static BOOL
+static bool
 zbDBReadLine( DATABASE db, char *sLine )
 {
     if ( !feof(db->fDataBase) ) {
@@ -304,11 +288,12 @@ zbDBReadLine( DATABASE db, char *sLine )
 	    sLine[0] = '\0';
 	    fgets( sLine, MAXDATALINELEN, db->fDataBase );
 	} while ( sLine[0] != '\0' && sLine[0] == '\n' );
-	if ( sLine[0] == '\0' ) return(FALSE);
-	strcpy( db->sLookAhead, sLine );
-	return(TRUE);
+	if ( sLine[0] == '\0' ) return false;
+        if (db->sLookAhead != sLine)
+	    strcpy( db->sLookAhead, sLine );
+	return true;
     }
-    return(FALSE);
+    return false;
 }
 
 
@@ -320,18 +305,18 @@ zbDBReadLine( DATABASE db, char *sLine )
  *
  *      Read a line of data from the database file.
  *
- *	Return FALSE if no data line was read,
+ *	Return false if no data line was read,
  *	which occurs if end of file is hit or a new
  *	header line is hit.
  */
-static BOOL
+static bool
 zbDBReadDataLine( DATABASE db, char *sLine )
 {
     if ( zbDBReadLine( db, sLine ) ) {
-	if ( sLine[0] == '!' ) return(FALSE);
-	return(TRUE);
+	if ( sLine[0] == '!' ) return false;
+	return true;
     } 
-    return(FALSE);
+    return false;
 }
 
 
@@ -354,12 +339,12 @@ eEntryCreate( char *sName, int iType, long lOffset )
 {
 ENTRY   eEntry;
 
-    MALLOC( eEntry, ENTRY, sizeof(ENTRYt) );
+    eEntry = (ENTRY)MALLOC(sizeof(ENTRYt) );
     
     eEntry->iType = iType; 
     strcpy( eEntry->sName, sName );
     eEntry->lFileOffset = lOffset;
-    return(eEntry);
+    return eEntry;
 }
 
 
@@ -375,7 +360,7 @@ ENTRY   eEntry;
  *	Dont try to parse the table information.
  *
  */
-static BOOL
+static bool
 zbDBParseSimpleHeader( DATABASE db, char *sRawLine, char *cPName, int *iPType )
 {
 char		sLine[MAXDATALINELEN];
@@ -386,10 +371,10 @@ STRING		sModifier, sType;
 		/* This is used by SEQUENTIAL access files */
 		/* with the lDBSeqCurPos and DBSeqGoto routines */
 		
-    if ( sRawLine[0] == '\0' ) return(FALSE);
+    if ( sRawLine[0] == '\0' ) return false;
    
-    iType = 0; 
     if ( sRawLine[0] == '!' ) {
+        iType = 0; 
 
         sRemoveControlAndPadding( sRawLine, sLine );
         sscanf( sLine, "!%s %s %s", cPName, sModifier, sType );
@@ -408,7 +393,7 @@ STRING		sModifier, sType;
             iType = ENTRYTABLE;
         } else {
 	    ReportError( db, "Unknown modifier" );
-	    return(FALSE);
+	    return false;
 	}
         
                 /* Define the type of the object */
@@ -421,17 +406,17 @@ STRING		sModifier, sType;
 		iType |= ENTRYSTRING;
 	    } else {
 		ReportError( db, "Unknown entry type" );
-		return(FALSE);
+		return false;
 	    }
 	}
 
 	*iPType = iType;
 
     } else {
-	DFATAL(( "Tried to parse:%s: as a header",
-		sRawLine ));
+	DFATAL("Tried to parse:%s: as a header",
+		sRawLine );
     }
-    return(TRUE);
+    return true;
 }
 
 
@@ -445,9 +430,9 @@ STRING		sModifier, sType;
  *      Scan through the database file searching for
  *      data headers, and create dictionary entries for them.
  *
- *	Return TRUE if everything went alright, otherwise FALSE.
+ *	Return true if everything went alright, otherwise false.
  */
-static BOOL
+static bool
 bScanDataBase( DATABASE db )
 {
 char            sRawLine[MAXDATALINELEN];
@@ -479,7 +464,7 @@ ENTRY           eEntry;
         if ( sRawLine[0] == '!' ) {
 
 	    if ( !zbDBParseSimpleHeader( db, sRawLine, sName, &iType ) ) {
-		return(FALSE);
+		return false;
 	    }
 
                 /* If we just finished an entry then define its */
@@ -498,7 +483,7 @@ ENTRY           eEntry;
 		DictionaryAdd( db->dEntries, sName, (GENP)eEntry );
             } else {
 
-		ALWAYS(( "Nonunique entry in database: %s found\n", sName ));
+		ALWAYS("Nonunique entry in database: %s found\n", sName );
 
 			/* Update the entry */
 
@@ -510,7 +495,7 @@ ENTRY           eEntry;
         } else if ( sRawLine[0] == ' ' ) {
 	    iLineCount++;
 	} else {
-	    return(FALSE);
+	    return false;
 	}
     }
 
@@ -518,7 +503,7 @@ ENTRY           eEntry;
 
     if ( eEntry != NULL ) eEntry->iRows = iLineCount;
 
-    return(TRUE);
+    return true;
 }
 
 
@@ -556,7 +541,6 @@ static void
 StripDouble( char *sLine, double *dPDbl )
 {
 STRING  sHead;
-
     sRemoveLeadingSpaces( sLine );
     sRemoveFirstString( sLine, sHead );
     sscanf( sHead, "%lg", dPDbl );
@@ -612,7 +596,7 @@ size_t             mylength;
     //strcpy( sLine, sCur );
     memmove(sLine, sCur, mylength);
     sLine[mylength]='\0';
-    return(sStart);
+    return sStart;
 }
 
 
@@ -651,8 +635,8 @@ double		dAbs;
 
 #if 0
     if ( *dPVal > 10000000000.0 ) {
-	DFATAL(( "Number: %lf is too big to write to DATABASE",
-			*dPVal ));
+	DFATAL("Number: %lf is too big to write to DATABASE",
+			*dPVal );
     }
 #endif
 
@@ -680,7 +664,7 @@ double		dAbs;
  *      Individual single quotes in the string will be doubled.
  */
 static void
-ConcatString( char *sLine, char *sStr )
+ConcatString( char *sLine, const char *sStr )
 {
 int             iPos;
 STRING          sTemp;
@@ -709,7 +693,7 @@ STRING          sTemp;
  *      Read the value from the database.
  *      The data type is determined by what is in eEntry.
  */
-static BOOL
+static bool
 zbDBGetValue( DATABASE db, int iType, int *iPLines, char *PBuffer, 
 		int iBufferInc )
 {
@@ -735,7 +719,7 @@ STRING          sLine;
                     zbDBReadDataLine( db, sLine );
                     break;
                 default:
-                    DFATAL(( "Unknown value type: %d\n", iType ));
+                    DFATAL("Unknown value type: %d\n", iType );
                     break;
             }
 	    *iPLines = 1;
@@ -768,7 +752,7 @@ STRING          sLine;
             break;
     }
 
-    return(TRUE);
+    return true;
 }
 
 
@@ -807,7 +791,7 @@ char            sLine[MAXDATALINELEN];
                     WriteDataLine( db, sLine );
                     break;
                 default:
-                    DFATAL( ("Unknown value type: %d\n", iType) );
+                    DFATAL("Unknown value type: %d\n", iType );
                     break;
             }
             break;
@@ -818,7 +802,7 @@ char            sLine[MAXDATALINELEN];
                         strcpy( sLine, "" );
                         ConcatInteger( sLine, (int*)PBuffer );
                         WriteDataLine( db, sLine );
-                        PBuffer += iBufferInc;
+                        PBuffer = (char *)PBuffer + iBufferInc;
                     }
                     break;
                 case ENTRYDOUBLE:
@@ -826,7 +810,7 @@ char            sLine[MAXDATALINELEN];
                         strcpy( sLine, "" );
                         ConcatDouble( sLine, (double*)PBuffer );
                         WriteDataLine( db, sLine );
-                        PBuffer += iBufferInc;
+                        PBuffer = (char *)PBuffer + iBufferInc;
                     }
                     break;
                 case ENTRYSTRING:
@@ -834,7 +818,7 @@ char            sLine[MAXDATALINELEN];
                         strcpy( sLine, "" );
                         ConcatString( sLine, (char*)PBuffer );
                         WriteDataLine( db, sLine );
-                        PBuffer += iBufferInc;
+                        PBuffer = (char *)PBuffer + iBufferInc;
                     }
                     break;
             }
@@ -909,23 +893,21 @@ DICTLOOP        dlLoop;
 ENTRY           eEntry;
 
 
-    MESSAGE(( "Compacting database\n" ));
+    MESSAGE("Compacting database\n" );
     
     /* 
      *  create a scratch file for compaction in same filesystem
      *	as db->sFileName
-TODO - add string length protection
      */
 
-    if (strlen(db->sFileName)+10 > sizeof(sNewName)) fNew = NULL;
-    else {
+    int len;
 #ifdef WIN32
-        sprintf( sNewName, "%s.%d", db->sFileName, GetCurrentProcessId() );
+    len = snprintf( sNewName, sizeof(sNewName), "%s.%d", db->sFileName, GetCurrentProcessId() );
 #else
-        sprintf( sNewName, "%s.%d", db->sFileName, getpid() );
+    len = snprintf( sNewName, sizeof(sNewName), "%s.%d", db->sFileName, getpid() );
 #endif
-        fNew = FOPENCOMPLAIN( sNewName, "w" );
-    }
+    if ( len >= sizeof(sNewName) ) fNew = NULL;
+    else fNew = FOPENCOMPLAIN( sNewName, "w" );
     if ( fNew == NULL ) {
 	ReportError( db, "Could not open scratch file" );
 	return;
@@ -949,16 +931,16 @@ TODO - add string length protection
                 /* and set it as the current database file */
     fclose(fNew);
     if ( rename( sNewName, db->sFileName ) == -1 ) {
-	VP0(( "\tDatabase compaction failed: renaming %s to %s: %s\n",
-				sNewName, db->sFileName, strerror(errno) ));
+	VP0("\tDatabase compaction failed: renaming %s to %s: %s\n",
+				sNewName, db->sFileName, strerror(errno) );
 	return;
     }
     db->fDataBase = FOPENCOMPLAIN( db->sFileName, "r+" );
     if ( db->fDataBase == NULL ) 
-	VP0(( "\tDatabase compaction failed\n" ));
-    db->bCompactFileAtClose = FALSE;
+	VP0("\tDatabase compaction failed\n" );
+    db->bCompactFileAtClose = false;
     
-    MESSAGE(( "Compacting DONE!!!!!\n" ));
+    MESSAGE("Compacting DONE!!!!!\n" );
 }
 
 
@@ -994,17 +976,17 @@ ENTRY           eEntry;
         eEntry = eEntryCreate( sEntry, iType, lOffset );
         eEntry->iRows = iRows;
         DictionaryAdd( db->dEntries, sEntry, (GENP)eEntry );
-	MESSAGE(( "Added NEW entry: %s\n", sEntry ));
+	MESSAGE("Added NEW entry: %s\n", sEntry );
     } else {
                 /* Update the old entry */
         eEntry->iType   = iType;
         eEntry->iRows   = iRows;
         eEntry->lFileOffset = lOffset;
 
-        db->bCompactFileAtClose = TRUE;
-	MESSAGE(( "Updated existing entry: %s\n", sEntry ));
+        db->bCompactFileAtClose = true;
+	MESSAGE("Updated existing entry: %s\n", sEntry );
     }
-    return(eEntry);
+    return eEntry;
 }
 
                         
@@ -1037,25 +1019,25 @@ DATABASE
 dbDBRndOpen( char *sFileName, int iOpenMode )
 {
 DATABASE        db;
-BOOL		bExists;
+bool		bExists;
 char		cFirst;
 
                 /* Create the database and open the file */
 
 
-    MALLOC( db, DATABASE, sizeof(DATABASEt) );
+    db = (DATABASE)MALLOC(sizeof(DATABASEt) );
 
                 /* If the file cannot be opened read then open it write */
 
     GiDBLastError = DB_ERROR_NONE;
 
-    bExists = FALSE;
+    bExists = false;
     switch( iOpenMode ) {
 	case OPENREADONLY:
 	    db->fDataBase = FOPENCOMPLAIN( sFileName, "r" );
 	    if ( !db->fDataBase ) {
 		GiDBLastError = DB_ERROR_INVALID_FILE;
-	    } else bExists = TRUE;
+	    } else bExists = true;
 	    break;
 	case OPENREADWRITE:
 			/* Check if file exists */
@@ -1066,20 +1048,20 @@ char		cFirst;
 	    } 
 	    if ( db->fDataBase == NULL ) {
 		if ( errno != ENOENT ) {
-		    VPFATALEXIT(( "%s: %s\n", sFileName, strerror(errno) ));
+		    VPFATALEXIT("%s: %s\n", sFileName, strerror(errno) );
 		} else {
-		    VP0((" Creating %s\n", sFileName ));
+		    VP0(" Creating %s\n", sFileName );
 		    db->fDataBase = FOPENCOMPLAIN( sFileName, "w+" );
 		}
 		if ( !db->fDataBase ) {
 		    GiDBLastError = DB_ERROR_INVALID_FILE;
 		}
 	    } else {
-		bExists = TRUE;
+		bExists = true;
 	    }
 	    break;
 	default:
-	    DFATAL(( "Illegal database open mode\n" ));
+	    DFATAL( "Invalid database open mode\n" );
 	    break;
     }
 
@@ -1095,7 +1077,7 @@ char		cFirst;
 
     if ( GiDBLastError != DB_ERROR_NONE ) {
 	FREE(db);
-	return(NULL);
+	return NULL;
     }
 
     strcpy( db->sFileName, sFileName );
@@ -1103,7 +1085,7 @@ char		cFirst;
     db->iAccessMode = DB_RANDOM_ACCESS;
 
     DBZeroPrefix( db );
-    db->bCompactFileAtClose = FALSE;
+    db->bCompactFileAtClose = false;
 
                 /* Scan through the database to find where each */
                 /* variable starts                              */
@@ -1113,9 +1095,9 @@ char		cFirst;
     if ( !bScanDataBase(db) ) {
 	GiDBLastError = DB_ERROR_INVALID_DATABASE;
 	DBClose( &db );
-	return(NULL);
+	return NULL;
     }
-    return(db);
+    return db;
 }
 
 
@@ -1126,11 +1108,11 @@ char		cFirst;
  *	Author:	Christian Schafmeister (1991)
  *
  *      Search for an entry in the database, if it is found,
- *      delete it and return TRUE, otherwise return FALSE.
+ *      delete it and return true, otherwise return false.
  *      The entry will be removed when the file is compressed at the end.
  *
  */
-BOOL
+bool
 bDBRndDeleteEntry( DATABASE db, char *sOrgEntry )
 {
 ENTRY           eEntry;
@@ -1142,16 +1124,16 @@ STRING          sEntry;
     DB_CHECK_ACCESS( db, DB_RANDOM_ACCESS );
 
     if ( db->iOpenMode == OPENREADONLY ) {
-	DFATAL(( "DATABASE is read-only!" ));
+	DFATAL("DATABASE is read-only!" );
     }
 
     sDataBaseName( db, sOrgEntry, sEntry );
 
     eEntry = (ENTRY)yPDictionaryFind( db->dEntries, sEntry );
-    if ( eEntry == NULL ) return(FALSE);
+    if ( eEntry == NULL ) return false;
     yPDictionaryDelete( db->dEntries, sEntry );
-    db->bCompactFileAtClose = TRUE;
-    return(TRUE);
+    db->bCompactFileAtClose = true;
+    return true;
 }
 
 
@@ -1180,9 +1162,9 @@ STRING          sEntry;
  *	bDBRndNextEntryWithPrefix
  *
  *	Return the next entry with the required prefix.
- *	Return FALSE if there are no more.
+ *	Return false if there are no more.
  */
-BOOL
+bool
 bDBRndNextEntryWithPrefix( DATABASE db, char *sEntry )
 {
 size_t		iLen;
@@ -1191,10 +1173,10 @@ size_t		iLen;
     while ( yPDictionaryNext( db->dEntries, &(db->dlEntryLoop) )) {
 	strcpy( sEntry, sDictLoopKey(db->dlEntryLoop) );
 	if ( strncmp( sEntry, db->sLoopPrefix, iLen ) == 0 ) {
-	    return(TRUE);
+	    return true;
 	}
     }
-    return(FALSE);
+    return false;
 }
 
 
@@ -1221,7 +1203,7 @@ DATABASE        db;
 
                 /* Create the database and open the file */
 
-    MALLOC( db, DATABASE, sizeof(DATABASEt) );
+    db = (DATABASE)MALLOC(sizeof(DATABASEt) );
 
                 /* If the file cannot be opened read then open it write */
 
@@ -1236,25 +1218,28 @@ DATABASE        db;
 	    }
 	    break;
 	default:
-	    DFATAL(( "Illegal database open mode\n" ));
+	    DFATAL("Invalid database open mode\n" );
 	    break;
     }
 
-    if ( db->fDataBase == NULL ) return(NULL);
+    if ( db->fDataBase == NULL ) {
+        FREE(db);
+        return NULL;
+    }
 
     strcpy( db->sFileName, sFileName );
     db->iOpenMode = iOpenMode;
     db->iAccessMode = DB_SEQUENTIAL_ACCESS;
 
     DBZeroPrefix( db );
-    db->bCompactFileAtClose = FALSE;
+    db->bCompactFileAtClose = false;
 
 		/* Rewind the database to the start of the file */
 		/* and get it ready to read */
 
     DBSeqRewind( db );
     db->iLastSequentialOperation = DB_READ;
-    return(db);
+    return db;
 }
 
 
@@ -1373,26 +1358,26 @@ DBSeqGoto( DATABASE db, long lPos )
  *	the type will be returned in *iPType, *iPLength will
  *	be set to LENGTH_NOT_KNOWN.
  */
-BOOL
+bool
 bDBGetType( DATABASE db, char *sOrgEntry, int *iPType, int *iPLength )
 {
 ENTRY           eEntry;
 STRING          sEntry;
 
-    MESSAGE(( "Getting value type\n" ));
+    MESSAGE("Getting value type\n" );
 
     if ( db->iAccessMode == DB_SEQUENTIAL_ACCESS ) {
 	if ( db->iLastSequentialOperation != DB_READ ) {
-	    DFATAL(( "Illegal read of sequential file after a write" ));
+	    DFATAL("Invalid read of sequential file after a write" );
 	}
 	if ( !feof(db->fDataBase) ) {
 	    zbDBParseSimpleHeader( db, db->sLookAhead, sOrgEntry, iPType );
 	    *iPLength = LENGTH_NOT_KNOWN;
 	    db->iLastSequentialOperation = DB_READ;
-	    return(TRUE);
+	    return true;
 	} else {
 	    *iPLength = 0;
-	    return(FALSE);
+	    return false;
 	}
     }
 
@@ -1401,12 +1386,12 @@ STRING          sEntry;
     eEntry = (ENTRY)yPDictionaryFind( db->dEntries, sEntry );
     if ( eEntry == NULL ) {
 	*iPLength = 0;
-	return(FALSE);
+	return false;
     }
     
     *iPType = eEntry->iType;
     *iPLength = eEntry->iRows;
-    return(TRUE);
+    return true;
 }
 
 
@@ -1427,16 +1412,16 @@ STRING          sEntry;
  *	return the name of the entry in sOrgEntry, and
  *	the number of lines in *iPLength.
  */
-BOOL
+bool
 bDBGetValue( DATABASE dbData, char *sOrgEntry, int *iPLength, GENP PBuffer, 
 		int iBufferInc )
 {
 ENTRY           eEntry;
 char            sHeader[MAXDATALINELEN];
 STRING          sEntry;
-int		iType;
+int		iType=0;
 
-    MESSAGE(( "Getting value\n" ));
+    MESSAGE("Getting value\n" );
 
     if ( dbData->iAccessMode == DB_SEQUENTIAL_ACCESS ) {
 	zbDBParseSimpleHeader( dbData, dbData->sLookAhead,
@@ -1448,7 +1433,7 @@ int		iType;
 		/* Look up the entry in the DICTIONARY */
 
 	eEntry = (ENTRY)yPDictionaryFind( dbData->dEntries, sEntry );
-	if ( eEntry == NULL ) return(FALSE);
+	if ( eEntry == NULL ) return false;
 	iType = eEntry->iType;
 
 		/* Seek to the entry in the file */
@@ -1460,9 +1445,9 @@ int		iType;
         /* Read the data itself */
 
     if ( !zbDBGetValue( dbData, iType, iPLength, PBuffer, iBufferInc ) ) 
-	return(FALSE);
+	return false;
 
-    return(TRUE);
+    return true;
 }
 
 
@@ -1489,13 +1474,13 @@ char		sLine[MAXDATALINELEN];
 
 
     if ( db->iOpenMode == OPENREADONLY ) {
-	DFATAL(( "DATABASE is read-only!" ));
+	DFATAL("DATABASE is read-only!" );
     }
 
     if ( (iType & ENTRYMODIFIER) == 0 ) 
-        DFATAL(( "When PUTing into a DATABASE there must be a MODIFIER!" )); 
+        DFATAL("When PUTing into a DATABASE there must be a MODIFIER!" ); 
     if ( (iType & ENTRYTYPE) == 0 ) 
-        DFATAL(( "When PUTing into a DATABASE there must be a TYPE!" )); 
+        DFATAL("When PUTing into a DATABASE there must be a TYPE!" ); 
 
     sDataBaseName( db, sOrgEntry, sEntry );
 
@@ -1545,32 +1530,17 @@ char		sLine[MAXDATALINELEN];
  *	the type will be returned in *iPType.  *iPLength
  *	will be set to LENGTH_NOT_KNOWN.
  */
-BOOL    
+bool    
 bDBGetTableType( DATABASE db, char *sOrgEntry, int *iPType, int *iPLength,
-                        int *iPInt1Column, char *sInt1Name,
-                        int *iPInt2Column, char *sInt2Name,
-                        int *iPInt3Column, char *sInt3Name,
-                        int *iPInt4Column, char *sInt4Name,
-                        int *iPInt5Column, char *sInt5Name,
-                        int *iPInt6Column, char *sInt6Name,
-                        int *iPInt7Column, char *sInt7Name,
-                        int *iPInt8Column, char *sInt8Name,
-                        int *iPDouble1Column, char *sDouble1Name,
-                        int *iPDouble2Column, char *sDouble2Name,
-                        int *iPDouble3Column, char *sDouble3Name,
-                        int *iPDouble4Column, char *sDouble4Name,
-                        int *iPString1Column, char *sString1Name,
-                        int *iPString2Column, char *sString2Name,
-                        int *iPString3Column, char *sString3Name,
-                        int *iPString4Column, char *sString4Name,
-                        int *iPString5Column, char *sString5Name )
-{
-STRING          sEntry, sName, sType, sTemp;
-char            sLine[MAXDATALINELEN];
-ENTRY           eEntry;
-int             iIntCol, iDoubleCol, iStringCol, iColumn, iType;
+        DB_ITEMt *items, int iMaxItems, STRING sLine)
 
-    MESSAGE(( "Getting table types\n" ));
+{
+STRING          sEntry;
+char            *sType;
+int             iType;
+ENTRY           eEntry;
+
+    MESSAGE("Getting table types\n" );
 
 		/* Copy the line to parse into sLine */
 
@@ -1585,7 +1555,7 @@ int             iIntCol, iDoubleCol, iStringCol, iColumn, iType;
 	sDataBaseName( db, sOrgEntry, sEntry );
 
 	eEntry = (ENTRY)yPDictionaryFind( db->dEntries, sEntry );
-	if ( eEntry == NULL ) return(FALSE);
+	if ( eEntry == NULL ) return false;
 
 	iType = eEntry->iType;
 	*iPType = eEntry->iType;
@@ -1595,147 +1565,32 @@ int             iIntCol, iDoubleCol, iStringCol, iColumn, iType;
 	zbDBReadDataLine( db, sLine );
     }
 
-                /* If the entry exists but is not a table then return TRUE */
+        /* If the entry exists but is not a table then return true */
 
-    if ( (iType & ENTRYMODIFIER) != ENTRYTABLE ) return(TRUE);
+    if ( (iType & ENTRYMODIFIER) != ENTRYTABLE ) return true;
 
-    *iPInt1Column = 0;
-    *iPInt2Column = 0;
-    *iPInt3Column = 0;
-    *iPInt4Column = 0;
-    *iPInt5Column = 0;
-    *iPInt6Column = 0;
-    *iPInt7Column = 0;
-    *iPInt8Column = 0;
-
-    *iPDouble1Column = 0;
-    *iPDouble2Column = 0;
-    *iPDouble3Column = 0;
-    *iPDouble4Column = 0;
-
-    *iPString1Column = 0;
-    *iPString2Column = 0;
-    *iPString3Column = 0;
-    *iPString4Column = 0;
-    *iPString5Column = 0;
-
-    iIntCol = 1;
-    iDoubleCol = 1;
-    iStringCol = 1;
-    iColumn = 1;
-
-                /* Read the header line and parse it */
-
-    sRemoveLeadingSpaces( sLine );
-
+        /* Read the header line and parse it */
+    const char *delim = " ";
         /* Remove the objects name */
-
-    sRemoveFirstString( sLine, sName );
-
+    strtok(sLine,delim);
         /* Remove the objects type, (table) */
+    strtok(NULL,delim);
 
-    sRemoveLeadingSpaces( sLine );
-    sRemoveFirstString( sLine, sType );
+    for (int i=0; i<iMaxItems; i++) {
 
-    while (1) {
-        sRemoveLeadingSpaces( sLine );
+            /* If there is no more stuff then stop */
+        sType = strtok(NULL,delim);
+        if (!sType) break;
 
-                /* If there is no more stuff then stop */
+        items[i].sName = strtok(NULL,delim);
 
-        if ( strlen(sLine)==0 ) break;
-        sRemoveFirstString( sLine, sTemp );
-	sRemoveControlAndPadding( sTemp, sType );
-        sRemoveLeadingSpaces( sLine );
-        sRemoveFirstString( sLine, sTemp );
-        sRemoveControlAndPadding( sTemp, sName );
-
-        if ( strcmp( sType, ENTRYINTEGERSTR )==0 ) {
-            switch ( iIntCol ) {
-                case 1:
-                    *iPInt1Column = iColumn;
-                    strcpy( sInt1Name, sName );
-                    break;
-                case 2:
-                    *iPInt2Column = iColumn;
-                    strcpy( sInt2Name, sName );
-                    break;
-                case 3:
-                    *iPInt3Column = iColumn;
-                    strcpy( sInt3Name, sName );
-                    break;
-                case 4:
-                    *iPInt4Column = iColumn;
-                    strcpy( sInt4Name, sName );
-                    break;
-                case 5:
-                    *iPInt5Column = iColumn;
-                    strcpy( sInt5Name, sName );
-                    break;
-                case 6:
-                    *iPInt6Column = iColumn;
-                    strcpy( sInt6Name, sName );
-                    break;
-                case 7:
-                    *iPInt7Column = iColumn;
-                    strcpy( sInt7Name, sName );
-                    break;
-                case 8:
-                    *iPInt8Column = iColumn;
-                    strcpy( sInt8Name, sName );
-                    break;
-            }
-            iIntCol++;
-         } else if ( strcmp( sType, ENTRYDOUBLESTR )==0 ) {
-            switch ( iDoubleCol ) {
-                case 1:
-                    *iPDouble1Column = iColumn;
-                    strcpy( sDouble1Name, sName );
-                    break;
-                case 2:
-                    *iPDouble2Column = iColumn;
-                    strcpy( sDouble2Name, sName );
-                    break;
-                case 3:
-                    *iPDouble3Column = iColumn;
-                    strcpy( sDouble3Name, sName );
-                    break;
-                case 4:
-                    *iPDouble4Column = iColumn;
-                    strcpy( sDouble4Name, sName );
-                    break;
-            }
-            iDoubleCol++;
-         } else if ( strcmp( sType, ENTRYSTRINGSTR )==0 ) {
-            switch ( iStringCol ) {
-                case 1:
-                    *iPString1Column = iColumn;
-                    strcpy( sString1Name, sName );
-                    break;
-                case 2:
-                    *iPString2Column = iColumn;
-                    strcpy( sString2Name, sName );
-                    break;
-                case 3:
-                    *iPString3Column = iColumn;
-                    strcpy( sString3Name, sName );
-                    break;
-                case 4:
-                    *iPString4Column = iColumn;
-                    strcpy( sString4Name, sName );
-                    break;
-                case 5:
-                    *iPString5Column = iColumn;
-                    strcpy( sString5Name, sName );
-                    break;
-            }
-            iStringCol++;
-        } else {
-            ReportError( db, "Illegal table type!" );
-        }
-        iColumn++;
+        if (!strcmp(sType, ENTRYINTEGERSTR )) items[i].iType = ENTRYINTEGER;
+        else if (!strcmp(sType, ENTRYDOUBLESTR )) items[i].iType = ENTRYDOUBLE;
+        else if (!strcmp(sType, ENTRYSTRINGSTR )) items[i].iType = ENTRYDOUBLE;
+        else ReportError( db, "Invalid table type!" );
     }
     
-    return(TRUE);
+    return true;
 }
 
 
@@ -1754,32 +1609,15 @@ int             iIntCol, iDoubleCol, iStringCol, iColumn, iType;
  *      Return the contents of a table.
  */
 	/*VARARGS0*/
-BOOL
-bDBGetTable( DATABASE db, char *sOrgEntry, int *iPLength,
-		int iInt1Column, char *PInt1, int iInt1Skip,
-		int iInt2Column, char *PInt2, int iInt2Skip,
-		int iInt3Column, char *PInt3, int iInt3Skip,
-		int iInt4Column, char *PInt4, int iInt4Skip,
-		int iInt5Column, char *PInt5, int iInt5Skip,
-		int iInt6Column, char *PInt6, int iInt6Skip,
-		int iInt7Column, char *PInt7, int iInt7Skip,
-		int iInt8Column, char *PInt8, int iInt8Skip,
-		int iDouble1Column, char *PDouble1, int iDouble1Skip,
-		int iDouble2Column, char *PDouble2, int iDouble2Skip,
-		int iDouble3Column, char *PDouble3, int iDouble3Skip,
-		int iDouble4Column, char *PDouble4, int iDouble4Skip,
-		int iString1Column, char *PString1, int iString1Skip,
-		int iString2Column, char *PString2, int iString2Skip,
-		int iString3Column, char *PString3, int iString3Skip,
-		int iString4Column, char *PString4, int iString4Skip,
-		int iString5Column, char *PString5, int iString5Skip )
-{
+bool
+bDBGetTable( DATABASE db, char *sOrgEntry, int *iPLength, DB_ITEMt *items) {
 STRING          sEntry, sName, sType;
 char            sLine[MAXDATALINELEN];
 ENTRY           eEntry;
-int             iColumn, iType;
+int             iType, iLen;
 
-    MESSAGE(( "Getting table\n" ));
+    MESSAGE("Getting table\n" );
+    iLen = *iPLength;
 
     *iPLength = 0;
 
@@ -1794,11 +1632,11 @@ int             iColumn, iType;
 	sDataBaseName( db, sOrgEntry, sEntry );
 
 	eEntry = (ENTRY)yPDictionaryFind( db->dEntries, sEntry );
-	if ( eEntry == NULL ) return(FALSE);
+	if ( eEntry == NULL ) return false;
 
-                /* If the entry exists but is not a table then return FALSE */
+                /* If the entry exists but is not a table then return false */
 
-	if ( (eEntry->iType & ENTRYMODIFIER) != ENTRYTABLE ) return(FALSE);
+	if ( (eEntry->iType & ENTRYMODIFIER) != ENTRYTABLE ) return false;
 
                 /* Read the header line and parse it */
 
@@ -1820,71 +1658,22 @@ int             iColumn, iType;
                 /* Read every line */
 
     while ( zbDBReadDataLine( db, sLine ) ) {
-        iColumn = 1;
 	(*iPLength)++;
-
-        do {
-                /* If there is no more stuff then stop */
-
-            if ( iColumn == iInt1Column ) {
-                StripInteger( sLine, (int*)PInt1 );
-                (PInt1) += iInt1Skip;
-            } else if ( iColumn == iInt2Column ) {
-                StripInteger( sLine, (int*)PInt2 );
-                (PInt2) += iInt2Skip;
-            } else if ( iColumn == iInt3Column ) {
-                StripInteger( sLine, (int*)PInt3 );
-                (PInt3) += iInt3Skip;
-            } else if ( iColumn == iInt4Column ) {
-                StripInteger( sLine, (int*)PInt4 );
-                (PInt4) += iInt4Skip;
-            } else if ( iColumn == iInt5Column ) {
-                StripInteger( sLine, (int*)PInt5 );
-                (PInt5) += iInt5Skip;
-            } else if ( iColumn == iInt6Column ) {
-                StripInteger( sLine, (int*)PInt6 );
-                (PInt6) += iInt6Skip;
-            } else if ( iColumn == iInt7Column ) {
-                StripInteger( sLine, (int*)PInt7 );
-                (PInt7) += iInt7Skip;
-            } else if ( iColumn == iInt8Column ) {
-                StripInteger( sLine, (int*)PInt8 );
-                (PInt8) += iInt8Skip;
-
-            } else if ( iColumn == iDouble1Column ) {
-                StripDouble( sLine, (double*)PDouble1 );
-                (PDouble1) += iDouble1Skip;
-            } else if ( iColumn == iDouble2Column ) {
-                StripDouble( sLine, (double*)PDouble2 );
-                (PDouble2) += iDouble2Skip;
-            } else if ( iColumn == iDouble3Column ) {
-                StripDouble( sLine, (double*)PDouble3 );
-                (PDouble3) += iDouble3Skip;
-            } else if ( iColumn == iDouble4Column ) {
-                StripDouble( sLine, (double*)PDouble4 );
-                (PDouble4) += iDouble4Skip;
-
-            } else if ( iColumn == iString1Column ) {
-                sStripString( sLine, PString1 );
-                (PString1) += iString1Skip;
-            } else if ( iColumn == iString2Column ) {
-                sStripString( sLine, PString2 );
-                (PString2) += iString2Skip;
-            } else if ( iColumn == iString3Column ) {
-                sStripString( sLine, PString3 );
-                (PString3) += iString3Skip;
-            } else if ( iColumn == iString4Column ) {
-                sStripString( sLine, PString4 );
-                (PString4) += iString4Skip;
-            } else if ( iColumn == iString5Column ) {
-                sStripString( sLine, PString5 );
-                (PString5) += iString5Skip;
+        if (iLen>0 && *iPLength > iLen) {
+          VPWARN("Table %s overflow\n",sOrgEntry);
+          return true;
+        }
+        for (DB_ITEMt *item = items; item->iType; item++) {
+            switch (item->iType) {
+            case ENTRYINTEGER: StripInteger( sLine, item->ptr.integer ); break;
+            case ENTRYDOUBLE: StripDouble( sLine, item->ptr.real ); break;
+            case ENTRYSTRING: sStripString( sLine, item->ptr.string ); break;
             }
-            iColumn++;
-        } while ( strlen(sLine) != 0 );
+                item->ptr.uchar += item->iStride;
+        };
     }
     
-    return(TRUE);
+    return true;
 }
 
 
@@ -1901,38 +1690,21 @@ int             iColumn, iType;
  */
 	/*VARARGS0*/
 void
-DBPutTable( DATABASE db, char *sOrgEntry, int iLines,
-	int iInt1Column, char *sInt1, char *PInt1, int iInt1Skip,
-	int iInt2Column, char *sInt2, char *PInt2, int iInt2Skip,
-	int iInt3Column, char *sInt3, char *PInt3, int iInt3Skip,
-	int iInt4Column, char *sInt4, char *PInt4, int iInt4Skip,
-	int iInt5Column, char *sInt5, char *PInt5, int iInt5Skip,
-	int iInt6Column, char *sInt6, char *PInt6, int iInt6Skip,
-	int iInt7Column, char *sInt7, char *PInt7, int iInt7Skip,
-	int iInt8Column, char *sInt8, char *PInt8, int iInt8Skip,
-	int iDouble1Column, char *sDouble1, char *PDouble1, int iDouble1Skip,
-	int iDouble2Column, char *sDouble2, char *PDouble2, int iDouble2Skip,
-	int iDouble3Column, char *sDouble3, char *PDouble3, int iDouble3Skip,
-	int iDouble4Column, char *sDouble4, char *PDouble4, int iDouble4Skip,
-	int iString1Column, char *sString1, char *PString1, int iString1Skip,
-	int iString2Column, char *sString2, char *PString2, int iString2Skip,
-	int iString3Column, char *sString3, char *PString3, int iString3Skip,
-	int iString4Column, char *sString4, char *PString4, int iString4Skip,
-	int iString5Column, char *sString5, char *PString5, int iString5Skip )
+DBPutTable( DATABASE db, char *sOrgEntry, int iLines, DB_ITEMt *items)
 {
 STRING          sEntry;
 char            sLine[MAXDATALINELEN];
-int             iColumn, i;
+int             i;
 int		iError;
 
 	/* If the file is read-only then print an error */
 
 
     if ( db->iOpenMode == OPENREADONLY ) {
-	DFATAL(( "DATABASE is read-only!" ));
+	DFATAL("DATABASE is read-only!" );
     }
 
-    MESSAGE(( "Putting table\n" ));
+    MESSAGE("Putting table\n" );
 
     sDataBaseName( db, sOrgEntry, sEntry );
 
@@ -1940,7 +1712,8 @@ int		iError;
 
 		/* Jump to the end */
 	iError = fseek( db->fDataBase, 0L, 2 );
-	MESSAGE(( "fseek returned = %d\n", iError ));
+	MESSAGE("fseek returned = %d\n", iError );
+        UNUSED(iError);
     } else {
 	(void)ePrepareDatabaseForEntry( db, sEntry, ENTRYTABLE, iLines );
     }
@@ -1949,35 +1722,8 @@ int		iError;
                 /* Construct and output the header */
 
     ConstructDataHeader( sLine, sEntry, ENTRYTABLE );
-    for ( i=1; i<=TOTALCOLUMNS; i++ ) {
-        if ( i==iInt1Column ) AddColumnType( sLine, ENTRYINTEGER, sInt1 );
-        else if ( i==iInt2Column ) AddColumnType( sLine, ENTRYINTEGER, sInt2 );
-        else if ( i==iInt3Column ) AddColumnType( sLine, ENTRYINTEGER, sInt3 );
-        else if ( i==iInt4Column ) AddColumnType( sLine, ENTRYINTEGER, sInt4 );
-        else if ( i==iInt5Column ) AddColumnType( sLine, ENTRYINTEGER, sInt5 );
-        else if ( i==iInt6Column ) AddColumnType( sLine, ENTRYINTEGER, sInt6 );
-        else if ( i==iInt7Column ) AddColumnType( sLine, ENTRYINTEGER, sInt7 );
-        else if ( i==iInt8Column ) AddColumnType( sLine, ENTRYINTEGER, sInt8 );
-        else if ( i==iDouble1Column )
-                 AddColumnType( sLine, ENTRYDOUBLE, sDouble1 );
-        else if ( i==iDouble2Column )
-                 AddColumnType( sLine, ENTRYDOUBLE, sDouble2 );
-        else if ( i==iDouble3Column )
-                 AddColumnType( sLine, ENTRYDOUBLE, sDouble3 );
-        else if ( i==iDouble4Column )
-                 AddColumnType( sLine, ENTRYDOUBLE, sDouble4 );
-        else if ( i==iString1Column )
-                 AddColumnType( sLine, ENTRYSTRING, sString1 );
-        else if ( i==iString2Column )
-                 AddColumnType( sLine, ENTRYSTRING, sString2 );
-        else if ( i==iString3Column )
-                 AddColumnType( sLine, ENTRYSTRING, sString3 );
-        else if ( i==iString4Column )
-                 AddColumnType( sLine, ENTRYSTRING, sString4 );
-        else if ( i==iString5Column )
-                 AddColumnType( sLine, ENTRYSTRING, sString5 );
-    }
-
+    for (DB_ITEMt *item = items; item->iType; item++)
+        AddColumnType(sLine, item->iType, item->sName);
     WriteDataLine( db, sLine );
 
                 /* Write the data */
@@ -1986,66 +1732,14 @@ int		iError;
 
         strcpy( sLine, "" );
 
-        for ( iColumn=1; iColumn<=TOTALCOLUMNS; iColumn++ ) {
-        
-                /* If there is no more stuff then stop */
-
-            if ( iColumn == iInt1Column ) {
-                ConcatInteger( sLine, (int *)PInt1 );
-                (PInt1) += iInt1Skip;
-            } else if ( iColumn == iInt2Column ) {
-                ConcatInteger( sLine, (int *)PInt2 );
-                (PInt2) += iInt2Skip;
-            } else if ( iColumn == iInt3Column ) {
-                ConcatInteger( sLine, (int *)PInt3 );
-                (PInt3) += iInt3Skip;
-            } else if ( iColumn == iInt4Column ) {
-                ConcatInteger( sLine, (int *)PInt4 );
-                (PInt4) += iInt4Skip;
-            } else if ( iColumn == iInt5Column ) {
-                ConcatInteger( sLine, (int *)PInt5 );
-                (PInt5) += iInt5Skip;
-            } else if ( iColumn == iInt6Column ) {
-                ConcatInteger( sLine, (int *)PInt6 );
-                (PInt6) += iInt6Skip;
-            } else if ( iColumn == iInt7Column ) {
-                ConcatInteger( sLine, (int *)PInt7 );
-                (PInt7) += iInt7Skip;
-            } else if ( iColumn == iInt8Column ) {
-                ConcatInteger( sLine, (int *)PInt8 );
-                (PInt8) += iInt8Skip;
-
-            } else if ( iColumn == iDouble1Column ) {
-                ConcatDouble( sLine, (double *)PDouble1 );
-                (PDouble1) += iDouble1Skip;
-            } else if ( iColumn == iDouble2Column ) {
-                ConcatDouble( sLine, (double *)PDouble2 );
-                (PDouble2) += iDouble2Skip;
-            } else if ( iColumn == iDouble3Column ) {
-                ConcatDouble( sLine, (double *)PDouble3 );
-                (PDouble3) += iDouble3Skip;
-            } else if ( iColumn == iDouble4Column ) {
-                ConcatDouble( sLine, (double *)PDouble4 );
-                (PDouble4) += iDouble4Skip;
-
-            } else if ( iColumn == iString1Column ) {
-                ConcatString( sLine, PString1 );
-                (PString1) += iString1Skip;
-            } else if ( iColumn == iString2Column ) {
-                ConcatString( sLine, PString2 );
-                (PString2) += iString2Skip;
-            } else if ( iColumn == iString3Column ) {
-                ConcatString( sLine, PString3 );
-                (PString3) += iString3Skip;
-            } else if ( iColumn == iString4Column ) {
-                ConcatString( sLine, PString4 );
-                (PString4) += iString4Skip;
-            } else if ( iColumn == iString5Column ) {
-                ConcatString( sLine, PString5 );
-                (PString5) += iString5Skip;
+        for (DB_ITEMt *item = items; item->iType; item++) {
+            switch(item->iType) {
+                case ENTRYINTEGER: ConcatInteger( sLine, item->ptr.integer ); break;
+                case ENTRYDOUBLE: ConcatDouble( sLine, item->ptr.real ); break;
+                case ENTRYSTRING: ConcatString( sLine, item->ptr.cstring ); break;
             }
+            item->ptr.uchar += item->iStride;
         }
-
                 /* Write out the data */
 
         WriteDataLine( db, sLine );
@@ -2093,7 +1787,7 @@ ENTRY		eCur;
 
         dlEntries = ydlDictionaryLoop((*Pdb)->dEntries);
         while ( (eCur = (ENTRY)yPDictionaryNext( ((*Pdb)->dEntries), &dlEntries )) ){
-	    MESSAGE(( "Freeing entry: %s\n", eCur->sName ));
+	    MESSAGE("Freeing entry: %s\n", eCur->sName );
 	    FREE(eCur);
         }
         DictionaryDestroy( &((*Pdb)->dEntries) );
@@ -2125,7 +1819,7 @@ STRING          sPrefix;
 
     sDataBaseName( db, sStr, sPrefix );
     db->iPrefix++;
-    if ( db->iPrefix >= MAXPREFIXSTACK ) DFATAL(("Too many prefixes on stack"));
+    if ( db->iPrefix >= MAXPREFIXSTACK ) DFATAL("Too many prefixes on stack");
     strcpy( db->saPrefixStack[db->iPrefix], sPrefix );
 }
 
@@ -2144,7 +1838,7 @@ void
 DBPopPrefix( DATABASE db )
 {
     db->iPrefix--;
-    if ( db->iPrefix < 0 ) DFATAL(("Too many POPs from prefix stack"));
+    if ( db->iPrefix < 0 ) DFATAL("Too many POPs from prefix stack");
 }
 
 
@@ -2178,7 +1872,7 @@ void
 DBPushZeroPrefix( DATABASE db, char *sStr )
 {
     db->iPrefix++;
-    if ( db->iPrefix >= MAXPREFIXSTACK ) DFATAL(("Too many prefixes on stack"));
+    if ( db->iPrefix >= MAXPREFIXSTACK ) DFATAL("Too many prefixes on stack");
     strcpy( db->saPrefixStack[db->iPrefix], sStr );
 }
 

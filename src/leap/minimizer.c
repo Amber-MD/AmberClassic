@@ -2,22 +2,6 @@
  *      File:   minimizer.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -56,7 +40,7 @@
  *              the atoms for those objects must already have been
  *              added.
  *
- *		MINIMIZERs have a special flag that are TRUE when
+ *		MINIMIZERs have a special flag that are true when
  *		they are actively minimizing a structure.
  *		This allows code in a graphical user environment to
  *		check whether a MINIMIZER is active and only
@@ -152,13 +136,13 @@ EATOMt	*eaPAtom;
 
     iMax = iVarArrayElementCount(mMinimizer->vaAtoms);
     if ( !iMax )
-	return(NOTFOUND);
+	return NOTFOUND;
     eaPAtom = PVAI( mMinimizer->vaAtoms, EATOMt, 0 );
     for ( i=0; i<iMax; i++, eaPAtom++ ) {
         if ( aAtom == eaPAtom->aAtom ) 
-		return(i);
+		return i;
     }
-    return(NOTFOUND);
+    return NOTFOUND;
 }
 
 
@@ -180,16 +164,9 @@ int             i, iMax;
 NVECTOR         nvPosition;
 VECTOR          vPos;
 
-    MESSAGE(( "|||Before defining nvPosition\n" ));
-    TESTMEMORY();
-    MESSAGE(( "|||Passed\n" ));
-    
     iMax = iVarArrayElementCount(mMinimizer->vaAtoms);
     nvPosition = nvNVectorCreate( iMax * 3 );
-    MESSAGE(( "|||After defining nvPosition\n" ));
-    TESTMEMORY();
-    MESSAGE(( "|||Passed\n" ));
-    
+
                 /* Loop over all atoms and obtain the positions */
     if ( iMax ) {
         eaPAtom = PVAI( mMinimizer->vaAtoms, EATOMt, 0 );
@@ -202,10 +179,7 @@ VECTOR          vPos;
         
     	}
     }
-    MESSAGE(( "|||After filling nvPosition\n" ));
-    TESTMEMORY();
-    MESSAGE(( "|||Passed\n" ));
-    return(nvPosition);
+    return nvPosition;
 }
 
 
@@ -262,7 +236,7 @@ double		vv10, vv11, vv12, vv13, vv14;
 int             iAtom1, iAtom2;
 EATOMt		*eaPAtom1, *eaPAtom2;
 ATOM            aAtom1, aAtom2;
-BOOL            bMove1, bMove2;
+bool            bMove1, bMove2;
 EBONDt		*ebPBond;
 int             i, iBonds, iAtom1Index, iAtom2Index;
 double          x1,y1,z1, x2,y2,z2;
@@ -274,7 +248,7 @@ double          e, Kb, R0;
 
     iBonds = iVarArrayElementCount(mMinimizer->vaBonds);
     if ( !iBonds )
-	return(e);
+	return e;
 
     ebPBond = PVAI(mMinimizer->vaBonds, EBONDt, 0);
     for ( i=0; i<iBonds; i++, ebPBond++ ) {
@@ -295,9 +269,9 @@ double          e, Kb, R0;
         aAtom2 = eaPAtom2->aAtom;
 
 #ifdef	DEBUGBOND
-        MESSAGE(( "Bond interaction %s - %s  Kb=%lf  R0=%lf\n",
+        MESSAGE("Bond interaction %s - %s  Kb=%lf  R0=%lf\n",
                         sContainerName(aAtom1), sContainerName(aAtom2),
-                        Kb, R0 ));
+                        Kb, R0 );
 #endif
 
 	bMove1 = bAtomFlagsSet( aAtom1, ATOMNEEDSMINIMIZER );
@@ -336,20 +310,20 @@ double          e, Kb, R0;
         dz2 = -vv14*vv6 ;
 
 #ifdef	DEBUGBOND
-        MESSAGE(( "x1 = %lf\n", x1 ));
-        MESSAGE(( "y1 = %lf\n", y1 ));
-        MESSAGE(( "z1 = %lf\n", z1 ));
-        MESSAGE(( "x2 = %lf\n", x2 ));
-        MESSAGE(( "y2 = %lf\n", y2 ));
-        MESSAGE(( "z2 = %lf\n", z2 ));
+        MESSAGE("x1 = %lf\n", x1 );
+        MESSAGE("y1 = %lf\n", y1 );
+        MESSAGE("z1 = %lf\n", z1 );
+        MESSAGE("x2 = %lf\n", x2 );
+        MESSAGE("y2 = %lf\n", y2 );
+        MESSAGE("z2 = %lf\n", z2 );
 
-        MESSAGE(( "Energy = %lf\n", e ));
-        MESSAGE(( "dx1 = %lf\n", dx1 ));
-        MESSAGE(( "dy1 = %lf\n", dy1 ));
-        MESSAGE(( "dz1 = %lf\n", dz1 ));
-        MESSAGE(( "dx2 = %lf\n", dx2 ));
-        MESSAGE(( "dy2 = %lf\n", dy2 ));
-        MESSAGE(( "dz2 = %lf\n", dz2 ));
+        MESSAGE("Energy = %lf\n", e );
+        MESSAGE("dx1 = %lf\n", dx1 );
+        MESSAGE("dy1 = %lf\n", dy1 );
+        MESSAGE("dz1 = %lf\n", dz1 );
+        MESSAGE("dx2 = %lf\n", dx2 );
+        MESSAGE("dy2 = %lf\n", dy2 );
+        MESSAGE("dz2 = %lf\n", dz2 );
 #endif
                 /* Add the forces */
 
@@ -372,7 +346,7 @@ double          e, Kb, R0;
     }
 
                 /* return the minimizer */
-    return(e);
+    return e;
 }
 
 
@@ -397,7 +371,7 @@ double          Kt, T0;
 int             iAtom1, iAtom2, iAtom3;
 EATOMt		*eaPAtom1, *eaPAtom2, *eaPAtom3;
 ATOM            aAtom1, aAtom2, aAtom3;
-BOOL            bMove1, bMove2, bMove3;
+bool            bMove1, bMove2, bMove3;
 EANGLEt		*eaPAngle;
 int             i, iAngles, iAtom1Index, iAtom2Index, iAtom3Index;
 double          x1,y1,z1, x2,y2,z2, x3,y3,z3;
@@ -409,7 +383,7 @@ double          e;
 
     iAngles = iVarArrayElementCount(mMinimizer->vaAngles);
     if ( !iAngles )
-	return(e);
+	return e;
 
     eaPAngle = PVAI(mMinimizer->vaAngles, EANGLEt, 0);
     for ( i=0; i<iAngles; i++, eaPAngle++ ) {
@@ -433,10 +407,10 @@ double          e;
         aAtom3 = eaPAtom3->aAtom;
         
 #ifdef	DEBUGANGLE
-        MESSAGE(( "Angle interaction %s - %s - %s Kt=%lf  T0=%lf\n",
+        MESSAGE("Angle interaction %s - %s - %s Kt=%lf  T0=%lf\n",
                         sContainerName(aAtom1), sContainerName(aAtom2),
                         sContainerName(aAtom3),
-                        Kt, T0 ));
+                        Kt, T0 );
 #endif
         
         bMove1 = bAtomFlagsSet( aAtom1, ATOMNEEDSMINIMIZER );
@@ -508,26 +482,26 @@ double          e;
         dz3 = -vv35*(vv24*vv28*vv8 - vv20*vv24*vv26*vv9) ;
 
 #ifdef	DEBUGANGLE
-        MESSAGE(( "x1 = %lf\n", x1 ));
-        MESSAGE(( "y1 = %lf\n", y1 ));
-        MESSAGE(( "z1 = %lf\n", z1 ));
-        MESSAGE(( "x2 = %lf\n", x2 ));
-        MESSAGE(( "y2 = %lf\n", y2 ));
-        MESSAGE(( "z2 = %lf\n", z2 ));
-        MESSAGE(( "x3 = %lf\n", x3 ));
-        MESSAGE(( "y3 = %lf\n", y3 ));
-        MESSAGE(( "z3 = %lf\n", z3 ));
+        MESSAGE("x1 = %lf\n", x1 );
+        MESSAGE("y1 = %lf\n", y1 );
+        MESSAGE("z1 = %lf\n", z1 );
+        MESSAGE("x2 = %lf\n", x2 );
+        MESSAGE("y2 = %lf\n", y2 );
+        MESSAGE("z2 = %lf\n", z2 );
+        MESSAGE("x3 = %lf\n", x3 );
+        MESSAGE("y3 = %lf\n", y3 );
+        MESSAGE("z3 = %lf\n", z3 );
 
-        MESSAGE(( "Energy = %lf\n", e ));
-        MESSAGE(( "dx1 = %lf\n", dx1 ));
-        MESSAGE(( "dy1 = %lf\n", dy1 ));
-        MESSAGE(( "dz1 = %lf\n", dz1 ));
-        MESSAGE(( "dx2 = %lf\n", dx2 ));
-        MESSAGE(( "dy2 = %lf\n", dy2 ));
-        MESSAGE(( "dz2 = %lf\n", dz2 ));
-        MESSAGE(( "dx3 = %lf\n", dx3 ));
-        MESSAGE(( "dy3 = %lf\n", dy3 ));
-        MESSAGE(( "dz3 = %lf\n", dz3 ));
+        MESSAGE("Energy = %lf\n", e );
+        MESSAGE("dx1 = %lf\n", dx1 );
+        MESSAGE("dy1 = %lf\n", dy1 );
+        MESSAGE("dz1 = %lf\n", dz1 );
+        MESSAGE("dx2 = %lf\n", dx2 );
+        MESSAGE("dy2 = %lf\n", dy2 );
+        MESSAGE("dz2 = %lf\n", dz2 );
+        MESSAGE("dx3 = %lf\n", dx3 );
+        MESSAGE("dy3 = %lf\n", dy3 );
+        MESSAGE("dz3 = %lf\n", dz3 );
 #endif
                 /* Add the forces */
 
@@ -557,7 +531,7 @@ double          e;
         }
     }
                 /* return the minimizer */
-    return(e);
+    return e;
 }
 
 
@@ -591,7 +565,7 @@ int             iAtom1, iAtom2, iAtom3, iAtom4;
 int             iAtom1Index, iAtom2Index, iAtom3Index, iAtom4Index;
 EATOMt		*eaPAtom1, *eaPAtom2, *eaPAtom3, *eaPAtom4;
 ATOM            aAtom1, aAtom2, aAtom3, aAtom4;
-BOOL            bMove1, bMove2, bMove3, bMove4;
+bool            bMove1, bMove2, bMove3, bMove4;
 ETORSIONt	*etPTor;
 int             i, iTorsions;
 double          N;
@@ -603,7 +577,7 @@ double          dx1,dy1,dz1, dx2,dy2,dz2, dx3,dy3,dz3, dx4,dy4,dz4;
 
     iTorsions = iVarArrayElementCount(mMinimizer->vaTorsions);
     if ( !iTorsions )
-	return(e);
+	return e;
 
                 /* Loop over all torsion interactions */
 
@@ -633,10 +607,10 @@ double          dx1,dy1,dz1, dx2,dy2,dz2, dx3,dy3,dz3, dx4,dy4,dz4;
         aAtom4 = eaPAtom4->aAtom;
 
 #ifdef	DEBUGTORSION
-        MESSAGE(( "Torsion interaction %s - %s - %s - %s Kp=%lf  N=%lf\n",
+        MESSAGE("Torsion interaction %s - %s - %s - %s Kp=%lf  N=%lf\n",
                         sContainerName(aAtom1), sContainerName(aAtom2),
                         sContainerName(aAtom3), sContainerName(aAtom4),
-                        Kp, N ));
+                        Kp, N );
 #endif
         
         bMove1 = bAtomFlagsSet( aAtom1, ATOMNEEDSMINIMIZER );
@@ -798,32 +772,32 @@ ZERODERIV:
 
 #ifdef	DEBUGTORSION
 
-        MESSAGE(( "x1 = %lf\n", x1 ));
-        MESSAGE(( "y1 = %lf\n", y1 ));
-        MESSAGE(( "z1 = %lf\n", z1 ));
-        MESSAGE(( "x2 = %lf\n", x2 ));
-        MESSAGE(( "y2 = %lf\n", y2 ));
-        MESSAGE(( "z2 = %lf\n", z2 ));
-        MESSAGE(( "x3 = %lf\n", x3 ));
-        MESSAGE(( "y3 = %lf\n", y3 ));
-        MESSAGE(( "z3 = %lf\n", z3 ));
-        MESSAGE(( "x4 = %lf\n", x4 ));
-        MESSAGE(( "y4 = %lf\n", y4 ));
-        MESSAGE(( "z4 = %lf\n", z4 ));
+        MESSAGE("x1 = %lf\n", x1 );
+        MESSAGE("y1 = %lf\n", y1 );
+        MESSAGE("z1 = %lf\n", z1 );
+        MESSAGE("x2 = %lf\n", x2 );
+        MESSAGE("y2 = %lf\n", y2 );
+        MESSAGE("z2 = %lf\n", z2 );
+        MESSAGE("x3 = %lf\n", x3 );
+        MESSAGE("y3 = %lf\n", y3 );
+        MESSAGE("z3 = %lf\n", z3 );
+        MESSAGE("x4 = %lf\n", x4 );
+        MESSAGE("y4 = %lf\n", y4 );
+        MESSAGE("z4 = %lf\n", z4 );
 
-        MESSAGE(( "Energy = %lf\n", e ));
-        MESSAGE(( "dx1 = %lf\n", dx1 ));
-        MESSAGE(( "dy1 = %lf\n", dy1 ));
-        MESSAGE(( "dz1 = %lf\n", dz1 ));
-        MESSAGE(( "dx2 = %lf\n", dx2 ));
-        MESSAGE(( "dy2 = %lf\n", dy2 ));
-        MESSAGE(( "dz2 = %lf\n", dz2 ));
-        MESSAGE(( "dx3 = %lf\n", dx3 ));
-        MESSAGE(( "dy3 = %lf\n", dy3 ));
-        MESSAGE(( "dz3 = %lf\n", dz3 ));
-        MESSAGE(( "dx4 = %lf\n", dx4 ));
-        MESSAGE(( "dy4 = %lf\n", dy4 ));
-        MESSAGE(( "dz4 = %lf\n", dz4 ));
+        MESSAGE("Energy = %lf\n", e );
+        MESSAGE("dx1 = %lf\n", dx1 );
+        MESSAGE("dy1 = %lf\n", dy1 );
+        MESSAGE("dz1 = %lf\n", dz1 );
+        MESSAGE("dx2 = %lf\n", dx2 );
+        MESSAGE("dy2 = %lf\n", dy2 );
+        MESSAGE("dz2 = %lf\n", dz2 );
+        MESSAGE("dx3 = %lf\n", dx3 );
+        MESSAGE("dy3 = %lf\n", dy3 );
+        MESSAGE("dz3 = %lf\n", dz3 );
+        MESSAGE("dx4 = %lf\n", dx4 );
+        MESSAGE("dy4 = %lf\n", dy4 );
+        MESSAGE("dz4 = %lf\n", dz4 );
 #endif
                 /* Add the forces */
 
@@ -861,7 +835,7 @@ ZERODERIV:
         }
     }
                 /* return the minimizer */
-    return(e);
+    return e;
 }
 
 
@@ -888,12 +862,12 @@ double          dEnergy;
     dBond    = dBondMinimizer( mMinimizer, nvPos, nvDerivative );
     dAngle   = dAngleMinimizer( mMinimizer, nvPos, nvDerivative );
     dTorsion = dTorsionMinimizer( mMinimizer, nvPos, nvDerivative );
-MESSAGE(( "dBond    = %lf\n", dBond ));
-MESSAGE(( "dAngle   = %lf\n", dAngle ));
-MESSAGE(( "dTorsion = %lf\n", dTorsion ));
+MESSAGE("dBond    = %lf\n", dBond );
+MESSAGE("dAngle   = %lf\n", dAngle );
+MESSAGE("dTorsion = %lf\n", dTorsion );
 
     dEnergy = dBond + dAngle + dTorsion;
-    return(dEnergy);
+    return dEnergy;
 }
 
     
@@ -920,8 +894,8 @@ dLineSearch( MINIMIZER mMinimizer, double *dPF0, double *dPD0,
                                                 
 double          dAcur, dFcur, dDcur;
 double          dApre, dFpre, dDpre;
-double          dAmin, dFmin, dDmin;
-double          dTest;
+//double          dAmin, dFmin, dDmin;
+double          dTest = 0;
 double          dF0, dD0;
 int             iFunctionEvaluationCount;
 double          dStart;
@@ -936,15 +910,15 @@ double          dStart;
     dFpre = dF0;
     dDpre = dD0;
 
-    dAmin = 0.0;
-    dFmin = dF0;
-    dDmin = dD0;
+//    dAmin = 0.0;
+//    dFmin = dF0;
+//    dDmin = dD0;
     
     dAcur = dStart*fabs(dD0);
 
 	/* If the derivative is zero then just return */
 	
-    if ( fabs(dD0) < VERYSMALL ) return( 0.0 );
+    if ( fabs(dD0) < VERYSMALL ) return  0.0 ;
     
     while (1) {
 
@@ -965,11 +939,11 @@ double          dStart;
                 /* of the line */
 
         dDcur = dNVectorDot( nvNewDeriv, nvDir )/dD0;
-
-MESSAGE(( "    ZERO       @%lf  F= %lf D= %lf\n", 0.0, dF0, dD0 ));
-MESSAGE(( "    PREVIOUS   @%lf  F= %lf D= %lf\n", dApre, dFpre, dDpre ));
-MESSAGE(( "    Evaluation @%lf  F= %lf D= %lf\n", dAcur, dFcur, dDcur ));
-
+        
+MESSAGE("    ZERO       @%lf  F= %lf D= %lf\n", 0.0, dF0, dD0 );
+MESSAGE("    PREVIOUS   @%lf  F= %lf D= %lf\n", dApre, dFpre, dDpre );
+MESSAGE("    Evaluation @%lf  F= %lf D= %lf\n", dAcur, dFcur, dDcur );
+UNUSED(dFpre);
 #if 0
                 /* Keep track of the minimum value seen */
         if ( dFmin > dFcur ) {
@@ -988,7 +962,7 @@ MESSAGE(( "    Evaluation @%lf  F= %lf D= %lf\n", dAcur, dFcur, dDcur ));
 
         iFunctionEvaluationCount++;
         if ( iFunctionEvaluationCount > FUNCTIONEVALUATIONMAX ) {
-            MESSAGE(( "Warning: Evaluated function MAX number of times!\n" ));
+            MESSAGE("Warning: Evaluated function MAX number of times!\n" );
             goto DONE;
         }
 
@@ -1002,7 +976,7 @@ MESSAGE(( "    Evaluation @%lf  F= %lf D= %lf\n", dAcur, dFcur, dDcur ));
 
         if ( (dFcur > dF0) && (dDcur < 0.0) ) {
 
-MESSAGE(( "Passed through a local maximum, moving back\n" ));
+MESSAGE("Passed through a local maximum, moving back\n" );
             if ( dTest > 0.0 ) {
                         /* Reduce dAcur and restart */
 
@@ -1016,16 +990,16 @@ MESSAGE(( "Passed through a local maximum, moving back\n" ));
                 /* Goldstein test followed by Wolfe test */
 
         if ( dFcur > ( dF0 + 0.0001*dAcur*dD0 ) ) {
-MESSAGE(( "Failed value too large test!\n" ));
+MESSAGE("Failed value too large test!\n" );
             goto INTERPOLATE;
         }
         if ( fabs(dDcur/dD0) > 0.9 ) {
-MESSAGE(( "Failed slope too steep test!\n" ));
-MESSAGE(( "dDcur = %lf dD0 = %lf\n", dDcur, dD0 ));
+MESSAGE("Failed slope too steep test!\n" );
+MESSAGE("dDcur = %lf dD0 = %lf\n", dDcur, dD0 );
             goto INTERPOLATE;
         }
 
-MESSAGE(( "Passed steplength test\n" ));
+MESSAGE("Passed steplength test\n" );
 
                 /* If the criteria has been satisfied then check */
                 /* if the true line minimum has been found */
@@ -1038,7 +1012,7 @@ MESSAGE(( "Passed steplength test\n" ));
 INTERPOLATE:
                 /* CUBIC interpolation */
 
-MESSAGE(( "Performing CUBIC interpolation\n" ));
+MESSAGE("Performing CUBIC interpolation\n" );
 #if 0
         u1 = dDpre + dDcur - 3*( dFpre - dFcur )/( dApre - dAcur );
         u2 = sqrt( u1*u1 - dDpre*dDcur );
@@ -1047,20 +1021,20 @@ MESSAGE(( "Performing CUBIC interpolation\n" ));
 #endif
         dTest = dAcur - dDcur * ( dApre - dAcur ) / ( dDpre - dDcur );
 
-MESSAGE(( "    dTest= %lf\n", dTest ));
+MESSAGE("    dTest= %lf\n", dTest );
                 /* Test if the minimum has been bracketed */
                 /* If the product of the current and previous derivatives */
                 /* is < 0 then it has */
 
         if (  ( dDcur / dDpre ) < 0.0 ) {
 
-MESSAGE(( "The minimum is bracketed\n" ));
+MESSAGE("The minimum is bracketed\n" );
 
                 /* Test if the point is sufficiently within the interval */
 
             if ( (dTest < ( 1.01 * MIN( dAcur, dApre ))) ||
                  (dTest > ( 0.99 * MAX( dAcur, dApre ))) ) {
-MESSAGE(( "Moving to halfway into the bracket\n" ));
+MESSAGE("Moving to halfway into the bracket\n" );
                 dTest = ( dAcur + dApre ) / 2.0;
             }
 
@@ -1074,7 +1048,7 @@ MESSAGE(( "Moving to halfway into the bracket\n" ));
         if ( (dDcur > 0.0) &&
              (0.0 < dTest) &&
              ( dTest < ( 0.9999 * MIN(dAcur, dApre) ) ) ) {
-MESSAGE(( "Both points are greator than the minimum\n" ));
+MESSAGE("Both points are greator than the minimum\n" );
                     goto CONTINUE;
         }
 
@@ -1083,7 +1057,7 @@ MESSAGE(( "Both points are greator than the minimum\n" ));
 
         if ( (dDcur < 0.0) &&
              ( dTest > ( 1.0001 * MAX(dApre,dAcur) ) ) ) {
-MESSAGE(( "Both points are less than the minimum and dTest is large enough\n" ));
+MESSAGE("Both points are less than the minimum and dTest is large enough\n" );
             goto CONTINUE;
         }
 
@@ -1091,7 +1065,7 @@ MESSAGE(( "Both points are less than the minimum and dTest is large enough\n" ))
                 /* the largest prior point */
 
         if ( dDcur < 0.0 ) {
-MESSAGE(( "Doubling the test point\n" ));
+MESSAGE("Doubling the test point\n" );
             dTest = 2.0 * MAX(dApre,dAcur);
         }
 
@@ -1099,7 +1073,7 @@ MESSAGE(( "Doubling the test point\n" ));
                 /* the smallest prior point */
 
         if ( dDcur > 0.0 ) {
-MESSAGE(( "Halving the test point\n" ));
+MESSAGE("Halving the test point\n" );
             dTest = MIN(dApre,dAcur) / 2.0;
         }
 
@@ -1107,7 +1081,7 @@ MESSAGE(( "Halving the test point\n" ));
 
                 /* Set dApre = dAcur, dAcur = dTest and continue */
 CONTINUE:
-MESSAGE(( "Continuing!\n" ));
+MESSAGE("Continuing!\n" );
             dApre = dAcur;
             dFpre = dFcur;
             dDpre = dDcur;
@@ -1118,7 +1092,7 @@ MESSAGE(( "Continuing!\n" ));
 DONE:
     *dPF0 = dFcur;
     *dPD0 = dDcur;
-    return(dAcur);
+    return dAcur;
 
 #if 0
     *dPF0 = dFmin;
@@ -1132,10 +1106,10 @@ DONE:
         NVectorCopy( nvNewDeriv, nvTempDeriv );
     }
 
-MESSAGE(( "^^^^^^ Returning dA= %lf   dF= %lf   dD= %lf\n",
-                dAmin, dFmin, dDmin ));
+MESSAGE("^^^^^^ Returning dA= %lf   dF= %lf   dD= %lf\n",
+                dAmin, dFmin, dDmin );
 
-    return(dAmin);
+    return dAmin;
 #endif
 }
 
@@ -1159,7 +1133,7 @@ ConjugateGradient( MINIMIZER mMinimizer, NVECTOR nvPos )
 #define MINCHANGE       0.01
 
 NVECTOR         nvDir, nvNewPos, nvNewDeriv, nvTempPos, nvTempDeriv;
-double          dX, dLastEnergy, dBeta, dDcur, dDdotpre, dDdotcur, dEnergy;
+double          dX, /*dLastEnergy,*/ dBeta, dDcur, dDdotpre, dDdotcur, dEnergy;
 int             iK, iRestartSteps, iCount;
 
     iCount = 0;
@@ -1198,11 +1172,11 @@ int             iK, iRestartSteps, iCount;
                 /* Find the length of the current direction vector */
 
             dDcur = -dNVectorLen(nvDir);
-	    MESSAGE(( "The starting derivative is %lf\n", dDcur ));
+	    MESSAGE("The starting derivative is %lf\n", dDcur );
 
                 /* Evaluate the energy and derivative at nvPos */
 
-            dLastEnergy = dEnergy;
+            //dLastEnergy = dEnergy;
             dX = dLineSearch( mMinimizer, &dEnergy, &dDcur, 
                                 nvPos, nvDir, 
                                 nvNewPos, nvNewDeriv, 
@@ -1210,12 +1184,12 @@ int             iK, iRestartSteps, iCount;
 
                         /* Test to see if done */
         
-	    MESSAGE( ("---LineSearch step=%lf\n", dX ) );
+	    MESSAGE("---LineSearch step=%lf\n", dX );
 
                 /* If the line search did not work then stop */
 
             if ( fabs(dX) < VERYSMALL ) {
-	        MESSAGE(( "ERROR, the linesearch produced nothing\n" ));
+	        MESSAGE( "ERROR, the linesearch produced nothing\n" );
                 goto DONE;
             } else {
 	    	NVectorCopy( nvPos, nvNewPos );
@@ -1229,7 +1203,7 @@ int             iK, iRestartSteps, iCount;
 
             if ( dDdotcur/(double)iRestartSteps < 
                         mMinimizer->dMinRmsGradientSquared ) {
-VP1(( "Search terminated when RMS gradient became small enough!\n" ));
+VP1("Search terminated when RMS gradient became small enough!\n" );
                 goto DONE;
             }
 
@@ -1239,9 +1213,9 @@ VP1(( "Search terminated when RMS gradient became small enough!\n" ));
 		mMinimizer->dRmsGradient =
 			sqrt(dDdotcur/(double)iRestartSteps);
 		SetAtomCoordinates( mMinimizer, nvPos );
-MESSAGE(( "Displaying UNIT\n" ));
+MESSAGE("Displaying UNIT\n" );
 		if ( !mMinimizer->bFCallback(mMinimizer->PCallbackData) ) {
-		    VP0(( "Interrupted!\n" ));
+		    VP0("Interrupted!\n" );
 		    goto DONE;
 		}
 	    }
@@ -1251,7 +1225,7 @@ MESSAGE(( "Displaying UNIT\n" ));
                 /* Make the direction vector a unit vector */
 
             if ( iCount % 10 == 0 ) 
-                VP1(( "Gradient RMS=%lf\n", dDdotcur/(double)iRestartSteps ));
+                VP1("Gradient RMS=%lf\n", dDdotcur/(double)iRestartSteps );
 
                 /* If we dont have to restart this step calculate the new */
                 /* conjugate gradient direction */
@@ -1268,10 +1242,10 @@ MESSAGE(( "Displaying UNIT\n" ));
 
 DONE:
     if ( iCount >= MAXCONJUGATEGRADIENTSTEPS ) {
-        VP1(( "Search terminated when max number of steps were taken!\n" ));
+        VP1("Search terminated when max number of steps were taken!\n" );
     }
 
-    VP1(( "Number of conjugate gradient steps taken: %d\n", iCount ));
+    VP1("Number of conjugate gradient steps taken: %d\n", iCount );
 
     NVectorDestroy( &nvDir );
     NVectorDestroy( &nvNewPos );
@@ -1330,13 +1304,13 @@ int             iCount;
 
                 /* If the derivative is very small then stop */
 
-        VP1(( "Energy = %12.5lf\n", dEnergy ));
-        VP1(( "   Gradient RMS^2= %12.5lf    Goal: %12.5lf\n",
-                dRms, mMinimizer->dMinRmsGradientSquared ));
+        VP1("Energy = %12.5lf\n", dEnergy );
+        VP1("   Gradient RMS^2= %12.5lf    Goal: %12.5lf\n",
+                dRms, mMinimizer->dMinRmsGradientSquared );
         dDeriv = -dNVectorLen( nvNewDeriv );
         dRms = dDeriv*dDeriv/iNVectorSize(nvPos);
         if ( dRms < mMinimizer->dMinRmsGradientSquared ) {
-            VP1(( "RMS gradient is small enough!\n" ));
+            VP1("RMS gradient is small enough!\n" );
             goto DONE;
         }
 
@@ -1344,28 +1318,28 @@ int             iCount;
 	    mMinimizer->dEnergy = dEnergy;
 	    mMinimizer->dRmsGradient = sqrt(dRms);
 	    SetAtomCoordinates( mMinimizer, nvPos );
-MESSAGE(( "Displaying UNIT\n" ));
+MESSAGE("Displaying UNIT\n" );
 	    if ( !mMinimizer->bFCallback(mMinimizer->PCallbackData) ) {
-		VP0(( "Interrupted!\n" ));
+		VP0("Interrupted!\n" );
 		goto DONE;
 	    }
 	}
 
                 /* Make the direction vector a unit vector */
 
-MESSAGE(( "The starting derivative is %lf\n", dDeriv ));
+MESSAGE("The starting derivative is %lf\n", dDeriv );
         dLastEnergy = dEnergy;
         NVectorCopy( nvDir, nvNewDeriv );
         dX = dLineSearch( mMinimizer, &dEnergy, &dDeriv, nvPos, nvDir, 
                                 nvNewPos, nvNewDeriv, 
                                 nvTempPos, nvTempDeriv );
         
-        MESSAGE( ("---LineSearch step=%lf\n", dX ) );
+        MESSAGE("---LineSearch step=%lf\n", dX ) );
 
                 /* If the line search did not work then stop */
 
         if ( fabs(dX) < VERYSMALL ) {
-            VP1(( "Linesearch step was too small\n" ));
+            VP1("Linesearch step was too small\n" );
             break;
         }
 
@@ -1377,7 +1351,7 @@ MESSAGE(( "The starting derivative is %lf\n", dDeriv ));
 
     } while ( iCount < MAXSTEEPESTDESCENTSTEPS );
 
-    VP1(( "Exceeded maximum number of steps\n" ));
+    VP1("Exceeded maximum number of steps\n" );
 
 DONE:
     NVectorDestroy( &nvDir );
@@ -1408,11 +1382,11 @@ DONE:
  *      Create the containers for atoms, bonds, angles, and torsions.
  */
 MINIMIZER
-mMinimizerCreate()
+mMinimizerCreate(void)
 {
 MINIMIZER       eNew;
 
-    MALLOC( eNew, MINIMIZER, sizeof(MINIMIZERt) );
+    eNew = (MINIMIZER)MALLOC(sizeof(MINIMIZERt) );
     
     eNew->vaAtoms      = vaVarArrayCreate( sizeof(EATOMt) );
     eNew->vaBonds      = vaVarArrayCreate( sizeof(EBONDt) );
@@ -1421,12 +1395,12 @@ MINIMIZER       eNew;
     eNew->bFCallback   = NULL;
     eNew->dEnergy      = 0.0;
     eNew->dRmsGradient = 0.0;
-    eNew->bMinimizing  = FALSE;		/* Flag to figure out if the */
+    eNew->bMinimizing  = false;		/* Flag to figure out if the */
 					/* minimizer is minimizing */
     
     eNew->dMinRmsGradientSquared = MINRMSSQUARED;
 
-    return(eNew);
+    return eNew;
 }
 
 
@@ -1478,7 +1452,7 @@ int             iAtom;
 
                 /* Add the atom */
 
-    MESSAGE(( "Adding atom to MINIMIZER: %s\n", sContainerName(aAtom) ));
+    MESSAGE( "Adding atom to MINIMIZER: %s\n", sContainerName(aAtom) );
     
     eaAtom.aAtom = aAtom;
     VarArrayAdd( mMinimizer->vaAtoms, (GENP)&eaAtom );
@@ -1492,10 +1466,10 @@ int             iAtom;
  *	Author:	Christian Schafmeister (1991)
  *
  *      Add bond interaction to the minimizer minimizer.
- *      Return FALSE if one of the atoms was not defined within the
+ *      Return false if one of the atoms was not defined within the
  *      MINIMIZER object.
  */
-BOOL
+bool
 bMinimizerAddBond( MINIMIZER mMinimizer, 
 		ATOM aAtom1, ATOM aAtom2, 
 		double dKb, double dR0)
@@ -1506,24 +1480,24 @@ int             iAtom;
                 /* Look up the indices of the atoms in the MINIMIZER object */
 
     iAtom = iFindAtom( mMinimizer, aAtom1 );
-    if ( iAtom == NOTFOUND ) return(FALSE);
+    if ( iAtom == NOTFOUND ) return false;
     ebBond.iAtom1 = iAtom;
 
     iAtom = iFindAtom( mMinimizer, aAtom2 );
-    if ( iAtom == NOTFOUND ) return(FALSE);
+    if ( iAtom == NOTFOUND ) return false;
     ebBond.iAtom2 = iAtom;
 
     ebBond.dKb = dKb;
     ebBond.dR0 = dR0;
     
-    MESSAGE(( "Adding bond to MINIMIZER: %s - %s  Kb=%lf  R0=%lf\n",
+    MESSAGE("Adding bond to MINIMIZER: %s - %s  Kb=%lf  R0=%lf\n",
                 sContainerName(aAtom1), sContainerName(aAtom2),
-                        dKb, dR0 ));
+                        dKb, dR0 );
     
         /* Add the bond */
     VarArrayAdd( (mMinimizer->vaBonds), (GENP)&ebBond );
     
-    return(TRUE);
+    return true;
 }
 
  
@@ -1535,10 +1509,10 @@ int             iAtom;
  *	Author:	Christian Schafmeister (1991)
  *
  *      Add angle interaction to the minimizer minimizer.
- *      Return FALSE if one of the atoms was not defined within the
+ *      Return false if one of the atoms was not defined within the
  *      MINIMIZER object.
  */
-BOOL
+bool
 bMinimizerAddAngle( MINIMIZER mMinimizer, ATOM aAtom1, ATOM aAtom2, ATOM aAtom3, 
 		double dKt, double dT0 )
 {
@@ -1549,28 +1523,28 @@ int             iAtom;
 
     iAtom = iFindAtom( mMinimizer, aAtom1 );
     if ( iAtom == NOTFOUND ) 
-	return(FALSE);
+	return false;
     eaAngle.iAtom1 = iAtom;
     iAtom = iFindAtom( mMinimizer, aAtom2 );
     if ( iAtom == NOTFOUND ) 
-	return(FALSE);
+	return false;
     eaAngle.iAtom2 = iAtom;
     iAtom = iFindAtom( mMinimizer, aAtom3 );
     if ( iAtom == NOTFOUND ) 
-	return(FALSE);
+	return false;
     eaAngle.iAtom3 = iAtom;
 
     eaAngle.dKt = dKt;
     eaAngle.dT0 = dT0;
     
-    MESSAGE(( "Adding angle to MINIMIZER: %s - %s - %s Kt=%lf  T0=%lf\n",
+    MESSAGE("Adding angle to MINIMIZER: %s - %s - %s Kt=%lf  T0=%lf\n",
                 sContainerName(aAtom1), sContainerName(aAtom2),
-                sContainerName(aAtom3), dKt, dT0/DEGTORAD ));
+                sContainerName(aAtom3), dKt, dT0*RADTODEG );
     
         /* Add the angle */
     VarArrayAdd( (mMinimizer->vaAngles), (GENP)&eaAngle );
 
-    return(TRUE);
+    return true;
 }
 
  
@@ -1582,10 +1556,10 @@ int             iAtom;
  *	Author:	Christian Schafmeister (1991)
  *
  *      Add torsion interaction to the minimizer minimizer.
- *      Return FALSE if one of the atoms was not defined within the
+ *      Return false if one of the atoms was not defined within the
  *      MINIMIZER object.
  */
-BOOL
+bool
 bMinimizerAddTorsion( MINIMIZER mMinimizer, 
 		ATOM aAtom1, ATOM aAtom2, ATOM aAtom3, ATOM aAtom4,
 		double dN, double dKp, double dP0 )
@@ -1596,16 +1570,16 @@ int             iAtom;
                 /* Look up the indices of the atoms in the MINIMIZER object */
 
     iAtom = iFindAtom( mMinimizer, aAtom1 );
-    if ( iAtom == NOTFOUND ) return(FALSE);
+    if ( iAtom == NOTFOUND ) return false;
     etTorsion.iAtom1 = iAtom;
     iAtom = iFindAtom( mMinimizer, aAtom2 );
-    if ( iAtom == NOTFOUND ) return(FALSE);
+    if ( iAtom == NOTFOUND ) return false;
     etTorsion.iAtom2 = iAtom;
     iAtom = iFindAtom( mMinimizer, aAtom3 );
-    if ( iAtom == NOTFOUND ) return(FALSE);
+    if ( iAtom == NOTFOUND ) return false;
     etTorsion.iAtom3 = iAtom;
     iAtom = iFindAtom( mMinimizer, aAtom4 );
-    if ( iAtom == NOTFOUND ) return(FALSE);
+    if ( iAtom == NOTFOUND ) return false;
     etTorsion.iAtom4 = iAtom;
 
     etTorsion.dKp = dKp;
@@ -1619,14 +1593,14 @@ int             iAtom;
     }
 
     
-    MESSAGE(( "Adding torsion to MINIMIZER: %s - %s - %s - %s Kp=%lf N=%lf\n",
+    MESSAGE("Adding torsion to MINIMIZER: %s - %s - %s - %s Kp=%lf N=%lf\n",
                 sContainerName(aAtom1), sContainerName(aAtom2),
-                sContainerName(aAtom3), sContainerName(aAtom4), dKp, dN ));
+                sContainerName(aAtom3), sContainerName(aAtom4), dKp, dN );
     
         /* Add the torsion */
     VarArrayAdd( (mMinimizer->vaTorsions), (GENP)&etTorsion );
 
-    return(TRUE);
+    return true;
 }
 
 
@@ -1646,7 +1620,7 @@ NVECTOR nvPosition;
 		/* Set the flag saying that the MINIMIZER is active */
 
 
-    mMinimizer->bMinimizing = TRUE;
+    mMinimizer->bMinimizing = true;
 
     nvPosition = nvGetPositionVector(mMinimizer);
 
@@ -1660,7 +1634,7 @@ NVECTOR nvPosition;
 
 		/* Reset the flag saying that the MINIMIZER is passive */
 
-    mMinimizer->bMinimizing = FALSE;
+    mMinimizer->bMinimizing = false;
 
 
 }

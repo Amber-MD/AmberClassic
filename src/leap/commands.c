@@ -2,22 +2,6 @@
  *      File:   commands.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -39,18 +23,37 @@
  *      the number of arguments, and an array
  *      of objects which are the arguments.
  *
+ *      XXX The design is flawed. In general, argument validation
+ *      and mapping should be separate from procedural code,
+ *      so that command functions are programmatically callable.
+ *
  */
 
 /*
  *TODO: Add the following commands to the documentation.
  *      New command line options.
  *      addPath
- *      measure
  *      select   - change this one
  *      deSelect
+ *
+ *
+ * This help text pattern:
+ *
+ *        hTemp = hHelp( "addions" );
+ *        if ( hTemp == NULL ) {
+ *              VPFATALDELAYEDEXIT("No help available on addIons\n" );
+ *        } else {
+ *              VPFATALDELAYEDEXIT("\n%s\n", sHelpText(hTemp) );
+ *        }
+ *
+ * Should be replaced by:
+ *        VPFATALDELAYEDEXIT("%s",sHelpText("addIons") );
+ *
+ *  where 1) sHelptext() searche tolower(arg) and the return includes newline character
+ *        2) if nor found, return a pointer to buffer with sprintf(buffer,"No help available on %s\n",arg)
  */
 
-/*        Modifications 
+/*        Modifications
  *        Christine Cezard  (2007)
  *        Universite de Picardie - Jules Verne, Amiens
  *        http://q4md-forcefieldtools.org
@@ -60,17 +63,17 @@
  *           &  Relax
  *              commands
  *        Added case i (integer) in function bCmdMatchTypes
- * 
- * 
+ *
+ *
  *        Robin Betz (2011, 2013)
  *        UC San Diego
- * 
+ *
  *        Added addIonsRand
  *        Added saveAmberParmNetCDF
- * 
+ *
 */
 
-/*        Modifications 
+/*        Modifications
  *        Mason Louchart  (2011)
  *        Universite de Picardie - Jules Verne, Amiens
  *        http://q4md-forcefieldtools.org
@@ -83,8 +86,8 @@
 #include        <stdlib.h>
 #include        <float.h>
 #include        <string.h>
+#include        <sys/stat.h>
 
-//#include        "atom.h" // New
 #include        "basics.h"
 #include        "vector.h"
 #include        "matrix.h"
@@ -110,15 +113,10 @@
 #include        "mol3File.h"
 #include        "minimizer.h"
 #include        "model.h"
+#include        "elements.h"
+#include        "select_mask.h"
 
-int     iMemDebug = 0;
-int     iC4count = 0; //NewT
-double  daC4Type[16]; //NewT
-char    sA[8][16], sB[8][16]; //NewT
-
-extern DICTIONARY       GdVariables;
-extern BOOL             bCmdDeleteObj;
-
+//extern DICTIONARY       GdVariables;
 
 #define ATOMSINBOND     2
 #define ATOMSINANGLE    3
@@ -127,7 +125,7 @@ extern BOOL             bCmdDeleteObj;
 void VarArrayDeleteMore( VARARRAY header, int pos, int num);
 void SelectRelaxInFramework(UNIT uUnit, MINIMIZER mMinimizer);
 
-/* 
+/*
  *  COMMANDt    cCommands[]
  *
  *      table mapping command oCmd_ routines to strings
@@ -150,7 +148,7 @@ void SelectRelaxInFramework(UNIT uUnit, MINIMIZER mMinimizer);
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      Return TRUE if the type of the OBJEKT matches one
+ *      Return true if the type of the OBJEKT matches one
  *      of the types in the string up to the first space or
  *      end of string.
  *
@@ -158,91 +156,86 @@ void SelectRelaxInFramework(UNIT uUnit, MINIMIZER mMinimizer);
  *
  *      See 'bCmdGoodArguments' for a description of the type characters.
  */
-static  BOOL    
-bCmdMatchTypes( OBJEKT oObj, char **sPTypes, char *sNeedType, int *iPCount )
+static  bool
+bCmdMatchTypes( OBJEKT oObj, char **sPTypes, char *sNeedType )
 {
 char    *sTemp;
 
-    *iPCount = 0;
     strcpy( sNeedType, "" );
 
     sTemp = *sPTypes;
     while ( (**sPTypes!=' ') && (**sPTypes!='\0') ) {
         (*sPTypes)++;
     }
-    if ( **sPTypes==' ' ) 
+    if ( **sPTypes==' ' )
         (*sPTypes)++;
     do {
         switch ( *sTemp ) {
-            case '*': 
-                return(TRUE);
-            case 'u': 
-                if ( iObjectType(oObj) == UNITid ) 
-                        return(TRUE);
+            case '*':
+                return true;
+            case 'u':
+                if ( iObjectType(oObj) == UNITid )
+                        return true;
                 strcat( sNeedType, "unit" );
                 break;
-            case 'm': 
-                if ( iObjectType(oObj) == MOLECULEid ) 
-                        return(TRUE); 
+            case 'm':
+                if ( iObjectType(oObj) == MOLECULEid )
+                        return true;
                 strcat( sNeedType, "molecule" );
                 break;
             case 'r':
-                if ( iObjectType(oObj) == RESIDUEid ) 
-                        return(TRUE);
+                if ( iObjectType(oObj) == RESIDUEid )
+                        return true;
                 strcat( sNeedType, "residue" );
                 break;
-            case 'a': 
-                if ( iObjectType(oObj) == ATOMid ) 
-                        return(TRUE);
+            case 'a':
+                if ( iObjectType(oObj) == ATOMid )
+                        return true;
                 strcat( sNeedType, "atom" );
                 break;
             case 'l':
-                if ( iObjectType(oObj) == LISTid ) 
-                        return(TRUE);
+                if ( iObjectType(oObj) == LISTid )
+                        return true;
                 strcat( sNeedType, "list" );
                 break;
             case 'n':
-                if ( iObjectType(oObj) == ODOUBLEid ) 
-                        return(TRUE);
+                if ( iObjectType(oObj) == ODOUBLEid )
+                        return true;
                 strcat( sNeedType, "number" );
                 break;
             case 'i':
-                if ( iObjectType(oObj) == OINTEGERid ) 
-                        return(TRUE);
+                if ( iObjectType(oObj) == OINTEGERid )
+                        return true;
                 strcat( sNeedType, "integer" );
                 break;
             case 's':
-                if ( iObjectType(oObj) == OSTRINGid ) 
-                        return(TRUE);
+                if ( iObjectType(oObj) == OSTRINGid )
+                        return true;
                 strcat( sNeedType, "string" );
                 break;
             case 'p':
-                if ( iObjectType(oObj) == PARMSETid ) 
-                        return(TRUE);
+                if ( iObjectType(oObj) == PARMSETid )
+                        return true;
                 strcat( sNeedType, "parameter_set" );
                 break;
             case 'z':
-                if ( oObj == NULL ) 
-                        return(TRUE);
+                if ( oObj == NULL )
+                        return true;
                 strcat( sNeedType, "null" );
                 break;
             case '\0':
-            case ' ': 
-                return(FALSE);
+            case ' ':
+                return false;
             default:
-                DFATAL(( "ILLEGAL type character in bCmdMatchTypes" ));
+                DFATAL("ILLEGAL type character in bCmdMatchTypes" );
         }
         sTemp++;
         if ( *sTemp != ' ' && *sTemp ) {
             strcat( sNeedType, " " );
-            (*iPCount)++;
         }
     } while ( *sTemp != '\0' );
-    return(FALSE);
+    return false;
 }
-
-
-
 
 
 /*
@@ -250,8 +243,8 @@ char    *sTemp;
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      Return TRUE if iArgCount equals iNeeded, otherwise return
- *      FALSE and print an error message.
+ *      Return true if iArgCount equals iMixNeeded...iMaxNeeded, otherwise return
+ *      false and print an error message.
  *      Also check the types of the arguments against the type string
  *      A string of characters separated by spaces.
  *      The characters corresponding to:
@@ -266,42 +259,48 @@ char    *sTemp;
  *      i       - Matches an INTEGER
  *      s       - Matches an OSTRING.
  *      p       - Matches a PARMSET.
- *      z       - Matches a NULL.
+ *      z       - Matches a NULL. (literal string "null")
+ *      ,       - Option list allowed to end here
  *
- *      Eg:  "* umra l s" will match anything in [0],
+ *      Eg:  "* umra l s, s" will match anything in [0],
  *              a UNIT/MOLECULE/RESIDUE/ATOM in [1],
- *              a LIST in [2], and an OSTRING in [3].
- *      
+ *              a LIST in [2], and an OSTRING in [3],
+ *              and optionally OSTRING in [4].
+ *
  *      The arguments in the oaArgs array are either OBJEKTs or
  *      they are ASSOCs.  If they are ASSOCs then the OBJEKT within
  *      the ASSOC is tested.
  */
-static  BOOL
+static  bool
 bCmdGoodArguments( char *sCmd, int iArgCount, ASSOC aaArgs[], char *sTypes )
 {
 int             i;
 OBJEKT          oObj;
-int             iNeeded;
+int             iMinNeeded, iMaxNeeded;
 STRING          sNeed;
-int             iNeedCount;
 
         /* Count how many arguments are required */
 
     if ( strlen(sTypes) == 0 ) {
-        iNeeded = 0;
+        iMinNeeded = 0;
+        iMaxNeeded = 0;
     } else {
-        iNeeded = 1;
-        for ( i=0; i<strlen(sTypes); i++ ) {
-            if ( sTypes[i] == ' ' ) 
-                iNeeded++;
+        iMinNeeded = -1;
+        iMaxNeeded = 1;
+        for ( i=0; i<(int)strlen(sTypes); i++ ) {
+            if ( sTypes[i] == ' ' )
+                iMaxNeeded++;
+            if ( sTypes[i] == ',' )
+                iMinNeeded = iMaxNeeded;
         }
+        if (iMinNeeded<0) iMinNeeded = iMaxNeeded;
     }
 
                 /* Check the number of arguments */
 
-    if ( iArgCount != iNeeded ) {
-        VPFATAL(( "%s: Improper number of arguments!\n", sCmd ));
-        return(FALSE);
+    if ( iArgCount < iMinNeeded || iArgCount > iMaxNeeded ) {
+        VPFATAL("%s: Improper number of arguments!\n", sCmd );
+        return false;
     }
 
                 /* Check the types of arguments */
@@ -309,19 +308,19 @@ int             iNeedCount;
                 /* within the ASSOC */
 
     for ( i=0; i<iArgCount; i++ ) {
-        oObj = (OBJEKT)aaArgs[i];
-        if ( iObjectType(oObj) == ASSOCid ) 
+        oObj = OBJEKT_from(aaArgs[i]);
+        if ( iObjectType(oObj) == ASSOCid )
                 oObj = oAssocObject(oObj);
-        if ( !bCmdMatchTypes( oObj, &sTypes, sNeed, &iNeedCount ) ) {
-            VPFATAL(( "%s: Argument #%d is of type %s must be of type: [%s]\n"
+        if ( !bCmdMatchTypes( oObj, &sTypes, sNeed ) ) {
+            VPFATAL("%s: Argument #%d is of type %s must be of type: [%s]\n"
                       "    Here are some suggestions for correcting this error:\n"
                       "    Verify the type of an argument with the desc command.\n"
                       "    Check for alternate argument names with the list command.\n",
-                sCmd, i+1, sObjectType(oObj), sNeed ));
-            return(FALSE);
+                sCmd, i+1, sObjectType(oObj), sNeed );
+            return false;
         }
     }
-    return(TRUE);
+    return true;
 }
 
 
@@ -343,7 +342,7 @@ int             i, iSize;
 OBJEKT          oObj;
 
     iSize = iListSize(lList);
-    vaList = vaVarArrayCreate( sizeof(OBJEKT) );
+    vaList = vaVarArrayCreate( sizeofOBJEKT_from( ));
     VarArraySetSize( vaList, iSize );
 
     i = 0;
@@ -351,24 +350,24 @@ OBJEKT          oObj;
     while ( oObj = oListNext(&llElements) ) {
         *PVAI( vaList, OBJEKT, i ) = oObj;
     }
-    return(vaList);
+    return vaList;
 }
 #endif
 
 
-        
-    
+
+
 
 
 /*
  *=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
  *
  *      Actual commands
- * 
+ *
  */
 
 
-    
+
 /*
  *      oCmd_quit
  *
@@ -379,15 +378,14 @@ OBJEKT
 oCmd_quit( int iArgCount, ASSOC aaArgs[] )
 {
     if ( !bCmdGoodArguments( "quit", iArgCount, aaArgs, (char *)"" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  quit\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  quit\n" );
+        return NULL;
     }
 
-    GrMainResult.iCommand = CQUIT;
-    VP0(( "\tQuit\n" ));
+    GrMainResult.iCommand = CMD_QUIT;
+    VP0("\tQuit\n" );
     VPEPILOG( );
- 
-    return(NULL);
+    return NULL;
 }
 
 
@@ -403,13 +401,13 @@ OBJEKT
 oCmd_describe( int iArgCount, ASSOC aaArgs[] )
 {
     if ( !bCmdGoodArguments( "desc", iArgCount, aaArgs, "*" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  desc <variable>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  desc <variable>\n" );
+        return NULL;
     }
 
     Describe( oAssocObject(aaArgs[0]) );
 
-    return(NULL);
+    return NULL;
 }
 
 
@@ -425,14 +423,14 @@ OBJEKT
 oCmd_debugOn( int iArgCount, ASSOC aaArgs[] )
 {
     if ( !bCmdGoodArguments( "debugOn", iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  debugOn <filename>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  debugOn <filename>\n" );
+        return NULL;
     }
 
     MessageAddFile( sOString(oAssocObject(aaArgs[0])) );
-    VP0(( "Messages will be displayed from the files:\n" ));
+    VP0("Messages will be displayed from the files:\n" );
     MessageFileList();
-    return(NULL);
+    return NULL;
 }
 
 
@@ -447,16 +445,15 @@ OBJEKT
 oCmd_debugOff( int iArgCount, ASSOC aaArgs[] )
 {
     if ( !bCmdGoodArguments( "debugOff", iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  debugOff <filename>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  debugOff <filename>\n" );
+        return NULL;
     }
 
     MessageRemoveFile( sOString(oAssocObject(aaArgs[0])) );
-    VP0(( "Messages will be displayed from the files:\n" ));
+    VP0("Messages will be displayed from the files (if any):\n" );
     MessageFileList();
-    return(NULL);
+    return NULL;
 }
-
 
 
 
@@ -467,51 +464,26 @@ oCmd_debugOff( int iArgCount, ASSOC aaArgs[] )
  *
  *      Display status of LEaP, like memory usage etc.
  *
- *      Arguments:
- *      option  [0] - String
- *
- *      If [0] is a string then it can have the following values.
- *              testMemoryOn    - Turn memory testing on.
- *              testMemoryOff   - Turn memory testing off.
- *
  */
 OBJEKT
 oCmd_debugStatus( int iArgCount, ASSOC aaArgs[] )
 {
-STRING          sOption;
-OBJEKT          oObj;
 char            *sCmd = "debugStatus";
-char            *sUsage = "usage:  debugStatus [testMemoryOff|testMemoryOn]\n";
 
-    if ( iArgCount == 0 ) {
-        if ( !bCmdGoodArguments( sCmd,  iArgCount, aaArgs, "" ) ) 
-                return(NULL);
-        VP0(( "Current memory usage: %ld bytes\n", GiMemoryAllocated ));
-        VP0(( "Memory testing on = %s\n", sBOOL(bTEST_MEMORY_ON()) ));
-        return(NULL);
+    if ( !bCmdGoodArguments( sCmd,  iArgCount, aaArgs, "" ) ) {
+        VPFATALDELAYEDEXIT( "usage:  debugStatus\n" );
+        return NULL;
     }
-    if ( !bCmdGoodArguments( "debugStatus", iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( sUsage ));
-        return(NULL);
-    }
-
-    oObj = oAssocObject(aaArgs[0]);
-    strcpy( sOption, sOString(oObj) );
-    if ( strcmp( sOption, "testMemoryOn" ) == 0 ) {
-        TEST_MEMORY_ON( TRUE );
-    } else if ( strcmp( sOption, "testMemoryOff" ) == 0 ) {
-        TEST_MEMORY_ON( FALSE );
-    } else {
-        VPFATAL(( "%s: Illegal option: %s\n", sCmd, sOption ));
-        VPFATALDELAYEDEXIT(( sUsage ));
-    }
-
-    return(NULL);
+#ifdef DEBUG
+    VP0("DEBUG build\n");
+    VP0("Messages will be displayed from the files (if any):\n" );
+    MessageFileList();
+#else
+    VP0("Release build, no debugging\n");
+#endif
+    PrintMemoryStats();
+    return NULL;
 }
-
-
-
-                        
 
 
 /*
@@ -532,40 +504,51 @@ HELP            hTemp;
     iColumns = 4;
 
     if ( iArgCount == 0 ) {
-        VP0(( "Help is available on the following subjects:\n\n" ));
+        VP0("Help is available on the following subjects:\n\n" );
         HelpLoop();
         while ( (hTemp = hHelpNext()) ) {
-            if ( i % iColumns ) { 
+            if ( i % iColumns ) {
                 /* columns 0-(end-1) */
-                VP0(( "%-20s", sHelpUpSubject(hTemp) ));
+                VP0("%-22s", sHelpUpSubject(hTemp) );
             } else {
                 /* last column in line */
-                VP0(( "%s\n", sHelpUpSubject(hTemp) ));
+                VP0("%s\n", sHelpUpSubject(hTemp) );
             }
             i++;
         }
         if ( (i-1) % iColumns )
-            VP0(( "\n" ));      /* close final part line */
+            VP0("\n" );      /* close final part line */
 
         i = 0;
-        VP0(( "\nFor a list of the current aliases, type \"alias\".\n" ));
+        VP0("\nFor a list of the current aliases, type \"alias\".\n" );
     } else if ( !bCmdGoodArguments( "help", iArgCount, aaArgs, "s" )) {
-            VP0(( "usage:  help <command>\n" ));
+            VP0("usage:  help <command>\n" );
     } else {
         hTemp = hHelp( sOString(oAssocObject(aaArgs[0])));
         if ( hTemp == NULL ) {
-                VP0(( "No help available.\n" ));
+                VP0("No help available.\n" );
         } else {
-                VP0(( "\n" ));
-                VP0(( "%s\n", sHelpText(hTemp) ));
+                VP0("\n" );
+                VP0("%s\n", sHelpText(hTemp) );
         }
     }
-    return(NULL);
+    return NULL;
 }
 
+#ifdef DEBUG
 
+OBJEKT
+oCmd_lex( int iArgCount, ASSOC aaArgs[] )
+{
+    VP0("num args = %d\n",iArgCount);
+    for (int i=0;i<iArgCount;i++) {
+       VP0("Arg %d name=%s, desc=",i,sAssocName(aaArgs[i]));
+        Describe( oAssocObject(aaArgs[i]) );
+    }
+    return NULL;
+}
 
-
+#endif
 
 /*
  *      oCmd_list
@@ -577,11 +560,11 @@ HELP            hTemp;
 OBJEKT
 oCmd_list( int iArgCount, ASSOC aaArgs[] )
 {
-    if ( !bCmdGoodArguments( "list", iArgCount, aaArgs, "" ) ) 
-        VPFATALDELAYEDEXIT(( "usage:  list\n" ));
+    if ( !bCmdGoodArguments( "list", iArgCount, aaArgs, "" ) )
+        VPFATALDELAYEDEXIT("usage:  list\n" );
     else
         VariablesList();
-    return(NULL);
+    return NULL;
 }
 
 
@@ -604,22 +587,22 @@ OBJEKT          oObj;
 LIBRARY         ul;
 
     if ( !bCmdGoodArguments( "loadOff", iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  loadOff <filename>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  loadOff <filename>\n" );
+        return NULL;
     }
     strcpy( sFilename, sOString(oAssocObject(aaArgs[0])) );
 
-    ul = lLibraryOpen( sFilename, OPENREADONLY ); 
-    if ( ul == NULL ) 
-        return(NULL);
+    ul = lLibraryOpen( sFilename, OPENREADONLY );
+    if ( ul == NULL )
+        return NULL;
 
-    VP0(( "Loading library: %s\n", GsBasicsFullName )); 
+    VP0("Loading library: %s\n", GsBasicsFullName );
 
     LibraryLoop( ul );
     do {
         sNext = sLibraryNext( ul );
         if ( sNext != NULL ) {
-            VP1(( "Loading: %s\n", sNext ));
+            VP1("Loading: %s\n", sNext );
             oObj = oLibraryLoad( ul, sNext );   /* comes w/ 1 REF */
             VariableSet( sNext, oObj );         /* adds 1 REF */
             DEREF( oObj );                      /* balance REF */
@@ -629,20 +612,20 @@ LIBRARY         ul;
                         /* And make it the default PARMLIBRARY */
 
             if ( iObjectType(oObj)==PARMSETid ) {
-                PARMSET psTemp = (PARMSET) oObj;
+                PARMSET psTemp = PARMSET_from(oObj);
 
                 strcpy( sParmName(psTemp), sFilename );
-                ParmLibAddParmSet( GplAllParameters, (PARMSET)oObj );
+                ParmLibAddParmSet( GplAllParameters, PARMSET_from(oObj) );
                 ParmLibDefineDefault( GplAllParameters );
             }
-        } 
+        }
     } while ( sNext != NULL );
 
     LibraryClose( &ul );
-    
-    return(NULL);
+
+    return NULL;
 }
-        
+
 
 
 
@@ -661,60 +644,60 @@ OBJEKT
 oCmd_sequence( int iArgCount, ASSOC aaArgs[] )
 {
 LISTLOOP        llElements;
+LOOP            lAtoms;
 UNIT            uFirst, uSecond, uUnit;
 ASSOC           aAss;
-LOOP            lTemp, lAtoms;
 ATOM            aConnect;
 char            *sCmd = "sequence";
 RESIDUE         rRes;
 int             iDum;
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "l" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  sequence <LIST>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  sequence <LIST>\n" );
+        return NULL;
     }
-    llElements = llListLoop( (LIST)oAssocObject(aaArgs[0]) );
+    llElements = llListLoop( LIST_from(oAssocObject(aaArgs[0])) );
 
                 /* Get the first element from the list */
 
-    aAss = (ASSOC)oListNext(&llElements);
-    MESSAGE(( "Copying the first UNIT\n" ));
+    aAss = ASSOC_from(oListNext(&llElements));
+    MESSAGE("Copying the first UNIT\n" );
     if ( iObjectType(oAssocObject(aAss)) != UNITid ) {
-        VPFATALEXIT(( "%s: Illegal UNIT at position #1.\n", sCmd ));
-        return(NULL);
+        VPFATALEXIT("%s: Invalid UNIT at position #1.\n", sCmd );
+        return NULL;
     }
 
                 /* Get the first UNIT and build INTERNALs */
 
-    uFirst = (UNIT)oCopy(oAssocObject(aAss));
-    VP1(( "Sequence: %s\n", sContainerName((CONTAINER) uFirst) ));
-    while ( (aAss = (ASSOC)oListNext(&llElements)) ) {
-        uUnit = (UNIT)oAssocObject(aAss);
+    uFirst = uCopyUnit(oAssocObject(aAss));
+    VP1("Sequence: %s\n", sContainerName(CONTAINER_from( uFirst)) );
+    while ( (aAss = ASSOC_from(oListNext(&llElements))) ) {
+        uUnit = UNIT_from(oAssocObject(aAss));
         if ( uUnit == NULL ) {
-                VP0(( "Unknown UNIT: %s\n", sAssocName(aAss) ));
+                VP0("Unknown UNIT: %s\n", sAssocName(aAss) );
         } else {
 
-            MESSAGE(( "Copying a subsequent UNIT\n" ));
+            MESSAGE("Copying a subsequent UNIT\n" );
 
                 /* If the object is not a UNIT then destroy what we have */
                 /* up to this point and return */
 
             if ( iObjectType(uUnit) != UNITid ) {
                 Destroy((OBJEKT *)&uFirst);
-                VPFATALEXIT(( "%s: Illegal UNIT named: %s\n", sCmd,
-                        sAssocName(aAss) ));
-                return(NULL);
+                VPFATALEXIT("%s: Invalid UNIT named: %s\n", sCmd,
+                        sAssocName(aAss) );
+                return NULL;
             }
 
                         /* Copy the next UNIT */
 
-            uSecond = (UNIT)oCopy( (OBJEKT)uUnit );
-            VP1(( "Sequence: %s\n", sContainerName((CONTAINER) uSecond) ));
+            uSecond = uCopyUnit(uUnit);
+            VP1("Sequence: %s\n", sContainerName(CONTAINER_from( uSecond)) );
 
                         /* Build INTERNALs for the next UNIT */
 
-            MESSAGE(( "Building internals for subsequent UNIT\n" ));
-            BuildInternalsForContainer( (CONTAINER) uSecond, 
+            MESSAGE("Building internals for subsequent UNIT\n" );
+            BuildInternalsForContainer( CONTAINER_from( uSecond),
                         ATOMNEEDSBUILD, ATOMPOSITIONKNOWN );
 
             aConnect = aUnitHead( uSecond );
@@ -724,33 +707,32 @@ int             iDum;
                                         ATOMNEEDSBUILD,
                                         0 );
             }
-            MESSAGE(( "Joining two UNITS deleting the second\n" ));
+            MESSAGE("Joining two UNITS deleting the second\n" );
             UnitSequence( uFirst, uSecond );
 
             if ( aConnect != NULL ) {
-                lAtoms = lLoop( (OBJEKT)aConnect, SPANNINGTREE );
+                lAtoms = lLoop( OBJEKT_from(aConnect), SPANNINGTREE );
                 iDum = 0;       /* for purify */
                 BuildExternalsUsingFlags( &lAtoms, ATOMNEEDSBUILD, 0,
-                                        ATOMPOSITIONKNOWN,
+                                        ATOMPOSITIONKNOWN|ATOMPOSITIONBUILT,
                                         ATOMNEEDSBUILD|ATOMPOSITIONFIXED,
-                                        &iDum, &iDum, &iDum, FALSE );
+                                        &iDum, &iDum, &iDum, false );
             }
         }
     }
 
                 /* Destroy INTERNALs to clean up */
 
-    lAtoms = lLoop( (OBJEKT)uFirst, ATOMS );
+    lAtoms = lLoop( OBJEKT_from(uFirst), ATOMS );
     BuildDestroyInternals( &lAtoms );
 
                 /* Define PDB sequence */
 
-    lTemp = lLoop( (OBJEKT)uFirst, RESIDUES );
-    while ( (rRes = (RESIDUE)oNext(&lTemp)) ) {
-        ResidueSetPdbSequence( rRes, iContainerSequence((CONTAINER) rRes) );
+    LOOPOVERALL(uFirst,RESIDUES,rRes,lTemp) {
+        ResidueSetPdbSequence( rRes, iContainerSequence(CONTAINER_from( rRes)) );
     }
 
-    return((OBJEKT)uFirst);
+    return OBJEKT_from(uFirst);
 }
 
 
@@ -772,18 +754,18 @@ FILE            *fMol2;
 UNIT            uUnit;
 
     if ( !bCmdGoodArguments( "loadMol2", iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  <variable> = loadMol2 <filename>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  <variable> = loadMol2 <filename>\n" );
+        return NULL;
     }
 
     fMol2 = FOPENCOMPLAIN( sOString(oAssocObject(aaArgs[0])), "r" );
-    if ( fMol2 == NULL ) return(NULL);
+    if ( fMol2 == NULL ) return NULL;
 
-    VP0(( "Loading Mol2 file: %s\n", GsBasicsFullName )); 
+    VP0("Loading Mol2 file: %s\n", GsBasicsFullName );
     uUnit = uTriposReadUnit( fMol2 );
     fclose(fMol2);
 
-    return((OBJEKT)uUnit);
+    return OBJEKT_from(uUnit);
 }
 
 
@@ -808,20 +790,50 @@ FILE            *fMol3;
 UNIT            uUnit;
 
     if ( !bCmdGoodArguments( "loadMol3", iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  <variable> = loadMol3 <filename>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  <variable> = loadMol3 <filename>\n" );
+        return NULL;
     }
 
     fMol3 = FOPENCOMPLAIN( sOString(oAssocObject(aaArgs[0])), "r" );
-    if ( fMol3 == NULL ) return(NULL);
+    if ( fMol3 == NULL ) return NULL;
 
-    VP0(( "Loading Mol3 file: %s\n", GsBasicsFullName ));
+    VP0("Loading Mol3 file: %s\n", GsBasicsFullName );
     uUnit = uTriposReadUnit( fMol3 );
 
     fclose(fMol3);
-    return((OBJEKT)uUnit);
+    return OBJEKT_from(uUnit);
 }
 
+
+/*
+ *      oCmd_loadCif
+ *
+ *      Author: Christian Schafmeister (1991)
+ *
+ *      Load a UNIT from a PDB file.
+ *
+ *      Arguments:
+ *              [0]     - OSTRING, filename.
+ */
+OBJEKT
+oCmd_loadCif( int iArgCount, ASSOC aaArgs[] )
+{
+FILE            *fCif;
+UNIT            uUnit;
+    if ( !bCmdGoodArguments( "loadCif", iArgCount, aaArgs, "s" ) ) {
+        VPFATALDELAYEDEXIT("usage:  <variable> = loadCif <filename>\n" );
+        return NULL;
+    }
+
+    fCif = FOPENCOMPLAIN( sOString(oAssocObject(aaArgs[0])), "r" );
+    if ( fCif == NULL ) return NULL;
+
+    VP0("Loading CIF file: %s\n", GsBasicsFullName );
+    uUnit = uPdbRead( fCif, NULL, true );
+    fclose(fCif);
+
+    return OBJEKT_from(uUnit);
+}
 
 /*
  *      oCmd_loadPdb
@@ -838,20 +850,30 @@ oCmd_loadPdb( int iArgCount, ASSOC aaArgs[] )
 {
 FILE            *fPdb;
 UNIT            uUnit;
-
+char            *sFileName;
     if ( !bCmdGoodArguments( "loadPdb", iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  <variable> = loadPdb <filename>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  <variable> = loadPdb <filename>\n" );
+        return NULL;
     }
 
-    fPdb = FOPENCOMPLAIN( sOString(oAssocObject(aaArgs[0])), "r" );
-    if ( fPdb == NULL ) return(NULL);
+    sFileName = sOString(oAssocObject(aaArgs[0]));
+    fPdb = FOPENCOMPLAIN( sFileName, "r" );
+    if ( fPdb == NULL ) return NULL;
 
-    VP0(( "Loading PDB file: %s\n", GsBasicsFullName )); 
-    uUnit = uPdbRead( fPdb, NULL );
+    VP0("Loading PDB file: %s\n", GsBasicsFullName );
+    uUnit = uPdbRead( fPdb, NULL, false );
     fclose(fPdb);
 
-    return((OBJEKT)uUnit);
+    if (!GDefaults.bCompatible) {
+    // Name UNIT based on filename
+    size_t len = strlen(sFileName);
+    if (len > 4 && !strcasecmp(&sFileName[len-4],".pdb")) sFileName[len-4]=0;
+    char *p = strrchr(sFileName,'/');
+    if (!p) p = sFileName;
+    strcpy(sContainerName(uUnit),p);
+    }
+
+    return OBJEKT_from(uUnit);
 }
 
 
@@ -881,47 +903,47 @@ LISTLOOP        llLoop;
 char            *sCmd = "loadPdbUsingSeq";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "s l" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  <variable> = loadPdbUsingSeq <filename> <unitLIST>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  <variable> = loadPdbUsingSeq <filename> <unitLIST>\n" );
+        return NULL;
     }
 
     fPdb = FOPENCOMPLAIN( sOString(oAssocObject(aaArgs[0])), "r" );
-    if ( fPdb == NULL ) return(NULL);
+    if ( fPdb == NULL ) return NULL;
 
                 /* Copy the list of UNITs into a VARARRAY */
 
-    lUnits = (LIST)oAssocObject(aaArgs[1]);
+    lUnits = LIST_from(oAssocObject(aaArgs[1]));
     vaUnits = vaVarArrayCreate( sizeof(UNIT) );
     VarArraySetSize( vaUnits, iCollectionSize(lUnits) );
     llLoop = llListLoop(lUnits);
     i = 0;
     iErr = 0;
-    while ( (aObj = (ASSOC)oListNext(&llLoop)) ) {
+    while ( (aObj = ASSOC_from(oListNext(&llLoop))) ) {
         oObj = oAssocObject(aObj);
-        *PVAI( vaUnits, UNIT, i ) = (UNIT)oObj;
         if ( iObjectType(oObj) != UNITid ) {
-            VP0(( "%s: %s is not a unit!\n", sCmd, sAssocName(aObj) ));
+            VP0("%s: %s is not a unit!\n", sCmd, sAssocName(aObj) );
             iErr++;
         }
+        *PVAI( vaUnits, UNIT, i ) = UNIT_from(oObj);
         i++;
     }
     if ( iErr ) {
         VarArrayDestroy( &vaUnits );
         fclose(fPdb);
-        VP0(( "Not loaded\n" ));
-        return(NULL);
+        VP0("Not loaded\n" );
+        return NULL;
     }
 
 
-    VP0(( "Loading PDB file: %s using sequence %s\n", 
-                GsBasicsFullName, sAssocName(aaArgs[1]) )); 
-    uUnit = uPdbRead( fPdb, vaUnits );
+    VP0("Loading PDB file: %s using sequence %s\n",
+                GsBasicsFullName, sAssocName(aaArgs[1]) );
+    uUnit = uPdbRead( fPdb, vaUnits, false);
 
     VarArrayDestroy( &vaUnits );
 
     fclose(fPdb);
 
-    return((OBJEKT)uUnit);
+    return OBJEKT_from(uUnit);
 }
 
 
@@ -950,31 +972,31 @@ ASSOC           aObj;
 char            *sCmd = "saveOff";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "upl s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  saveOff <object> <filename>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  saveOff <object> <filename>\n" );
+        return NULL;
     }
 
     ul = lLibraryOpen( sOString(oAssocObject(aaArgs[1])), OPENREADWRITE );
-    if ( ul==NULL ) return(NULL);
+    if ( ul==NULL ) return NULL;
 
     DisplayerAccumulateUpdates();
     if ( iObjectType( oAssocObject(aaArgs[0]) ) == UNITid ||
          iObjectType( oAssocObject(aaArgs[0]) ) == PARMSETid ) {
-        VP1(( "Saving %s.\n", sAssocName(aaArgs[0]) ));
-        LibrarySave( ul, sAssocName(aaArgs[0]), 
+        VP1("Saving %s.\n", sAssocName(aaArgs[0]) );
+        LibrarySave( ul, sAssocName(aaArgs[0]),
                         oAssocObject(aaArgs[0]), NULL );
     } else {
         oObj = oAssocObject(aaArgs[0]);
-        llUnits = llListLoop( (LIST)oObj );
-        while ( (aObj = (ASSOC)oListNext(&llUnits) ) != NULL ) {
+        llUnits = llListLoop( LIST_from(oObj));
+        while ( (aObj = ASSOC_from(oListNext(&llUnits)) ) != NULL ) {
             oObj = oAssocObject(aObj);
             if ( iObjectType(oObj) != UNITid &&
                  iObjectType(oObj) != PARMSETid ) {
-                VP0(( "%s: Cannot save %s - type %s (ignoring).\n", 
-                        sCmd, sAssocName(aObj), sObjectType(oObj) ));
+                VP0("%s: Cannot save %s - type %s (ignoring).\n",
+                        sCmd, sAssocName(aObj), sObjectType(oObj) );
             } else {
-                VP1(( "Saving %s.\n", sAssocName(aObj) ));
-                LibrarySave( ul, sAssocName(aObj), 
+                VP1("Saving %s.\n", sAssocName(aObj) );
+                LibrarySave( ul, sAssocName(aObj),
                                 oAssocObject(aObj), NULL );
             }
         }
@@ -982,7 +1004,7 @@ char            *sCmd = "saveOff";
     DisplayerReleaseUpdates();
 
     LibraryClose( &ul );
-    return(NULL);
+    return NULL;
 }
 
 
@@ -990,7 +1012,7 @@ char            *sCmd = "saveOff";
  *      Davids Changes
  *
  */
- 
+
 /*
  *      oCmd_createParmset
  *
@@ -1001,19 +1023,19 @@ char            *sCmd = "saveOff";
  *      Arguments:
  *              [0]     - OSTRING PARMSET name.
  */
-OBJEKT 
+OBJEKT
 oCmd_createParmset( int iArgCount, ASSOC aaArgs[] )
 {
 PARMSET         psParmSet;
 
     if ( !bCmdGoodArguments( "createParmset",  iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  <variable> = createParmset <name>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  <variable> = createParmset <name>\n" );
+        return NULL;
     }
 
-    psParmSet = (PARMSET)oCreate(PARMSETid);
-    AssocSetObject( aaArgs[0], (OBJEKT)psParmSet );
-    return((OBJEKT)psParmSet);
+    psParmSet = PARMSET_from(oCreate(PARMSETid));
+    AssocSetObject( aaArgs[0], OBJEKT_from(psParmSet ));
+    return OBJEKT_from(psParmSet);
 }
 
 
@@ -1035,46 +1057,14 @@ oCmd_createUnit( int iArgCount, ASSOC aaArgs[] )
 UNIT            uUnit;
 
     if ( !bCmdGoodArguments( "createUnit", iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  <variable> = createUnit <name>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  <variable> = createUnit <name>\n" );
+        return NULL;
     }
 
-    uUnit = (UNIT)oCreate(UNITid);
-    ContainerSetName( (CONTAINER) uUnit, sOString(oAssocObject(aaArgs[0])) );
-    return((OBJEKT)uUnit);
+    uUnit = UNIT_from(oCreate(UNITid));
+    ContainerSetName( CONTAINER_from( uUnit), sOString(oAssocObject(aaArgs[0])) );
+    return OBJEKT_from(uUnit);
 }
-
-
-
-/*
- *      oCmd_moleculeCreate
- *
- *      Author: Christian Schafmeister (1991)
- *
- *      Return a newly created MOLECULE.
- *
- *      Arguments:
- *              [0]     - OSTRING MOLECULE name.
- */
-OBJEKT
-oCmd_moleculeCreate( int iArgCount, ASSOC aaArgs[] )
-{
-MOLECULE        mMol;
-
-/*
-TODO - no help for this.. write & rename to createMolecule
-or delete this cmd
-*/
-    if ( !bCmdGoodArguments( "moleculeCreate", iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  <variable> = moleculecreate <name>\n" ));
-        return(NULL);
-    }
-
-    mMol = (MOLECULE)oCreate(MOLECULEid);
-    ContainerSetName( (CONTAINER) mMol, sOString(oAssocObject(aaArgs[0])) );
-    return((OBJEKT)mMol);
-}
-
 
 
 /*
@@ -1093,13 +1083,13 @@ oCmd_createResidue( int iArgCount, ASSOC aaArgs[] )
 RESIDUE         rRes;
 
     if ( !bCmdGoodArguments( "createResidue", iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  <variable> = createResidue <name>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  <variable> = createResidue <name>\n" );
+        return NULL;
     }
 
-    rRes = (RESIDUE)oCreate(RESIDUEid);
-    ContainerSetName( (CONTAINER) rRes, sOString(oAssocObject(aaArgs[0])) );
-    return((OBJEKT)rRes);
+    rRes = RESIDUE_from(oCreate(RESIDUEid));
+    ContainerSetName( CONTAINER_from( rRes), sOString(oAssocObject(aaArgs[0])) );
+    return OBJEKT_from(rRes);
 }
 
 
@@ -1126,16 +1116,16 @@ ATOM            aAtom;
 char            *sCmd = "createAtom";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "s s n" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  <variable> = createAtom <name> <type> <charge>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  <variable> = createAtom <name> <type> <charge>\n" );
+        return NULL;
     }
 
-    aAtom = (ATOM)oCreate(ATOMid);
-    ContainerSetName( (CONTAINER) aAtom, sOString(oAssocObject(aaArgs[0])) );
+    aAtom = ATOM_from(oCreate(ATOMid));
+    ContainerSetName( CONTAINER_from( aAtom), sOString(oAssocObject(aaArgs[0])) );
     AtomSetType( aAtom, sOString(oAssocObject(aaArgs[1])) );
     AtomSetCharge( aAtom, dODouble(oAssocObject(aaArgs[2])) );
 
-    return((OBJEKT)aAtom);
+    return OBJEKT_from(aAtom);
 }
 
 
@@ -1163,36 +1153,36 @@ STRING          sTemp;
 char            *sCmd = "add";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "umr mra" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  add <unit/residue/atom> <unit/residue/atom>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  add <unit/residue/atom> <unit/residue/atom>\n" );
+        return NULL;
     }
 
     oA = oAssocObject(aaArgs[0]);
     oB = oAssocObject(aaArgs[1]);
     iA = iObjectType(oA);
     iB = iObjectType(oB);
-    if ( (iA==UNITid) && 
+    if ( (iA==UNITid) &&
         !((iB==MOLECULEid)||(iB==RESIDUEid)||(iB==ATOMid)) ) {
-        VP0(( "%s: UNITs cannot contain UNITs.\n", sCmd ));
-        return(NULL);
+        VP0("%s: UNITs cannot contain UNITs.\n", sCmd );
+        return NULL;
     }
-    if ( (iA==MOLECULEid) && 
+    if ( (iA==MOLECULEid) &&
         !((iB==RESIDUEid)||(iB==ATOMid)) ) {
-        VP0(( "%s: MOLECULEs can only contain RESIDUEs and ATOMs.\n", sCmd ));
-        return(NULL);
+        VP0("%s: MOLECULEs can only contain RESIDUEs and ATOMs.\n", sCmd );
+        return NULL;
     }
     if ( (iA==RESIDUEid) && (iB!=ATOMid) ) {
-        VP0(( "%s: Residues can only contain ATOMs.\n", sCmd ));
-        return(NULL);
+        VP0("%s: Residues can only contain ATOMs.\n", sCmd );
+        return NULL;
     }
-    if ( cContainerWithin((CONTAINER) oB) != NULL ) {
-        VP0(( "%s: The object %s is already contained within %s\n",
-                sCmd, sAssocName(aaArgs[1]), 
-                sContainerFullDescriptor( cContainerWithin((CONTAINER) oB), sTemp ) ));
-        return(NULL);
+    if ( cContainerWithin(CONTAINER_from( oB)) != NULL ) {
+        VP0("%s: The object %s is already contained within %s\n",
+                sCmd, sAssocName(aaArgs[1]),
+                sContainerFullDescriptor( cContainerWithin(CONTAINER_from( oB)), sTemp ) );
+        return NULL;
     }
-    ContainerAdd( (CONTAINER)oA, oB );
-    return(NULL);
+    ContainerAdd( CONTAINER_from(oA), oB );
+    return NULL;
 }
 
 
@@ -1216,21 +1206,21 @@ OBJEKT          oA, oB;
 char            *sCmd = "remove";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "umr mra" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  remove <unit/residue/atom> <unit/residue/atom>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  remove <unit/residue/atom> <unit/residue/atom>\n" );
+        return NULL;
     }
 
     oA = oAssocObject(aaArgs[0]);
     oB = oAssocObject(aaArgs[1]);
 
     REF( oB );  /* bContainerRemove() needs this */
-    if ( !bContainerRemove( (CONTAINER)oA, oB ) ) {
-        VP0(( "%s: Could not find %s within %s.\n",
-                sCmd, sAssocName(aaArgs[1]), sAssocName(aaArgs[0]) ));
+    if ( !bContainerRemove( CONTAINER_from(oA), oB ) ) {
+        VP0("%s: Could not find %s within %s.\n",
+                sCmd, sAssocName(aaArgs[1]), sAssocName(aaArgs[0]) );
     }
     DEREF( oB ); /* reset count after bContainerRemove */
 
-    return(NULL);
+    return NULL;
 }
 
 
@@ -1254,89 +1244,63 @@ oCmd_bond( int iArgCount, ASSOC aaArgs[] )
 ATOM            aA, aB;
 int             iOrder;
 char            cOrder;
+STRING          sTemp;
 char            *sCmd = "bond";
 
    if ( iArgCount == 2 ) {
         cOrder = 'S';
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "a a" ) ) {
-            VPFATALDELAYEDEXIT(( "usage:  bond <atom1> <atom2> [order]\n" ));
-            return(NULL);
+            VPFATALDELAYEDEXIT("usage:  bond <atom1> <atom2> [order]\n" );
+            return NULL;
         }
     } else {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "a a s" ) ) {
-            VPFATALDELAYEDEXIT(( "usage:  bond <atom1> <atom2> [order]\n" ));
-            return(NULL);
+            VPFATALDELAYEDEXIT("usage:  bond <atom1> <atom2> [order]\n" );
+            return NULL;
         }
         cOrder = sOString(oAssocObject(aaArgs[2]))[0];
     }
-    
+
     DisplayerAccumulateUpdates();
-    
-    aA = (ATOM)oAssocObject(aaArgs[0]);
-    aB = (ATOM)oAssocObject(aaArgs[1]);
-  
+
+    aA = ATOM_from(oAssocObject(aaArgs[0]));
+    aB = ATOM_from(oAssocObject(aaArgs[1]));
+
     switch ( cOrder ) {
-        case 'S': 
+        case 'S':
             iOrder = BONDSINGLE;
             break;
-        case 'D': 
+        case 'D':
             iOrder = BONDDOUBLE;
             break;
-        case 'T': 
+        case 'T':
             iOrder = BONDTRIPLE;
             break;
-        case 'A': 
+        case 'A':
             iOrder = BONDAROMATIC;
             break;
         default:
-            VPFATALEXIT(( "%s: Unknown bond order (%c), no bond made.\n"
-                    "Valid bond orders are: S, D, T, A.\n", sCmd, cOrder ));
+            VPFATALEXIT("%s: Unknown bond order (%c), no bond made.\n"
+                    "Valid bond orders are: S, D, T, A.\n", sCmd, cOrder );
             goto DONE;
+    }
+    extern bool bIsConnectAtom(ATOM aAtom);
+    if (iVerbosity()>2) {
+        if (!bIsConnectAtom(aA))
+            VPWARN("Bond: %s is not a CONNECT atom\n",
+                        sContainerFullDescriptor(CONTAINER_from(aA), sTemp) );
+        if (!bIsConnectAtom(aB))
+            VPWARN("Bond: %s is not a CONNECT atom\n",
+                        sContainerFullDescriptor(CONTAINER_from(aB), sTemp ) );
     }
     AtomBondToOrder( aA, aB, iOrder );
 DONE:
     DisplayerReleaseUpdates();
-    return(NULL);
+    return NULL;
 }
 
-
-
+\
 /*
- *      oCmd_addC4Pairwise
- *
- *      Newly Added Commands for Pairwise C4 (2020)
- *
- *      Create a pairwise C4 interaction between two atoms.
- *
- *      Arguments:
- *              [1]     - ATOM aA
- *              [2]     - ATOM aB
- *      option  [3]     - float C4 parameter between atoms.
- * *
- *
- *
-*/
-
-OBJEKT
-oCmd_addC4Pairwise( int iArgCount, ASSOC aaArgs[] )
-{
-  ATOM            aA, aB;
-  double          daC4Pairwise;
-  char            *sCmd = "addC4Pairwise";
-
-  aA = (ATOM)oAssocObject(aaArgs[0]);
-  aB = (ATOM)oAssocObject(aaArgs[1]);
-  daC4Pairwise = dODouble( oAssocObject(aaArgs[2]) ) ;
-
-  // Find the command that adds 12-6
-  // Probably from atom.c, need to modify atom class
-  // add something similar to aaBond to atom class
-  AtomAddC4Pairwise( aA, aB, daC4Pairwise );
-  return(NULL);
-}
-
-
-/*      NewT
  *
  *      oCmd_addC4Type
  *
@@ -1349,32 +1313,25 @@ oCmd_addC4Pairwise( int iArgCount, ASSOC aaArgs[] )
  *              [2]     - char *sA
  *              [3]     - char *sB
  *      option  [4]     - float C4 parameter between two types.
- * *
- *
- *
 */
 
 OBJEKT
 oCmd_addC4Type( int iArgCount, ASSOC aaArgs[] )
 {
-  UNIT            uUnit;
-  char            *sCmd = "addC4Type";
-  if (iObjectType( oAssocObject( aaArgs[0] )) == UNITid) 
-  {
-    uUnit = (UNIT)oAssocObject(aaArgs[0]); // This should be the final one
-    //sA[iC4count] = sOString( oAssocObject(aaArgs[1]) ); 
-    strcpy(sA[iC4count], sOString(oAssocObject(aaArgs[1])) );
-    //sB[iC4count] = sOString( oAssocObject(aaArgs[2]) );
-    strcpy(sB[iC4count], sOString(oAssocObject(aaArgs[2])) );
-    daC4Type[iC4count] = dODouble( oAssocObject(aaArgs[3]) ) ;
-    iC4count++;
-    // VP0(("sA first is %s\n", sA[0])); // C4TypeDebug
-    // Need to think about how this function will work
-    //VP0(("%s %s %f\n", sA, sB, daC4Type)); // just for testing
-    //UnitSaveC4Type( uUnit, sA, sB, daC4Type ); // Define this in unit
-    //UnitIOSaveC4Type( uUnit, sA, sB, daC4Type );
-    return(NULL);
-  }
+    UNIT            uUnit;
+    char            *sCmd = "addC4Type";
+    if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u s s n" ) ) {
+        VPFATALDELAYEDEXIT("usage:  addC4Type <unit> <type1> <type2> <C4coefficient>\n" );
+        return NULL;
+    }
+    C4TYPEt c4type;
+    uUnit = (UNIT)oAssocObject(aaArgs[0]);
+    strcpy(c4type.a, sOString(oAssocObject(aaArgs[1])));
+    strcpy(c4type.b, sOString(oAssocObject(aaArgs[2])));
+    c4type.coeff = dODouble( oAssocObject(aaArgs[3]) ) ;
+    if (!uUnit->vaC4Type) uUnit->vaC4Type = vaVarArrayCreate( sizeof(C4TYPEt) );
+    VarArrayAdd(uUnit->vaC4Type, (GENP) &c4type);
+    return NULL;
 }
 
 /*
@@ -1398,23 +1355,23 @@ char            *sCmd = "deleteBond";
                 /* Check the arguments */
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "a a" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  deleteBond <atom1> <atom2>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  deleteBond <atom1> <atom2>\n" );
+        return NULL;
     }
 
     DisplayerAccumulateUpdates();
 
-    aA = (ATOM)oAssocObject(aaArgs[0]);
-    aB = (ATOM)oAssocObject(aaArgs[1]);
+    aA = ATOM_from(oAssocObject(aaArgs[0]));
+    aB = ATOM_from(oAssocObject(aaArgs[1]));
 
     if ( bAtomBondedTo( aA, aB ) ) {
         AtomRemoveBond( aA, aB );
-    } else 
-        VP0(( "%s: Atoms are not bonded.\n", sCmd ));
-    
+    } else
+        VP0("%s: Atoms are not bonded.\n", sCmd );
+
     DisplayerReleaseUpdates();
-    
-    return(NULL);
+
+    return NULL;
 }
 
 
@@ -1455,36 +1412,36 @@ ASSOC           aAss, aAss2;
 char            *sCmd = "zMatrix";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "umr l" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  zMatrix <unit/residue> <LIST>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  zMatrix <unit/residue> <LIST>\n" );
+        return NULL;
     }
 
     DisplayerAccumulateUpdates();
-    
-    cCont = (CONTAINER)oAssocObject(aaArgs[0]);
-    llLines = llListLoop( (LIST)oAssocObject(aaArgs[1]) );    
-    while ( (aAss = (ASSOC)oListNext(&llLines) ) != NULL ) {
-        lLine = (LIST)oAssocObject(aAss);
+
+    cCont = CONTAINER_from(oAssocObject(aaArgs[0]));
+    llLines = llListLoop( LIST_from(oAssocObject(aaArgs[1])) );
+    while ( (aAss = ASSOC_from(oListNext(&llLines)) ) != NULL ) {
+        lLine = LIST_from(oAssocObject(aAss));
         if ( iObjectType(lLine) != LISTid ) {
-            VPWARN(( "%s: Illegal object in zMatrix list was ignored.\n", sCmd ));
+            VPWARN("%s: Invalid object in zMatrix list was ignored.\n", sCmd );
             continue;
         }
         llElements = llListLoop( lLine );
         iCount = 0;
-        while ( ( aAss2 = (ASSOC)oListNext(&llElements)) != NULL ) {
+        while ( ( aAss2 = ASSOC_from(oListNext(&llElements))) != NULL ) {
             oObj = oAssocObject(aAss2);
             if ( iObjectType(oObj) == OSTRINGid ) {
-                oObj = (OBJEKT)cContainerFindName( cCont, 
-                                ATOMid, sOString(oObj) );
-            } 
+                oObj = OBJEKT_from(cContainerFindName( cCont,
+                                ATOMid, sOString(oObj)) );
+            }
             oaElements[iCount] = oObj;
             iCount++;
         }
-        
+
         switch ( iCount ) {
             case 3:
-                if ( !bCmdGoodArguments( sCmd, iCount, (ASSOC *)oaElements, 
-                                                        "a a n" ) ) 
+                if ( !bCmdGoodArguments( sCmd, iCount, (ASSOC *)oaElements,
+                                                        "a a n" ) )
                     goto BAD;
                 ZMatrixNothing( &vAtom2 );
                 AtomSetPosition( oaElements[1], vAtom2 );
@@ -1492,18 +1449,18 @@ char            *sCmd = "zMatrix";
                 AtomSetPosition( oaElements[0], vNew );
                 break;
             case 5:
-                if ( !bCmdGoodArguments( sCmd, iCount, (ASSOC *)oaElements, 
+                if ( !bCmdGoodArguments( sCmd, iCount, (ASSOC *)oaElements,
                                                         "a a a n n"))
                     goto BAD;
                 vAtom2 = vAtomPosition( oaElements[1] );
                 vAtom3 = vAtomPosition( oaElements[2] );
-                ZMatrixBondAngle( &vNew, &vAtom2, &vAtom3, 
+                ZMatrixBondAngle( &vNew, &vAtom2, &vAtom3,
                                 dODouble(oaElements[3]),
                                 dODouble(oaElements[4])*DEGTORAD );
                 AtomSetPosition( oaElements[0], vNew );
                 break;
             case 7:
-                if ( !bCmdGoodArguments( sCmd, iCount, (ASSOC *)oaElements, 
+                if ( !bCmdGoodArguments( sCmd, iCount, (ASSOC *)oaElements,
                                                 "a a a a n n n" ) )
                     goto BAD;
                 vAtom2 = vAtomPosition( oaElements[1] );
@@ -1513,37 +1470,37 @@ char            *sCmd = "zMatrix";
                                 dODouble(oaElements[4]),
                                 dODouble(oaElements[5])*DEGTORAD,
                                 dODouble(oaElements[6])*DEGTORAD );
-                AtomSetPosition( oaElements[0], vNew );  
+                AtomSetPosition( oaElements[0], vNew );
                 break;
             case 8:
-                if (!bCmdGoodArguments( sCmd, iCount, (ASSOC *)oaElements, 
+                if (!bCmdGoodArguments( sCmd, iCount, (ASSOC *)oaElements,
                                                 "a a a a n n n n" ))
                     goto BAD;
                 vAtom2 = vAtomPosition( oaElements[1] );
                 vAtom3 = vAtomPosition( oaElements[2] );
                 vAtom4 = vAtomPosition( oaElements[3] );
-                ZMatrixBondTwoAnglesOrientation( &vNew, 
+                ZMatrixBondTwoAnglesOrientation( &vNew,
                                 &vAtom2, &vAtom3, &vAtom4,
                                 dODouble(oaElements[4]),
                                 dODouble(oaElements[5])*DEGTORAD,
                                 dODouble(oaElements[6])*DEGTORAD,
                                 dODouble(oaElements[7]) );
-                AtomSetPosition( oaElements[0], vNew );  
+                AtomSetPosition( oaElements[0], vNew );
                 break;
             default:
-                VPWARN(( "%s: Illegal zMatrix entry was ignored.\n", sCmd ));
+                VPWARN("%s: Invalid zMatrix entry was ignored.\n", sCmd );
                 goto DONE;
         }
         continue;
-BAD:    
-        VPWARN(( "%s: Illegal object in zMatrix entry.  Entry was ignored\n",
-                                                sCmd ));
+BAD:
+        VPWARN("%s: Invalid object in zMatrix entry.  Entry was ignored\n",
+                                                sCmd );
         continue;
     }
 
 DONE:
     DisplayerReleaseUpdates();
-    return(NULL);
+    return NULL;
 }
 
 
@@ -1568,37 +1525,37 @@ LISTLOOP        llUnits;
 UNIT            uUnit;
 char            *sCmd = "saveOffParm";
 
-    VP0(("saveOffParm: command deactivated\n" ));
-    return(NULL);
+    VP0("saveOffParm: command deactivated\n" );
+    return NULL;
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "ul s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  saveOffParm <object> <filename>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  saveOffParm <object> <filename>\n" );
+        return NULL;
     }
 
     if ( iParmLibSize(GplAllParameters) == 0 ) {
-        VPWARN(( "%s: There are no parameter sets loaded\n", sCmd ));
-        return(NULL);
+        VPWARN("%s: There are no parameter sets loaded\n", sCmd );
+        return NULL;
     }
-    
+
     ul = lLibraryOpen( sOString( oAssocObject(aaArgs[1]) ), OPENREADWRITE );
 
     if ( iObjectType( oAssocObject(aaArgs[0]) ) == UNITid ) {
-        LibrarySave( ul, sContainerName((CONTAINER) oAssocObject(aaArgs[0])), 
-                        oAssocObject(aaArgs[0]), 
+        LibrarySave( ul, sContainerName( oAssocObject(aaArgs[0])),
+                        oAssocObject(aaArgs[0]),
                         GplAllParameters );
     } else {
-        llUnits = llListLoop( (LIST)oAssocObject(aaArgs[0]) );
-        while ( (uUnit = (UNIT)oListNext(&llUnits) ) != NULL ) {
+        llUnits = llListLoop( LIST_from(oAssocObject(aaArgs[0])) );
+        while ( (uUnit = UNIT_from(oListNext(&llUnits)) ) != NULL ) {
             if ( iObjectType(uUnit) != UNITid ) {
-                VPWARN(( "%s: Illegal UNIT in list was ignored.\n", sCmd ));
+                VPWARN("%s: Invalid UNIT in list was ignored.\n", sCmd );
                 continue;
             }
-            LibrarySave( ul, sContainerName((CONTAINER) uUnit), (OBJEKT) uUnit, GplAllParameters );
+            LibrarySave( ul, sContainerName(uUnit), OBJEKT_from( uUnit), GplAllParameters );
         }
     }
 
     LibraryClose( &ul );
-    return(NULL);
+    return NULL;
 }
 
 
@@ -1619,8 +1576,10 @@ char            *sCmd = "saveOffParm";
  *
  *      The option [1] is provided to change the names of Old AMBER
  *      types to distinguish All Atom residues from United Atom residues
- *      and to distinguish Terminating residues from main chain 
+ *      and to distinguish Terminating residues from main chain
  *      residues.
+ *
+ *      FIXME: This leaks a dictionary with every invokation
  */
 OBJEKT
 oCmd_loadAmberPrep( int iArgCount, ASSOC aaArgs[] )
@@ -1636,38 +1595,40 @@ char            *sCmd = "loadAmberPrep";
 
     if ( iArgCount == 1 ) {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "s" ) ) {
-            VPFATALDELAYEDEXIT(( "usage:  loadAmberPrep <filename> [prefix]\n" ));
-            return(NULL);
+            VPFATALDELAYEDEXIT("usage:  loadAmberPrep <filename> [prefix]\n" );
+            return NULL;
         }
         strcpy( sPrefix, "" );
     } else {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "s s" ) ) {
-            VPFATALDELAYEDEXIT(( "usage:  loadAmberPrep <filename> [prefix]\n" ));
-            return(NULL);
+            VPFATALDELAYEDEXIT("usage:  loadAmberPrep <filename> [prefix]\n" );
+            return NULL;
         }
         strcpy( sPrefix, sOString(oAssocObject(aaArgs[1])) );
     }
     dUnits = dAmberReadPrepFile( sOString(oAssocObject(aaArgs[0])) );
     if ( dUnits != NULL ) {
         dlLoop = ydlDictionaryLoop( dUnits );
-        while ( (uUnit=(UNIT)yPDictionaryNext( dUnits, &dlLoop )) != NULL ) {
-            strcpy( sName, sPrefix ); 
-            strcat( sName, sContainerName((CONTAINER) uUnit) );
-            VP1(( "Loaded UNIT: %s\n", sName ));
+        while ( (uUnit=UNIT_from(yPDictionaryNext( dUnits, &dlLoop ))) != NULL ) {
+            strcpy( sName, sPrefix );
+            strcat( sName, sContainerName(CONTAINER_from( uUnit)) );
+            VP1("Loaded UNIT: %s\n", sName );
 
                 /* Set the name for the UNIT */
 
-            ContainerSetName( (CONTAINER) uUnit, sName );
+            ContainerSetName( CONTAINER_from( uUnit), sName );
 
                 /* Set the name for the only residue in the unit */
 
-            lResidues = lLoop( (OBJEKT)uUnit, RESIDUES );
-            rRes = (RESIDUE)oNext(&lResidues);
-            ContainerSetName( (CONTAINER) rRes, sName );    
-            VariableSet( sName, (OBJEKT) uUnit );       /* adds 1 REF */
+            lResidues = lLoop( OBJEKT_from(uUnit), RESIDUES );
+            rRes = RESIDUE_from(oNext(&lResidues));
+            ContainerSetName( CONTAINER_from( rRes), sName );
+            VariableSet( sName, OBJEKT_from( uUnit ));       /* adds 1 REF */
+            DEREF(uUnit);
         }
+        DictionaryDestroy(&dUnits);
     }
-    return(NULL);
+    return NULL;
 }
 
 /*
@@ -1675,12 +1636,14 @@ char            *sCmd = "loadAmberPrep";
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      Load an AMBER parameter file, return the PARMSET 
+ *      Load an AMBER parameter file, return the PARMSET
  *      and add the PARMSET to the systems PARMLIBRARY.
  *
  *      Arguments:
  *              [0] -   OSTRING, filename.
  *
+ *      TODO: fix the ugly hack of checking a subset of already loaded libs
+ *      Better: disable double load of all files? If so, by name or full path?
  */
 OBJEKT
 oCmd_loadAmberParams( int iArgCount, ASSOC aaArgs[] )
@@ -1688,76 +1651,65 @@ oCmd_loadAmberParams( int iArgCount, ASSOC aaArgs[] )
 PARMSET         psParms;
 STRING          sFile;
 FILE            *fIn;
-char            *sUsage = 
+char            *sUsage =
                   "usage:  <variable> = loadAmberParams <filename> \n";
+
 
 /*
  *   nasty, special kludge to prevent loading parm10 more than once;
  *      This is not generalizable....
  */
-static          int parm10_loaded = 0;
-static          int parm99_loaded = 0;
-static          int parm15_loaded = 0;
-static          char parm10[] = "parm10.dat";
-static          char parm99[] = "parm99.dat";
-static          char parm15[] = "parm15";
+static struct { const char *name; bool loaded; }
+                parm_list[3] = {
+                   { "parm10.dat", false },
+                   { "parm99.dat", false },
+                   { "parm15",     false }
+                };
+int             iParm = -1, iCount = 0;
+bool            bLoaded = false;
 
     if ( !bCmdGoodArguments( "loadAmberParams", iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( sUsage ));
-        return(NULL);
+        VPFATALDELAYEDEXIT( sUsage );
+        return NULL;
     }
     strcpy( sFile, sOString(oAssocObject(aaArgs[0])) );
 
-    if( strstr( sFile, parm10 ) ) {
-        parm10_loaded += 1;
-        if( parm10_loaded > 1 ){
-            VPNOTE(( "Skipping %s: already loaded\n", sFile ));
-            parm10_loaded -= 1;
-            return(NULL);
+    for (int i=0; i<3; i++) {
+        if ( parm_list[i].loaded ) iCount++;
+        if ( strstr( sFile, parm_list[i].name ) ) {
+            iParm = i;
+            bLoaded = parm_list[i].loaded;
         }
     }
-    if( strstr( sFile, parm99 ) ) {
-        parm99_loaded += 1;
-        if( parm99_loaded > 1 ){
-            VPNOTE(( "Skipping %s: already loaded\n", sFile ));
-            parm99_loaded -= 1;
-            return(NULL);
-        }
-    }
-    if( strstr( sFile, parm15 ) ) {
-        parm15_loaded += 1;
-        if( parm15_loaded > 1 ){
-            VPNOTE(( "Skipping %s: already loaded\n", sFile ));
-            parm15_loaded -= 1;
-            return(NULL);
-        }
+    if (bLoaded) {
+        VPNOTE( "Skipping %s: already loaded\n", sFile );
+        return NULL;
     }
 
-    //if( strstr( sFile, parm99 ) ) parm99_loaded += 1;
-    //if( strstr( sFile, parm15 ) ) parm15_loaded += 1;
-    fIn = FOPENCOMPLAIN( sFile, "r" );
-    if ( fIn == NULL ) 
-        return(NULL);
-
-    VP0(("Loading parameters: %s\n", GsBasicsFullName ));
-    if( parm99_loaded + parm15_loaded + parm10_loaded > 1 ){
-        VPFATALEXIT(( "Cannot load more than one of parm99/10/15.dat\n"
+    if( iParm>=0 ) {
+        if ( iCount ) {
+            VPFATALEXIT( "Cannot load more than one of parm99/10/15.dat\n"
                 "If you are running interactively then you should save your work,"
                 "\nquit LEaP, and retry being careful to load only one parm of"
-                " above.\n" ));
+                " above.\n" );
+        }
+        parm_list[iParm].loaded = true;
     }
 
+    fIn = FOPENCOMPLAIN( sFile, "r" );
+    if ( fIn == NULL ) return NULL;
+
+    VP0("Loading parameters: %s\n", GsBasicsFullName );
     psParms = psAmberReadParmSet( fIn, sFile );
 
     if ( psParms != NULL ) {
         ParmLibAddParmSet( GplAllParameters, psParms );
         ParmLibDefineDefault( GplAllParameters );
     } else
-        VPNOTE(( "-- no parameters loaded" ));
+        VPNOTE( "-- no parameters loaded" );
 
-    return((OBJEKT)psParms);
+    return OBJEKT_from(psParms);
 }
-
 
 
 /*
@@ -1780,19 +1732,129 @@ char            *sString;
 FILE            *fOut;
 
     if ( !bCmdGoodArguments( "savePdb", iArgCount, aaArgs, "u s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  savePdb <object> <filename>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  savePdb <unit> <filename>\n" );
+        return NULL;
     }
     sString = sOString( oAssocObject(aaArgs[1]) );
     fOut = FOPENCOMPLAIN( sString, "w" );
-    if ( fOut == NULL ) 
-        return(NULL);
-    VP0(("Writing pdb file: %s\n", sString));
-    PdbWrite( fOut, (UNIT)oAssocObject(aaArgs[0]) );
+    if ( fOut == NULL )
+        return NULL;
+    VP0("Writing pdb file: %s\n", sString);
+    PdbWrite( fOut, UNIT_from(oAssocObject(aaArgs[0]) ));
     fclose( fOut );
-    return(NULL);
+    return NULL;
 }
 
+
+/*
+ *      oCmd_saveDisAng
+ *
+ *      Author: Juno Krahn (2026)
+ *
+ *      Save restraints as nmropt DISANG file
+ *
+ *      Arguments:
+ *              [0] -   Unit with restrants
+ *              [1] -   Name of file to save to.
+ */
+OBJEKT
+oCmd_saveDisAng( int iArgCount, ASSOC aaArgs[] )
+{
+char            *sString;
+FILE            *fOut;
+UNIT            uUnit;
+BAGLOOP         blRestraint;
+RESTRAINT       rRest;
+
+    if ( !bCmdGoodArguments( "saveDisAng", iArgCount, aaArgs, "u s" ) ) {
+        VPFATALDELAYEDEXIT("usage:  saveDisAng <unit> <filename>\n" );
+        return NULL;
+    }
+    uUnit = UNIT_from(oAssocObject(aaArgs[0]));
+    if (!iBagSize(uUnit->bRestraints)) {
+        VP0("UNIT %s has no restraints defined, file not written\n",sContainerName(uUnit));
+        return NULL;
+    }
+    sString = sOString( oAssocObject(aaArgs[1]) );
+    fOut = FOPENCOMPLAIN( sString, "w" );
+    if ( fOut == NULL ) return NULL;
+    VP0("Writing DISANG file: %s\n", sString);
+    // Label all atoms with index
+    RESIDUE rRes;
+    ATOM aAtom;
+    int i=0;
+    LOOPOVERALL(uUnit, (GDefaults.bReorderResidues ?
+            DIRECTCONTENTSPARMORDER : DIRECTCONTENTSBYSEQNUM),
+            rRes, lResidues) {
+        LOOPOVERALL(rRes, GDefaults.bReorderResidues ?
+                DIRECTCONTENTSPARMORDER : DIRECTCONTENTSBYSEQNUM,
+                aAtom , lAtoms) {
+            ContainerSetTempInt(aAtom, ++i);
+        }
+    }
+    blRestraint = blBagLoop(uUnit->bRestraints);
+    // NOTE: RESTRAINT Flags property is never set anywhere (incomplete code for PERTURB/BIUNDARY flags)
+    while ((rRest = RESTRAINT_from(PBagNext(&blRestraint)))) {
+        ATOM aAtom1, aAtom2, aAtom3, aAtom4;
+        STRING s1,s2,s3,s4;
+        double dKx,dX0;
+        int iN;
+        switch (iRestraintType(rRest)) {
+        case RESTRAINTBOND:
+            RestraintBondGet(rRest, &aAtom1, &aAtom2, &dKx, &dX0);
+            fprintf(fOut,"&rst iat=%d,%d, r1=0.0,r2=%.3f,r3=%.3f,r4=999.0,"
+                    "rk2=%.1f,rk3=%.1f, &end ! bond %s - %s\n",
+                    iContainerTempInt(aAtom1),
+                    iContainerTempInt(aAtom2),
+                    dX0,dX0,dKx,dKx,
+                    sFullDescriptor(aAtom1, s1),
+                    sFullDescriptor(aAtom2, s2));
+            break;
+        case RESTRAINTANGLE:
+            RestraintAngleGet(rRest, &aAtom1, &aAtom2, &aAtom3, &dKx, &dX0);
+            dX0 *= RADTODEG;
+            fprintf(fOut,"&rst iat=%d,%d,%d, r1=%.1f,r2=%.1f,r3=%.1f,r4=%.1f,"
+                    "rk2=%.1f,rk3=%.1f, &end ! angle %s - %s - %s\n",
+                    iContainerTempInt(aAtom1),
+                    iContainerTempInt(aAtom2),
+                    iContainerTempInt(aAtom3),
+                    dX0-180.0,dX0,dX0,dX0+180.0,dKx,dKx,
+                    sFullDescriptor(aAtom1, s1),
+                    sFullDescriptor(aAtom2, s2),
+                    sFullDescriptor(aAtom3, s3));
+            break;
+        case RESTRAINTTORSION:
+            RestraintTorsionGet(rRest, &aAtom1, &aAtom2, &aAtom3, &aAtom4, &dKx, &dX0, &iN);
+            if (iN) {
+                VPWARN("Invalid torsion restraint: %s - %s - %s - %s = %.1f,%.1f,%d\n"
+                       "DISANG does not support periodic torsions, multiplicity must be zero.\n",
+                        sFullDescriptor(aAtom1, s1),
+                        sFullDescriptor(aAtom2, s2),
+                        sFullDescriptor(aAtom3, s3),
+                        sFullDescriptor(aAtom4, s4),
+                        dKx, dX0, iN);
+                break;
+            }
+            dX0 *= RADTODEG;
+            fprintf(fOut,"&rst iat=%d,%d,%d,%d r1=%.1f,r2=%.1f,r3=%.1f,r4=%.1f,"
+                    "rk2=%.1f,rk3=%.1f, &end ! torsion %s - %s - %s - %s\n",
+                    iContainerTempInt(aAtom1),
+                    iContainerTempInt(aAtom2),
+                    iContainerTempInt(aAtom3),
+                    iContainerTempInt(aAtom3),
+                    dX0-180.0,dX0,dX0,dX0+180.0,dKx,dKx,
+                    sFullDescriptor(aAtom1, s1),
+                    sFullDescriptor(aAtom2, s2),
+                    sFullDescriptor(aAtom3, s3),
+                    sFullDescriptor(aAtom4, s4));
+            break;
+        default:
+            DFATAL("Invalid restraint type!");
+        }
+    }
+    fclose( fOut );
+    return NULL;
+}
 
 /*
  *      oCmd_saveMol2
@@ -1810,7 +1872,7 @@ FILE            *fOut;
  *      Arguments:
  *              [0] -   Unit to save.
  *              [1] -   Name of file to save to.
- *              [2] -   Option for column 6 (0 = Default, 1 = Amber Atom type) 
+ *              [2] -   Option for column 6 (0 = Default, 1 = Amber Atom type)
  */
 OBJEKT
 oCmd_saveMol2( int iArgCount, ASSOC aaArgs[] )
@@ -1820,20 +1882,20 @@ FILE            *fOut;
 double          choice;
 
     if ( !bCmdGoodArguments( "saveMol2", iArgCount, aaArgs, "u s n" ) ) {
-        VP0(( "usage:  saveMol2 <object> <filename> <option>\n" ));
-        VP0(( "<option> = 0 for Default atom types \n" ));
-        VPFATALDELAYEDEXIT(( "<option> = 1 for AMBER atom types \n" ));
-        return(NULL);
+        VP0("usage:  saveMol2 <object> <filename> <option>\n" );
+        VP0("<option> = 0 for Default atom types \n" );
+        VPFATALDELAYEDEXIT("<option> = 1 for AMBER atom types \n" );
+        return NULL;
     }
     sString = sOString( oAssocObject(aaArgs[1]) );
     choice =  (int) dODouble( oAssocObject(aaArgs[2]) ) ;
     fOut = FOPENCOMPLAIN( sString, "w" );
-    if ( fOut == NULL ) 
-        return(NULL);
-    VP0(("Writing mol2 file: %s\n", sString));
-    Mol2Write( fOut, (UNIT)oAssocObject(aaArgs[0]), choice);
+    if ( fOut == NULL )
+        return NULL;
+    VP0("Writing mol2 file: %s\n", sString);
+    Mol2Write( fOut, UNIT_from(oAssocObject(aaArgs[0])), choice);
     fclose( fOut );
-    return(NULL);
+    return NULL;
 }
 
 
@@ -1859,24 +1921,24 @@ oCmd_saveMol3( int iArgCount, ASSOC aaArgs[] )
 {
 char            *sString;
 FILE            *fOut;
-double          choice;
+bool            bWriteElement;
 
     if ( !bCmdGoodArguments( "saveMol3", iArgCount, aaArgs, "u s n" ) ) {
-        VP0(( "usage:  saveMol3 <object> <filename> <option>\n" ));
-        VP0(( "<option> = 0 for Default atom types \n" ));
-        VPFATALDELAYEDEXIT(( "<option> = 1 for AMBER atom types \n" ));
-        return(NULL);
+        VP0("usage:  saveMol3 <object> <filename> <option>\n" );
+        VP0("<option> = 0 for Element atom types \n" );
+        VPFATALDELAYEDEXIT("<option> = 1 for AMBER atom types \n" );
+        return NULL;
     }
     sString = sOString( oAssocObject(aaArgs[1]) );
-    choice =  (int) dODouble( oAssocObject(aaArgs[2]) );
+    bWriteElement =  dODouble( oAssocObject(aaArgs[2]) ) != 0;
     fOut = FOPENCOMPLAIN( sString, "w" );
-    if ( fOut == NULL ) return(NULL);
-        
-    VP0(("Writing mol3 file: %s\n", sString));
-    
-    Mol3Write( fOut, (UNIT)oAssocObject(aaArgs[0]), choice);
+    if ( fOut == NULL ) return NULL;
+
+    VP0("Writing mol3 file: %s\n", sString);
+
+    Mol3Write( fOut, UNIT_from(oAssocObject(aaArgs[0])), bWriteElement);
     fclose( fOut );
-    return(NULL);
+    return NULL;
 }
 
 
@@ -1907,7 +1969,7 @@ double          dCloseness = 1.0, daBuffer[3];
 ASSOC           aAss;
 LISTLOOP        llNumbers;
 int             i, iInitialSize, iFinalSize;
-BOOL            bIsotropic = FALSE;
+bool            bIsotropic = false;
 char            *sCmd = "solvateBox";
 char            *sUsage =
                  "usage:  solvateBox <solute> <solvent> <buffer> [iso] [closeness]\n";
@@ -1915,13 +1977,17 @@ char            *sUsage =
     /*
      *  check args - always need 2 units & cutoff
      */
+    if ( iArgCount < 3 ) {
+            VPFATALDELAYEDEXIT("%s",sUsage );
+            return NULL;
+    }
     if ( !bCmdGoodArguments( sCmd, 3, aaArgs, "u u ln" ) ) {
-        VPFATALDELAYEDEXIT(( sUsage ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("%s",sUsage );
+        return NULL;
     }
     if ( iArgCount > 5 ) {
-        VPFATALDELAYEDEXIT(( sUsage ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("%s",sUsage );
+        return NULL;
     }
     if ( iArgCount != 3 ) {
         OBJEKT  oObj;
@@ -1929,29 +1995,28 @@ char            *sUsage =
         /*
          *  handle possible 'iso' &/or closeness
          */
-        oObj = (OBJEKT)aaArgs[3];
+        oObj = OBJEKT_from(aaArgs[3]);
         if ( iObjectType(oObj) != ASSOCid )
-                DFATAL(( "unexpected objtype %s\n", sObjectType(oObj) ));
+                DFATAL("unexpected objtype %s\n", sObjectType(oObj) );
 
         if ( strcmp("iso", sAssocName(oObj) ) ) {
                 oObj = oAssocObject(oObj);
         } else {
-                bIsotropic = TRUE;
+                bIsotropic = true;
                 if ( iArgCount == 5 ) {
-                        oObj = (OBJEKT)aaArgs[4];
-                        oObj = oAssocObject(oObj);
+                        oObj = oAssocObject(aaArgs[4]);
                 } else
                         oObj = NULL;
         }
         if ( oObj != NULL ) {
                 if ( iObjectType(oObj) != ODOUBLEid ) {
-                        VPFATALEXIT(( sUsage ));
-                        return(NULL);
+                        VPFATALEXIT("%s",sUsage );
+                        return NULL;
                 }
                 dCloseness = dODouble( oObj );
                 if ( dCloseness <= 0.0 ) {
-                        VPFATALEXIT(( sUsage ));
-                        return(NULL);
+                        VPFATALEXIT("%s",sUsage );
+                        return NULL;
                 }
         }
     }
@@ -1959,42 +2024,42 @@ char            *sUsage =
         /* Make sure there is a parameter set loaded */
 
     if ( iParmLibSize(GplAllParameters) == 0 ) {
-        VPWARN(( "%s: There are no parameter sets loaded\n", sCmd ));
-        return(NULL);
+        VPWARN("%s: There are no parameter sets loaded\n", sCmd );
+        return NULL;
     }
 
-    uSolute = (UNIT)oAssocObject(aaArgs[0]);
-    uSolvent = (UNIT)oAssocObject(aaArgs[1]);
+    uSolute = UNIT_from(oAssocObject(aaArgs[0]));
+    uSolvent = UNIT_from(oAssocObject(aaArgs[1]));
 
     if ( iObjectType( oAssocObject(aaArgs[2]) ) == LISTid ) {
         /*
          *  x,y,z box clearances
          */
         if ( iListSize(oAssocObject(aaArgs[2])) != 3 ) {
-            VPFATALEXIT(( "%s: Argument #3 must have three values: "
-                    "{ x y z } or one.\n%s", sCmd, sUsage ));
-            return(NULL);
+            VPFATALEXIT("%s: Argument #3 must have three values: "
+                    "{ x y z } or one.\n%s", sCmd, sUsage );
+            return NULL;
         }
-        llNumbers = llListLoop((LIST)oAssocObject(aaArgs[2]));
+        llNumbers = llListLoop(LIST_from(oAssocObject(aaArgs[2])));
         for ( i=0; i<3; i++ ) {
-            aAss = (ASSOC)oListNext(&llNumbers);
+            aAss = ASSOC_from(oListNext(&llNumbers));
             if ( iObjectType(oAssocObject(aAss)) != ODOUBLEid ) {
-                VPFATALEXIT(( "%s: Bad value #%d in the third argument.\n%s",
-                        sCmd, i, sUsage ));
-                return(NULL);
-            } 
+                VPFATALEXIT("%s: Bad value #%d in the third argument.\n%s",
+                        sCmd, i, sUsage );
+                return NULL;
+            }
             daBuffer[i] = dODouble(oAssocObject(aAss));
             if ( daBuffer[i] < 0.0 ) {
-                VPFATALEXIT(( "%s: Bad value #%d in the third argument.\n%s",
-                        sCmd, i+1, sUsage ));
-                return(NULL);
+                VPFATALEXIT("%s: Bad value #%d in the third argument.\n%s",
+                        sCmd, i+1, sUsage );
+                return NULL;
             }
         }
     } else {
         daBuffer[0] = dODouble(oAssocObject(aaArgs[2]));
         if ( daBuffer[0] < 0.0 ) {
-                VPFATALEXIT(( "%s: Bad box clearance.\n%s", sCmd, sUsage ));
-                return(NULL);
+                VPFATALEXIT("%s: Bad box clearance.\n%s", sCmd, sUsage );
+                return NULL;
         }
         daBuffer[2] = daBuffer[1] = daBuffer[0];
     }
@@ -2010,38 +2075,115 @@ char            *sUsage =
     TurnOffDisplayerUpdates();
 
     if ( bIsotropic )   /* orient principal axes */
-        ToolCenterUnitByRadii( uSolute, TRUE );
+        ToolCenterUnitByRadii( uSolute, true );
     else
-        ToolCenterUnitByRadii( uSolute, FALSE );
+        ToolCenterUnitByRadii( uSolute, false );
 
     TurnOnDisplayerUpdates();
-    ContainerDisplayerUpdate( (CONTAINER) uSolute );
+    ContainerDisplayerUpdate( CONTAINER_from( uSolute ));
 
     /*
      *  do the solvation
      */
     TurnOffDisplayerUpdates();
 
-    iInitialSize = iContainerNumberOfChildren( (CONTAINER) uSolute );
+    iInitialSize = iContainerNumberOfChildren( CONTAINER_from( uSolute ));
 
-    zToolSolvateAndShell( uSolute, uSolvent, 
+    zToolSolvateAndShell( uSolute, uSolvent,
                 daBuffer[0], daBuffer[1], daBuffer[2], dCloseness,
-                NOSHELL, FALSE, TRUE, FALSE, bIsotropic );
+                NOSHELL, false, true, false, bIsotropic );
 
     /*
      *  Get rid of solvent copy
      */
     ContainerDestroy( (CONTAINER *) &uSolvent );
-    iFinalSize = iContainerNumberOfChildren( (CONTAINER) uSolute );
+    iFinalSize = iContainerNumberOfChildren( CONTAINER_from( uSolute ));
 
     TurnOnDisplayerUpdates();
-    ContainerDisplayerUpdate((CONTAINER) uSolute);
+    ContainerDisplayerUpdate(CONTAINER_from( uSolute));
 
 
-    VP0(( "  Added %d residues.\n", iFinalSize - iInitialSize ));
+    VP0("  Added %d residues.\n", iFinalSize - iInitialSize );
 
-    return(NULL);
+    return NULL;
 }
+
+
+/*
+ *      oCmd_solvateCell
+ *
+ *      Author: Juno Krahn (2026)
+ *
+ *      Solvate the UNIT [0] within copies of a box of SOLVENT.
+ *
+ *      Arguments:
+ *              [0] -   Unit to add solvent to.
+ *              [1] -   Unit with solvent.
+ *      Option  [2] -   ODOUBLE with closeness parameter.
+ */
+OBJEKT
+oCmd_solvateCell( int iArgCount, ASSOC aaArgs[] )
+{
+UNIT            uSolvent, uSolute;
+double          dCloseness = 1.0;
+int             iInitialSize, iFinalSize;
+bool            bUsage;
+char            *sCmd = "solvateCell";
+char            *sUsage =
+                 "usage:  solvateCell <solute> <solvent> [closeness]\n";
+
+    if (iArgCount == 2)
+        bUsage = !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u" );
+    else
+        bUsage = !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n" );
+    if (bUsage) {
+        VPFATALDELAYEDEXIT("%s",sUsage );
+        return NULL;
+    }
+
+        /* Make sure there is a parameter set loaded */
+
+    if ( iParmLibSize(GplAllParameters) == 0 ) {
+        VPWARN("%s: There are no parameter sets loaded\n", sCmd );
+        return NULL;
+    }
+
+    uSolute = UNIT_from(oAssocObject(aaArgs[0]));
+    uSolvent = UNIT_from(oAssocObject(aaArgs[1]));
+    if ( iArgCount == 3 )
+        dCloseness = dODouble(oAssocObject(aaArgs[2]));
+
+    /*
+     *  make copy of solvent w/ box & solv residue types set
+     */
+    uSolvent = zToolSetupSolvent( uSolvent );
+
+    ContainerDisplayerUpdate( CONTAINER_from( uSolute ));
+
+    /*
+     *  do the solvation
+     */
+    TurnOffDisplayerUpdates();
+
+    iInitialSize = iContainerNumberOfChildren( CONTAINER_from( uSolute ));
+
+    ToolSolvateCell( uSolute, uSolvent, dCloseness);
+
+    /*
+     *  Get rid of solvent copy
+     */
+    ContainerDestroy( (CONTAINER *) &uSolvent );
+    iFinalSize = iContainerNumberOfChildren( CONTAINER_from( uSolute ));
+
+    TurnOnDisplayerUpdates();
+    ContainerDisplayerUpdate(CONTAINER_from( uSolute));
+
+
+    VP0("  Added %d residues.\n", iFinalSize - iInitialSize );
+
+    return NULL;
+}
+
 
 
 /*
@@ -2069,7 +2211,7 @@ double          dCloseness = 1.0, daBuffer[4];
 ASSOC           aAss;
 LISTLOOP        llNumbers;
 int             i, iInitialSize, iFinalSize;
-BOOL            bIsotropic = TRUE;
+bool            bIsotropic = true;
 char            *sCmd = "solvateOct";
 char            *sUsage =
                  "usage:  solvateOct <solute> <solvent> <buffer> [aniso] [closeness]\n";
@@ -2077,13 +2219,17 @@ char            *sUsage =
         /*
          *  check args - always need 2 units & cutoff
          */
+        if ( iArgCount < 3 ) {
+                VPFATALDELAYEDEXIT("%s",sUsage );
+                return NULL;
+        }
         if ( !bCmdGoodArguments( sCmd, 3, aaArgs, "u u ln" ) ) {
-                VPFATALDELAYEDEXIT(( sUsage ));
-                return(NULL);
+                VPFATALDELAYEDEXIT("%s",sUsage );
+                return NULL;
         }
         if ( iArgCount > 5 ) {
-                VPFATALDELAYEDEXIT(( sUsage ));
-                return(NULL);
+                VPFATALDELAYEDEXIT("%s",sUsage );
+                return NULL;
         }
         if ( iArgCount != 3 ) {
 
@@ -2091,9 +2237,9 @@ char            *sUsage =
                 *  handle possible 'aniso' &/or closeness
                 */
 
-                oObj = (OBJEKT)aaArgs[3];
+                oObj = OBJEKT_from(aaArgs[3]);
                 if ( iObjectType(oObj) != ASSOCid )
-                DFATAL(( "unexpected objtype %s\n", sObjectType(oObj) ));
+                DFATAL("unexpected objtype %s\n", sObjectType(oObj) );
 
                 if ( strcmp("aniso", sAssocName(oObj) ) ) {
 
@@ -2101,22 +2247,20 @@ char            *sUsage =
                            check for old-fashioned iso keyword, and ignore it:  */
                         if ( strcmp("iso", sAssocName(oObj) ) ) {
                                 oObj = oAssocObject(oObj);
-                        } else {  
+                        } else {
                                 if ( iArgCount == 5 ) {
-                                        oObj = (OBJEKT)aaArgs[4];
-                                        oObj = oAssocObject(oObj);
+                                        oObj = oAssocObject(aaArgs[4]);
                                 } else {
                                         oObj = NULL;
                                 }
                         }
 
-                } else {  
+                } else {
 
                         /* found aniso keyword: */
-                        bIsotropic = FALSE;
+                        bIsotropic = false;
                         if ( iArgCount == 5 ) {
-                                oObj = (OBJEKT)aaArgs[4];
-                                oObj = oAssocObject(oObj);
+                                oObj = oAssocObject(aaArgs[4]);
                         } else {
                                 oObj = NULL;
                         }
@@ -2124,13 +2268,13 @@ char            *sUsage =
 
                 if ( oObj != NULL ) {
                         if ( iObjectType(oObj) != ODOUBLEid ) {
-                                VPFATALEXIT(( sUsage ));
-                                return(NULL);
+                                VPFATALEXIT("%s",sUsage );
+                                return NULL;
                         }
                         dCloseness = dODouble( oObj );
                         if ( dCloseness <= 0.0 ) {
-                                VPFATALEXIT(( sUsage ));
-                                return(NULL);
+                                VPFATALEXIT("%s",sUsage );
+                                return NULL;
                         }
                 }
         }
@@ -2138,48 +2282,48 @@ char            *sUsage =
         /* Make sure there is a parameter set loaded */
 
     if ( iParmLibSize(GplAllParameters) == 0 ) {
-        VPWARN(( "%s: There are no parameter sets loaded\n", sCmd ));
-        return(NULL);
+        VPWARN("%s: There are no parameter sets loaded\n", sCmd );
+        return NULL;
     }
 
-    uSolute = (UNIT)oAssocObject(aaArgs[0]);
-    uSolvent = (UNIT)oAssocObject(aaArgs[1]);
+    uSolute = UNIT_from(oAssocObject(aaArgs[0]));
+    uSolvent = UNIT_from(oAssocObject(aaArgs[1]));
 
     if ( iObjectType( oAssocObject(aaArgs[2]) ) == LISTid ) {
 
         if ( bIsotropic ) {
-                VPFATALEXIT(( "%s: 'iso' requires a single clearance value\n", sCmd ));
-                return(NULL);
+                VPFATALEXIT("%s: 'iso' requires a single clearance value\n", sCmd );
+                return NULL;
         }
 
         /*
          *  x,y,z,d box clearances
          */
         if ( iListSize(oAssocObject(aaArgs[2])) != 4 ) {
-            VPFATALEXIT(( "%s: Argument #3 must have four values: "
-                    "{ x y z d } or one.\n%s", sCmd, sUsage ));
-            return(NULL);
+            VPFATALEXIT("%s: Argument #3 must have four values: "
+                    "{ x y z d } or one.\n%s", sCmd, sUsage );
+            return NULL;
         }
-        llNumbers = llListLoop((LIST)oAssocObject(aaArgs[2]));
+        llNumbers = llListLoop(LIST_from(oAssocObject(aaArgs[2])));
         for ( i=0; i<4; i++ ) {
-            aAss = (ASSOC)oListNext(&llNumbers);
+            aAss = ASSOC_from(oListNext(&llNumbers));
             if ( iObjectType(oAssocObject(aAss)) != ODOUBLEid ) {
-                VPFATALEXIT(( "%s: Bad value #%d in the third argument.\n%s",
-                        sCmd, i, sUsage ));
-                return(NULL);
-            } 
+                VPFATALEXIT("%s: Bad value #%d in the third argument.\n%s",
+                        sCmd, i, sUsage );
+                return NULL;
+            }
             daBuffer[i] = dODouble(oAssocObject(aAss));
             if ( daBuffer[i] < 0.0 ) {
-                VPFATALEXIT(( "%s: Bad value #%d in the third argument.\n%s",
-                        sCmd, i+1, sUsage ));
-                return(NULL);
+                VPFATALEXIT("%s: Bad value #%d in the third argument.\n%s",
+                        sCmd, i+1, sUsage );
+                return NULL;
             }
         }
     } else {
         daBuffer[0] = dODouble(oAssocObject(aaArgs[2]));
         if ( daBuffer[0] < 0.0 ) {
-                VPFATALEXIT(( "%s: Bad box clearance.\n%s", sCmd, sUsage ));
-                return(NULL);
+                VPFATALEXIT("%s: Bad box clearance.\n%s", sCmd, sUsage );
+                return NULL;
         }
         daBuffer[3] = daBuffer[2] = daBuffer[1] = daBuffer[0];
     }
@@ -2194,38 +2338,38 @@ char            *sUsage =
      */
     TurnOffDisplayerUpdates();
     if ( bIsotropic )   /* orient principal axes */
-        ToolCenterUnitByRadii( uSolute, TRUE );
+        ToolCenterUnitByRadii( uSolute, true );
     else
-        ToolCenterUnitByRadii( uSolute, FALSE );
+        ToolCenterUnitByRadii( uSolute, false );
     TurnOnDisplayerUpdates();
-    ContainerDisplayerUpdate( (CONTAINER) uSolute );
+    ContainerDisplayerUpdate( CONTAINER_from( uSolute ));
 
                 /* adjust box for diagonal clearance if necc */
 
-    ToolOctBoxCheck( uSolute, daBuffer, TRUE, bIsotropic );
+    ToolOctBoxCheck( uSolute, daBuffer, true, bIsotropic );
 
                 /* Solvate the solute */
 
     TurnOffDisplayerUpdates();
 
-    iInitialSize = iContainerNumberOfChildren( (CONTAINER) uSolute );
-    zToolSolvateAndShell( uSolute, uSolvent, 
-                daBuffer[0], daBuffer[1], daBuffer[2], 
-                dCloseness, NOSHELL, FALSE, TRUE, TRUE, bIsotropic );
+    iInitialSize = iContainerNumberOfChildren( CONTAINER_from( uSolute ));
+    zToolSolvateAndShell( uSolute, uSolvent,
+                daBuffer[0], daBuffer[1], daBuffer[2],
+                dCloseness, NOSHELL, false, true, true, bIsotropic );
 
     /*
      *  Get rid of solvent copy
      */
     ContainerDestroy( (CONTAINER *) &uSolvent );
-    iFinalSize = iContainerNumberOfChildren( (CONTAINER) uSolute );
+    iFinalSize = iContainerNumberOfChildren( CONTAINER_from( uSolute ));
 
     TurnOnDisplayerUpdates();
-    ContainerDisplayerUpdate((CONTAINER) uSolute);
+    ContainerDisplayerUpdate(CONTAINER_from( uSolute));
 
 
-    VP0(( "  Added %d residues.\n", iFinalSize - iInitialSize ));
+    VP0("  Added %d residues.\n", iFinalSize - iInitialSize );
 
-    return(NULL);
+    return NULL;
 }
 
 
@@ -2258,21 +2402,21 @@ double          dCloseness = 1.0, daBuffer[3];
 ASSOC           aAss;
 LISTLOOP        llNumbers;
 int             i, iInitialSize, iFinalSize;
-BOOL            bIsotropic = FALSE;
+bool            bIsotropic = false;
 char            *sCmd = "solvateDontClip";
 char            *sUsage =
                  "usage:  solvateDontClip <solute> <solvent> <buffer> [closeness]\n";
 
     if ( iArgCount == 3 ) {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u ln" ) ) {
-            VPFATALDELAYEDEXIT(( sUsage ));
-            return(NULL);
+            VPFATALDELAYEDEXIT("%s",sUsage );
+            return NULL;
         }
         dCloseness = 1.0;
     } else {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u ln n" ) ) {
-            VPFATALDELAYEDEXIT(( sUsage ));
-            return(NULL);
+            VPFATALDELAYEDEXIT("%s",sUsage );
+            return NULL;
         }
         dCloseness = dODouble( oAssocObject(aaArgs[3]) );
     }
@@ -2280,26 +2424,26 @@ char            *sUsage =
         /* Make sure there is a parameter set loaded */
 
     if ( iParmLibSize(GplAllParameters) == 0 ) {
-        VPWARN(( "%s: There are no parameter sets loaded\n", sCmd ));
-        return(NULL);
+        VPWARN("%s: There are no parameter sets loaded\n", sCmd );
+        return NULL;
     }
 
-    uSolute = (UNIT)oAssocObject(aaArgs[0]);
-    uSolvent = (UNIT)oAssocObject(aaArgs[1]);
+    uSolute = UNIT_from(oAssocObject(aaArgs[0]));
+    uSolvent = UNIT_from(oAssocObject(aaArgs[1]));
 
     if ( iObjectType( oAssocObject(aaArgs[2]) ) == LISTid ) {
         if ( iListSize(oAssocObject(aaArgs[2])) != 3 ) {
-            VPFATALEXIT(( "%s: Argument #3 must have three values: "
-                    "{ x y z } or one.\n%s", sCmd, sUsage ));
-            return(NULL);
+            VPFATALEXIT("%s: Argument #3 must have three values: "
+                    "{ x y z } or one.\n%s", sCmd, sUsage );
+            return NULL;
         }
-        llNumbers = llListLoop((LIST)oAssocObject(aaArgs[2]));
+        llNumbers = llListLoop(LIST_from(oAssocObject(aaArgs[2])));
         for ( i=0; i<3; i++ ) {
-            aAss = (ASSOC)oListNext(&llNumbers);
+            aAss = ASSOC_from(oListNext(&llNumbers));
             if ( iObjectType(oAssocObject(aAss)) != ODOUBLEid ) {
-                VPFATALEXIT(( "%s: Bad value #%d in the third argument.\n%s",
-                        sCmd, i, sUsage ));
-                return(NULL);
+                VPFATALEXIT("%s: Bad value #%d in the third argument.\n%s",
+                        sCmd, i, sUsage );
+                return NULL;
             } else daBuffer[i] = dODouble(oAssocObject(aAss));
         }
     } else {
@@ -2316,29 +2460,29 @@ char            *sUsage =
         /* coordinate axis, setting a box  */
 
     TurnOffDisplayerUpdates();
-    ToolCenterUnitByRadii( uSolute, FALSE );
+    ToolCenterUnitByRadii( uSolute, false );
     TurnOnDisplayerUpdates();
 
-    ContainerDisplayerUpdate((CONTAINER) uSolute);
+    ContainerDisplayerUpdate(CONTAINER_from( uSolute));
 
     TurnOffDisplayerUpdates();
-    iInitialSize = iContainerNumberOfChildren( (CONTAINER) uSolute );
-    zToolSolvateAndShell( uSolute, uSolvent, 
-                daBuffer[0], daBuffer[1], daBuffer[2], 
-                dCloseness, NOSHELL, FALSE, FALSE, FALSE, bIsotropic );
+    iInitialSize = iContainerNumberOfChildren( CONTAINER_from( uSolute ));
+    zToolSolvateAndShell( uSolute, uSolvent,
+                daBuffer[0], daBuffer[1], daBuffer[2],
+                dCloseness, NOSHELL, false, false, false, bIsotropic );
 
     /*
      *  Get rid of solvent copy
      */
     ContainerDestroy( (CONTAINER *) &uSolvent );
-    iFinalSize = iContainerNumberOfChildren( (CONTAINER) uSolute );
+    iFinalSize = iContainerNumberOfChildren( CONTAINER_from( uSolute ));
 
     TurnOnDisplayerUpdates();
-    ContainerDisplayerUpdate((CONTAINER) uSolute);
+    ContainerDisplayerUpdate(CONTAINER_from( uSolute));
 
-    VP0(( "  Added %d residues.\n", iFinalSize - iInitialSize ));
-    
-    return(NULL);
+    VP0("  Added %d residues.\n", iFinalSize - iInitialSize );
+
+    return NULL;
 }
 
 
@@ -2370,14 +2514,14 @@ char            *sUsage =
 
     if ( iArgCount == 3 ) {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n" ) ) {
-            VPFATALDELAYEDEXIT(( sUsage ));
-            return(NULL);
+            VPFATALDELAYEDEXIT("%s",sUsage );
+            return NULL;
         }
         dCloseness = 1.0;
     } else {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n n" ) ) {
-            VPFATALDELAYEDEXIT(( sUsage ));
-            return(NULL);
+            VPFATALDELAYEDEXIT("%s",sUsage );
+            return NULL;
         }
         dCloseness = dODouble( oAssocObject(aaArgs[3]) );
     }
@@ -2385,12 +2529,12 @@ char            *sUsage =
         /* Make sure there is a parameter set loaded */
 
     if ( iParmLibSize(GplAllParameters) == 0 ) {
-        VPWARN(( "%s: There are no parameter sets loaded\n", sCmd ));
-        return(NULL);
+        VPWARN("%s: There are no parameter sets loaded\n", sCmd );
+        return NULL;
     }
 
-    uSolute = (UNIT)oAssocObject(aaArgs[0]);
-    uSolvent = (UNIT)oAssocObject(aaArgs[1]);
+    uSolute = UNIT_from(oAssocObject(aaArgs[0]));
+    uSolvent = UNIT_from(oAssocObject(aaArgs[1]));
 
     /*
      *  make copy of solvent w/ box & solv residue types set
@@ -2401,35 +2545,35 @@ char            *sUsage =
         /* coordinate axis, setting a box */
 
     TurnOffDisplayerUpdates();
-    ToolCenterUnitByRadii( uSolute, FALSE );
+    ToolCenterUnitByRadii( uSolute, false );
     TurnOnDisplayerUpdates();
-    ContainerDisplayerUpdate((CONTAINER) uSolute);
+    ContainerDisplayerUpdate(CONTAINER_from( uSolute));
 
     dThickness = dODouble(oAssocObject(aaArgs[2]));
     if ( dThickness <= 0.0 ) {
-        VPFATALEXIT(( "%s: bad thickness\n%s", sCmd, sUsage ));
-        return( NULL );
+        VPFATALEXIT("%s: bad thickness\n%s", sCmd, sUsage );
+        return  NULL ;
     }
 
     TurnOffDisplayerUpdates();
-    iInitialSize = iContainerNumberOfChildren( (CONTAINER) uSolute );
-    zToolSolvateAndShell( uSolute, uSolvent, 
+    iInitialSize = iContainerNumberOfChildren( CONTAINER_from( uSolute ));
+    zToolSolvateAndShell( uSolute, uSolvent,
                 dThickness, dThickness, dThickness,
-                dCloseness, dThickness, TRUE, TRUE, FALSE, FALSE );
+                dCloseness, dThickness, true, true, false, false );
 
     /*
      *  Get rid of solvent copy
      */
     ContainerDestroy( (CONTAINER *) &uSolvent );
-    iFinalSize = iContainerNumberOfChildren( (CONTAINER) uSolute );
+    iFinalSize = iContainerNumberOfChildren( CONTAINER_from( uSolute ));
 
     TurnOnDisplayerUpdates();
-    ContainerDisplayerUpdate((CONTAINER) uSolute);
+    ContainerDisplayerUpdate(CONTAINER_from( uSolute));
 
-    VP0(( " Added %d residues.\n", iFinalSize - iInitialSize ));
+    VP0(" Added %d residues.\n", iFinalSize - iInitialSize );
 
-    
-    return(NULL);
+
+    return NULL;
 }
 
 
@@ -2455,21 +2599,68 @@ oCmd_verbosity( int iArgCount, ASSOC aaArgs[] )
 int     iVerb;
 
     if ( !bCmdGoodArguments( "verbosity", iArgCount, aaArgs, "n" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  verbosity <level>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  verbosity <level>\n" );
+        return NULL;
     }
 
     iVerb = (int)dODouble(oAssocObject(aaArgs[0]));
     VerbositySet(iVerb);
-    GrMainResult.iCommand     = CVERBOSITY;
+    GrMainResult.iCommand     = CMD_VERBOSITY;
     GrMainResult.sVariable[0] = (char)iVerb;
 
-    VP2(( "Verbosity level: %d\n", iVerb ));
-    return(NULL);
+    VP2("Verbosity level: %d\n", iVerb );
+    return NULL;
 }
 
 
 
+void
+CheckAndTruncateLog( const char *sLogPath, size_t iMax )
+{
+struct stat     statBuf;
+FILE            *fpIn, *fpOut;
+char            sTempPath[1024];
+long            lSkip;
+char            sBuf[65536];
+size_t          nRead;
+
+    if ( stat( sLogPath, &statBuf ) != 0 ) return;      /* doesn't exist yet */
+    if ( statBuf.st_size <= (off_t)iMax ) return;       /* under threshold */
+
+    lSkip = statBuf.st_size - ((off_t)iMax / 2);
+
+    fpIn = fopen( sLogPath, "r" );
+    if ( fpIn == NULL ) return;
+
+    if ( fseek( fpIn, lSkip, SEEK_SET ) != 0 ) {
+        fclose(fpIn);
+        return;
+    }
+
+		/* Optional: skip forward to the next newline so we */
+		/* don't keep a truncated partial line at the top   */
+    {
+    int c;
+        while ( (c = fgetc(fpIn)) != EOF && c != '\n' ) { }
+    }
+
+    snprintf( sTempPath, sizeof(sTempPath), "%s.tmp", sLogPath );
+    fpOut = fopen( sTempPath, "w" );
+    if ( fpOut == NULL ) {
+        fclose(fpIn);
+        return;
+    }
+
+    fprintf( fpOut, "[earlier log entries truncated]\n" );
+    while ( (nRead = fread(sBuf, 1, sizeof(sBuf), fpIn)) > 0 ) {
+        fwrite( sBuf, 1, nRead, fpOut );
+    }
+
+    fclose(fpIn);
+    fclose(fpOut);
+
+    rename( sTempPath, sLogPath );   /* atomic on POSIX, same filesystem */
+}
 
 /*
  *      oCmd_logFile
@@ -2486,30 +2677,38 @@ oCmd_logFile( int iArgCount, ASSOC aaArgs[] )
 {
 STRING          sFilename;
 FILE            *fLog;
+bool            ok;
 
-    if ( !bCmdGoodArguments( "logFile", iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  logFile <filename>\n" ));
-        return(NULL);
+    if ( iArgCount == 2) ok = bCmdGoodArguments( "logFile", iArgCount, aaArgs, "s n");
+    else ok = bCmdGoodArguments( "logFile", iArgCount, aaArgs, "sz");
+    if (!ok) {
+        VPFATALDELAYEDEXIT("usage:  logFile <filename> [ <MaxMB> ]\n" );
+        return NULL;
     }
 
-    strcpy( sFilename, sOString(oAssocObject(aaArgs[0])) );
-
                 /* Close the old log file if it exists */
-                
+
     if ( fVerbosityLogFile() != NULL ) fclose( fVerbosityLogFile() );
     VerbositySetLogFile( NULL );
 
+    if ( iObjectType(oAssocObject( aaArgs[0] )) == NULLid ) {
+        VP0("Log file closed\n");
+        return NULL;
+    }
+
                 /* Open the new log file */
 
+    strcpy( sFilename, sOString(oAssocObject(aaArgs[0])) );
+    if (iArgCount==2) CheckAndTruncateLog( sFilename, dODouble(oAssocObject( aaArgs[1] )) );
     fLog = FOPENCOMPLAIN( sFilename, "a" );
     if ( fLog != NULL ) {
         time_t  t = time( (time_t *)0 );
 
         fprintf(fLog, "log started: %s\n", ctime(&t) );
         VerbositySetLogFile( fLog );
-        VP0(( "Log file: %s\n", GsBasicsFullName ));
+        VP0("Log file: %s\n", GsBasicsFullName );
     }
-    return(NULL);
+    return NULL;
 }
 
 
@@ -2532,55 +2731,53 @@ oCmd_combine( int iArgCount, ASSOC aaArgs[] )
 LISTLOOP        llElements;
 UNIT            uCombined, uCurrent;
 ASSOC           aAss;
-LOOP            lTemp;
 RESIDUE         rRes;
 OBJEKT          oObj;
 char            *sCmd = "combine";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "l" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  <variable> = combine <LIST>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  <variable> = combine <LIST>\n" );
+        return NULL;
     }
-    llElements = llListLoop( (LIST)oAssocObject(aaArgs[0]) );
+    llElements = llListLoop( LIST_from(oAssocObject(aaArgs[0])) );
 
                 /* Get the first element from the list */
 
     uCombined = NULL;
-    while ( (aAss = (ASSOC)oListNext(&llElements)) ) {
+    while ( (aAss = ASSOC_from(oListNext(&llElements))) ) {
         oObj = oAssocObject(aAss);
         if ( iObjectType( oObj ) != UNITid ) {
-                VP0(( "%s: %s is type %s\n", sCmd, 
-                                sAssocName(aAss), sObjectType(oObj) ));
-                VP0(( "  expected UNIT\n" ));
+                VP0("%s: %s is type %s\n", sCmd,
+                                sAssocName(aAss), sObjectType(oObj) );
+                VP0("  expected UNIT\n" );
                 continue;
         }
         /*
         **      objekt is a unit, so make a copy
         */
-        uCurrent = (UNIT)oCopy( oObj );
-        VP1(( "  Sequence: %s\n", sContainerName((CONTAINER) uCurrent) ));
+        uCurrent = uCopyUnit(oObj);
+        VP1("  Sequence: %s\n", sContainerName(CONTAINER_from( uCurrent)) );
         if ( uCombined == NULL ) {
-                MESSAGE(( "Copying the first UNIT\n" ));
+                MESSAGE("Copying the first UNIT\n" );
                 uCombined = uCurrent;
         } else {
-                MESSAGE(( "Copied a subsequent UNIT\n" ));
-                MESSAGE(( "Joining two UNITS deleting the second\n" ));
+                MESSAGE("Copied a subsequent UNIT\n" );
+                MESSAGE("Joining two UNITS deleting the second\n" );
                 UnitJoin( uCombined, uCurrent );
         }
     }
     if ( uCombined == NULL ) {
-        VP0(( "No UNITS, so no combine performed\n" ));
-        return(NULL);
+        VP0("No UNITS, so no combine performed\n" );
+        return NULL;
     }
 
                 /* Define PDB sequence */
 
-    lTemp = lLoop( (OBJEKT)uCombined, RESIDUES );
-    while ( (rRes = (RESIDUE)oNext(&lTemp)) ) {
-        ResidueSetPdbSequence( rRes, iContainerSequence((CONTAINER) rRes) );
+    LOOPOVERALL(uCombined,RESIDUES,rRes,lTemp) {
+        ResidueSetPdbSequence( rRes, iContainerSequence(CONTAINER_from( rRes)) );
     }
 
-    return((OBJEKT)uCombined);
+    return OBJEKT_from(uCombined);
 }
 
 
@@ -2604,32 +2801,32 @@ oCmd_source( int iArgCount, ASSOC aaArgs[] )
 FILE            *fCmds;
 
     if ( !bCmdGoodArguments( "source", iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  source <filename>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  source <filename>\n" );
+        return NULL;
     }
 
     fCmds = FOPENCOMPLAIN( sOString(oAssocObject(aaArgs[0])), "r" );
 
     if ( fCmds != NULL ) {
         if ( bINPUTMAXDEPTH() ) {
-            VP0(( "Source commands are nested too deep!\n" ));
+            VP0("Source commands are nested too deep!\n" );
 
         } else {
                 /* Push the file onto the input file stack.  The main */
                 /* parsing routine will continue parsing until there are */
                 /* no more files on the input file stack. */
-                VP0(( "----- Source: %s\n", GsBasicsFullName ));
+                VP0("----- Source: %s\n", GsBasicsFullName );
                 INPUTPUSHFILE( fCmds );
-                VP0(( "----- Source of %s done\n", GsBasicsFullName ));
+                VP0("----- Source of %s done\n", GsBasicsFullName );
         }
     }
 
-    return(NULL);
+    return NULL;
 }
 
 
 
-        
+
 /*
  *      oCmd_check
  *
@@ -2652,69 +2849,170 @@ int             iErrors, iWarnings;
 UNIT            uUnit;
 PARMSET         psParmSet;
 char            *sCmd = "check";
-
+double          dCloseness = 1.5;
+bool            bAbsoluteDist = true;
     switch ( iArgCount ) {
-        case 1: 
+        case 1:
             if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "umra" )) {
-                VPFATALDELAYEDEXIT(( "usage:  check <unit> [parmset]\n" ));
-                return(NULL);
+                VPFATALDELAYEDEXIT("usage:  check <unit> [parmset] [dCloseness]\n" );
+                return NULL;
             }
             break;
-        case 2: 
-            if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u ps" )) {
-                VPFATALDELAYEDEXIT(( "usage:  check <unit> [parmset]\n" ));
-                return(NULL);
+        case 2:
+            if ( bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u n" )) {
+                dCloseness = dODouble(oAssocObject( aaArgs[1] ));
+                iArgCount = 1;
+            } else if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u ps" )) {
+                VPFATALDELAYEDEXIT("usage:  check <unit> [parmset] [dCloseness]\n" );
+                return NULL;
             }
             break;
-        default: 
-            VP0(( "%s: A maximum of two parameters are acceptable:\n", sCmd ));
-            VP0(( "     a UNIT and an (optional) PARMSET.\n" ));
-            return( NULL );
+        case 3:
+            if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u ps n" )) {
+                VPFATALDELAYEDEXIT("usage:  check <unit> [parmset] [dCloseness]\n" );
+                return NULL;
+            }
+            dCloseness = dODouble(oAssocObject( aaArgs[2] ));
+            iArgCount = 2;
             break;
-    } 
+        default:
+            VP0("%s: A maximum of two parameters are acceptable:\n", sCmd );
+            VP0("     a UNIT and an (optional) PARMSET.\n" );
+            return  NULL ;
+            break;
+    }
+
+    if (dCloseness < 0)  {
+         bAbsoluteDist = false;
+         dCloseness *= -1.0;
+    }
+
                 /* Run the checks on the objects */
 
     iErrors = 0;
     iWarnings = 0;
-    VP0(( "Checking '%s'....\n", sAssocName( aaArgs[0] )));
-    ContainerCheck( (CONTAINER) oAssocObject( aaArgs[0] ), &iErrors, &iWarnings );
+    VP0("Checking '%s'....\n", sAssocName( aaArgs[0] ));
+    ContainerCheck( CONTAINER_from( oAssocObject( aaArgs[0] )), &iErrors, &iWarnings );
 
                         /* Look for close contacts */
-    iWarnings += iToolDistanceSearch( (CONTAINER)oAssocObject(aaArgs[0]), 1.5,
-                                        TRUE, DISTANCE_SEARCH_PRINT_WARNINGS );
+    iWarnings += iToolDistanceSearch( CONTAINER_from(oAssocObject(aaArgs[0])), dCloseness,
+                                        bAbsoluteDist, DISTANCE_SEARCH_PRINT_WARNINGS );
 
     if ( iObjectType( oAssocObject( aaArgs[0] )) == UNITid ) {
-        VP0(( "Checking parameters for unit '%s'.\n", sAssocName( aaArgs[0] ))); 
-        uUnit = (UNIT)oAssocObject( aaArgs[0] );
-        //UnitSaveC4Type( uUnit, "sA", "sB", 0.1 ); //NewTdebug
+        VP0("Checking parameters for unit '%s'.\n", sAssocName( aaArgs[0] ));
+        uUnit = UNIT_from(oAssocObject( aaArgs[0] ));
         if ( iArgCount == 2 ) {
             if ( iObjectType(oAssocObject( aaArgs[1] )) == OSTRINGid ) {
-                VP0(( "Creating empty parmset %s\n", sAssocName( aaArgs[1] ) ));
-                psParmSet = (PARMSET)oCreate(PARMSETid);
+                VP0("Creating empty parmset %s\n", sAssocName( aaArgs[1] ) );
+                psParmSet = PARMSET_from(oCreate(PARMSETid));
             } else {
-                psParmSet = (PARMSET)oAssocObject( aaArgs[1] );
+                psParmSet = PARMSET_from(oAssocObject( aaArgs[1]));
             }
             UnitCheckForParms( uUnit, GplAllParameters, psParmSet );
             if ( iObjectType(oAssocObject( aaArgs[1] )) == OSTRINGid )
                 Destroy((OBJEKT *) &psParmSet );
         } else {
             UnitCheckForParms( uUnit, GplAllParameters, NULL );
-        }       
+        }
     }
     if ( iErrors || iWarnings )
-        VP0(( "%s:  ", sCmd ));
+        VP0("%s:  ", sCmd );
     if ( iErrors )
-        VP0(( "Errors:  %d   ", iErrors ));
+        VP0("Errors:  %d   ", iErrors );
     if ( iWarnings )
-        VP0(( "Warnings: %d\n", iWarnings ));
-    
-    if ( iErrors == 0 ) 
-        VP0(( "%s is OK.\n", sObjectType( oAssocObject( aaArgs[0] ))));
-    
-    return(NULL);
+        VP0("Warnings: %d\n", iWarnings );
+
+    if ( iErrors == 0 )
+        VP0("%s is OK.\n", sObjectType( oAssocObject( aaArgs[0] )));
+
+    return NULL;
 }
 
+static void
+getUsage(void)
+{
+        VPFATALDELAYEDEXIT("usage: variable = get <container> <parameter> [sum|ave|elem]\n");
+}
 
+OBJEKT
+oCmd_get( int iArgCount, ASSOC aaArgs[] )
+{
+char    *sCmd = "get";
+OBJEKT  oResult;
+int     iMode=0; // 0 = sum, 1 = average, 2 = element
+    if ( iArgCount == 2 && !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "lumra s" ) ) {
+        getUsage();
+        return NULL;
+    } else if ( iArgCount == 3 ) {
+        if (!bCmdGoodArguments( sCmd, iArgCount, aaArgs, "lumra s s" ) ) {
+            getUsage();
+            return NULL;
+        }
+        char *mode = sOString(oAssocObject(aaArgs[2]));
+        if (!strncasecmp(mode,"ave",3)) iMode=1;
+        else if (!strncasecmp(mode,"elem",4)) iMode=2;
+        else if (strncasecmp(mode,"sum",3)) {
+            getUsage();
+            return NULL;
+        }
+    }
+    OBJEKT oQuery = oAssocObject(aaArgs[0]);
+    char *sItem = sOString(oAssocObject(aaArgs[1]));
+    if (!strcasecmp(sItem,"count") && iObjectType(oQuery)==LISTid) {
+        int iCount=0;
+        OBJEKT oElement;
+        LISTLOOP llElements = llListLoop(LIST_from(oQuery));
+        while ( (oElement=oListNext(&llElements)) ) iCount++;
+        oResult = oCreate(ODOUBLEid);
+        ODoubleSet(ODOUBLE_from(oResult), (double)iCount);
+    } else if (iObjectType(oQuery)==LISTid) {
+        OBJEKT oElement;
+        oResult = NULL;
+        LISTLOOP llElements = llListLoop(LIST_from(oQuery));
+        int iCount=0;
+        while ( (oElement=oListNext(&llElements)) ) {
+            ASSOC aAssoc = NULL;
+            if (iObjectType(oElement)==ASSOCid) {
+                aAssoc = ASSOC_from(oElement);
+                oElement = oAssocObject(aAssoc);
+                MESSAGE("Getting attribute for: %s\n", sAssocName(aAssoc) );
+            }
+            if ( !bObjectInClass( oElement, CONTAINERid ) ) {
+                VPFATALEXIT("%s: Cannot get attribute for %s - not a 'container'\n"
+                        "\ttype %s\n", sCmd,
+                         (iObjectType(oElement)==ASSOCid ? sAssocName(aAssoc) : "object"),
+                         sObjectType(oElement) );
+                continue;
+            }
+            iCount++;
+            CONTAINER cElem = CONTAINER_from(oElement);
+            OBJEKT oElemResult = oContainerGetAttribute(cElem, sItem);
+            STRING sTemp;
+            sContainerFullDescriptor(cElem,sTemp);
+            if (iObjectType(oElemResult)==OSTRINGid)
+                VP2("%s: \"%s\"\n",sTemp,sOString(oElemResult));
+            else if (iObjectType(oElemResult)==ODOUBLEid)
+                VP2("%s: %g\n",cElem,dODouble(oElemResult));
+            else
+                VP2("%s: object type %c\n",sTemp,iObjectType(oElemResult));
+            if (!oResult) { oResult = oElemResult; }
+            else if (iObjectType(oElemResult)==ODOUBLEid)  {
+               ODoubleSet(oResult, dODouble(oResult)+dODouble(oElemResult));
+            }
+            if (iMode==2) break; // element
+            // TODO: how to combine strings?? add vectors, vector GET
+        }
+        if (iMode==1 && iCount > 0) ODoubleSet(oResult, dODouble(oResult) / (double)iCount);
+    } else oResult = oContainerGetAttribute(CONTAINER_from(oQuery), sItem);
+    if (iObjectType(oResult)==OSTRINGid)
+        VP2("Result: \"%s\"\n",sOString(oResult));
+    else if (iObjectType(oResult)==ODOUBLEid)
+        VP2("Result: %g\n",dODouble(oResult));
+    else
+        VP2("Result: object type %c\n",iObjectType(oResult));
+    return oResult;
+
+}
 
 /*
  *      oCmd_set
@@ -2730,393 +3028,92 @@ char            *sCmd = "check";
  *              [1] -  OSTRING with attribute to modify.
  *              [2] -  OBJEKT new value of attribute.
  */
-
-
 static void
-setUsage()
+setUsage(void)
 {
-        VPFATALDELAYEDEXIT(( "usage:  set <container> <parameter> <object>\n"
-              "   or:  set default <parameter> <value>\n" ));
+        VPFATALDELAYEDEXIT("usage:  set <container> <parameter> <object>\n"
+              "   or:  set [default] <parameter> <value>\n" );
 }
 
-void
-SetOnOff(int *pVar, char *name, char *str) {
-        if ( !strcmp( str, "on" ) || !strcmp(str,"true") || !strcmp(str,"1") ) {
-             *pVar = 1;
-        } else if ( !strcmp( str, "off" ) || !strcmp(str,"false") || !strcmp(str,"0") ) {
-             *pVar = 0;
-        } else {
-              VPFATAL(("Set %s: must be 'on'/'true' or 'off'/'false'\n",name));
-              setUsage();
-        }
-}
-
-// FIXME: there is no type checking here; also:merge and simplify all on/off settings
 OBJEKT
 oCmd_set( int iArgCount, ASSOC aaArgs[] )
 {
 LISTLOOP        llElements;
-ASSOC           aAssoc;
+OBJEKT          oObject;
 char            *sString;
-char             sStrings[100];
 char            *sCmd = "set";
 
-    if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "lumras s *" ) ) {
+    if ( (iArgCount == 2 && !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "s ns")) ||
+         (iArgCount != 2 && !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "lumras s *" )) ){
         setUsage();
-        return(NULL);
+        return NULL;
     }
 
-    if ( iObjectType(oAssocObject(aaArgs[0])) == OSTRINGid ) {
+    /************ process   set [default] <setting> <value> ************/
+    if ( iArgCount == 2 ) {
+        return SetDefault(sOString(oAssocObject(aaArgs[0])), oAssocObject(aaArgs[1]));
+    } else if (iObjectType(oAssocObject(aaArgs[0])) == OSTRINGid ) {
         /*
          *  setting an 'environmental' default;
          *      catch user attempt to reference non-existent unit
          */
         sString = sOString(oAssocObject(aaArgs[0]));
         if (strchr(sString, '.')) {
-                VPFATAL(( "%s: not a container (e.g. residue)\n", sString ));
+                VPFATAL("%s: not a container (e.g. residue)\n", sString );
                 setUsage();
-                return(NULL);
+                return NULL;
+        }
+        if ( strcasecmp( sString, "default" )) {
+                VPFATAL("%s: expected 'default'\n", sString );
+                setUsage();
+                return NULL;
         }
         /*
-         *  we've got to have 3 args due to hardwired arg checker, so
-         *      can't just 'set var value': 'set default var value' where
-         *      'default' just occupies space
-         */
-        StringLower( sString );
-        if ( strcmp( sString, "default" )) {
-                VPFATAL(( "%s: expected 'default'\n", sString ));
-                setUsage();
-                return(NULL);
-        }
-
-        /*
-        **  handle the default 
+        **  handle the default
         */
-        if ( iObjectType(oAssocObject(aaArgs[1])) != OSTRINGid ) {
-                VPFATAL(( "%s: expected 'default <type> <value>'\n", sString ));
-                setUsage();
-                return(NULL);
-        }
+        return SetDefault(sOString(oAssocObject(aaArgs[1])), oAssocObject(aaArgs[2]));
+    }
 
-        sString = sOString(oAssocObject(aaArgs[1]));
-        StringLower( sString );
-        strcpy( sStrings, sString );
-        sStrings[4] = 0;
-
-        if ( !strcmp( sString, "pdbwritecharges" )) {
-                sString = sOString(oAssocObject(aaArgs[2]));
-                StringLower( sString );
-                if ( !strcmp( sString, "on" ) ) {
-                        GDefaults.pdbwritecharges = 1;
-                } else if ( !strcmp( sString, "off" ) ) {
-                        GDefaults.pdbwritecharges = 0;
-                } else {
-                        VPFATAL(("Set pdbwritecharges: must be 'on' or 'off'\n"));
-                        setUsage();
-                }
-                return(NULL);
-        } 
-        if ( !strcmp( sString, "nocenter" )) {
-                sString = sOString(oAssocObject(aaArgs[2]));
-                StringLower( sString );
-                if ( !strcmp( sString, "on" ) ) {
-                        GDefaults.nocenter = 1;
-                } else if ( !strcmp( sString, "off" ) ) {
-                        GDefaults.nocenter = 0;
-                } else {
-                        VPFATAL(("Set nocenter: must be 'on' or 'off'\n"));
-                        setUsage();
-                }
-                return(NULL);
-        }
-        if ( !strcmp( sString, "reorder_residues" )) {
-          
-                sString = sOString(oAssocObject(aaArgs[2]));
-                StringLower( sString );
-                if ( !strcmp( sString, "on" ) ) {
-                        GDefaults.reorder_residues = 1;
-                } else if ( !strcmp( sString, "off" ) ) {
-                        GDefaults.reorder_residues = 0;
-                } else {
-                        VPFATAL(("Set reorder_residues: must be 'on' or 'off'\n"));
-                        setUsage();
-                }
-                return(NULL);
-        }  
-        if ( !strcmp( sString, "oldprmtopformat" )) {
-                sString = sOString(oAssocObject(aaArgs[2]));
-                StringLower( sString );
-                if ( !strcmp( sString, "on" ) ) {
-                        GDefaults.iOldPrmtopFormat = 1;
-                } else if ( !strcmp( sString, "off" ) ) {
-                        GDefaults.iOldPrmtopFormat = 0;
-                } else {
-                        VPFATAL(("Set OldPrmtopFormat: must be 'on' or 'off'\n"));
-                        setUsage();
-                }
-                return(NULL);
-        } 
-        if ( !strcmp( sString, "gibbs" )) {
-                sString = sOString(oAssocObject(aaArgs[2]));
-                StringLower( sString );
-                if ( !strcmp( sString, "on" ) ) {
-                        GDefaults.iGibbs = 1;
-                } else if ( !strcmp( sString, "off" ) ) {
-                        GDefaults.iGibbs = 0;
-                } else {
-                        VPFATAL(("Set Gibbs: must be 'on' or 'off'\n"));
-                        setUsage();
-                }
-                return(NULL);
-        } 
-        if ( !strcmp( sString, "hybrid36" )) {
-                sString = sOString(oAssocObject(aaArgs[2]));
-                StringLower( sString );
-                SetOnOff(&GDefaults.bPdbHybrid36,"hybrid36",sString);
-                return(NULL);
-        }
-        if ( !strcmp( sString, "keep_chainid" )) {
-                sString = sOString(oAssocObject(aaArgs[2]));
-                StringLower( sString );
-                SetOnOff(&GDefaults.bPdbKeepChainId,"Keep_chainId",sString);
-                return(NULL);
-        }
-        if ( !strcmp( sString, "pdbreadbiomt" )) {
-                GDefaults.iPdbReadBioMT = (int)dODouble(oAssocObject(aaArgs[2]));
-                return(NULL);
-        } 
-        if ( !strcmp( sString, "charmm" )) {
-                sString = sOString(oAssocObject(aaArgs[2]));
-                StringLower( sString );
-                if ( !strcmp( sString, "on" ) ) {
-                        GDefaults.iCharmm = 1;
-                } else if ( !strcmp( sString, "off" ) ) {
-                        GDefaults.iCharmm = 0;
-                } else {
-                        VPFATAL(("Set Charmm: must be 'on' or 'off'\n"));
-                        setUsage();
-                }
-                return(NULL);
-        } 
-        if ( !strcmp( sString, "flexiblewater" )) {
-                sString = sOString(oAssocObject(aaArgs[2]));
-                StringLower( sString );
-                if ( !strcmp( sString, "on" ) ) {
-                        GDefaults.iFlexibleWater = 1;
-                } else if ( !strcmp( sString, "off" ) ) {
-                        GDefaults.iFlexibleWater = 0;
-                } else {
-                        VPFATAL(("Set FlexibleWater: must be 'on' or 'off'\n"));
-                        setUsage();
-                }
-                return(NULL);
-        } 
-        if ( !strcmp( sString, "deleteextrapointangles" )) {
-                sString = sOString(oAssocObject(aaArgs[2]));
-                StringLower( sString );
-                if ( !strcmp( sString, "on" ) ) {
-                        GDefaults.iDeleteExtraPointAngles = 1;
-                } else if ( !strcmp( sString, "off" ) ) {
-                        GDefaults.iDeleteExtraPointAngles = 0;
-                } else {
-                        VPFATAL(("Set DeleteExtraPointAngles: must be 'on' or 'off'\n"));
-                        setUsage();
-                }
-                return(NULL);
-        } 
-        if ( !strcmp( sString, "pbradii" )) {
-                sString = sOString(oAssocObject(aaArgs[2]));
-                StringLower( sString );
-                if ( !strcmp( sString, "bondi" ) ) {
-                        GDefaults.iGBparm = 0;
-                        VP0(("Using Bondi radii\n"));
-                } else if ( !strcmp( sString, "amber6" ) ) {
-                        GDefaults.iGBparm = 1;
-                        VP0(("Using amber6 modified Bondi radii\n"));
-                } else if ( !strcmp( sString, "mbondi" ) ) {
-                        GDefaults.iGBparm = 2;
-                        VP0(("Using modified Bondi radii\n"));
-#if 0
-                } else if ( !strcmp( sString, "pbamber" ) ) {
-                        GDefaults.iGBparm = 3;
-                        VP0(("Using radii optimized for Amber charges by Huo and Kollman\n"));
-#endif
-                } else if ( !strcmp( sString, "mbondi2" ) ) {
-                        GDefaults.iGBparm = 6;
-                        VP0(("Using H(N)-modified Bondi radii\n"));
-                } else if ( !strcmp( sString, "parse")){
-                       GDefaults.iGBparm = 7;
-                       VP0(("Using PARSE radii\n"));
-                } else if ( !strcmp( sString, "mbondi3")){
-                        GDefaults.iGBparm = 8;
-                        VP0(("Using ArgH and AspGluO modified Bondi2 radii\n"));
-                } else {
-                        VPFATAL(("pbradii option must be 'bondi', 'amber6', 'mbondi',"
-                                " 'mbondi2', 'mbondi3', 'pbamber', or 'parse'\n"));
-                        setUsage();
-                }
-                return(NULL);
-        } 
-        if ( !strcmp( sString, "searchdistance" )) {
-                GDefaults.dDSearchDistance = dODouble(oAssocObject(aaArgs[2]));
-                return(NULL);
-        } 
-        if ( !strcmp( sString, "gridspace" )) {
-                GDefaults.dGridSpace = dODouble(oAssocObject(aaArgs[2]));
-                if (GDefaults.dGridSpace < 0 ) {
-                    GDefaults.dGridSpace = 1.0;
-                    VPWARN(( "Must be greater than 0; resetting to %5.2f\n",
-                                GDefaults.dGridSpace));
-                }
-                return(NULL);
-        } 
-        if ( !strcmp( sString, "shellextent" )) {
-                GDefaults.dShellExtent = dODouble(oAssocObject(aaArgs[2]));
-                if (GDefaults.dShellExtent < 0 ) {
-                    GDefaults.dShellExtent = 4.0;
-                    VPWARN(( "%s: Shell extent must be greater than 0;\n", sCmd));
-                    VP0(( "     resetting to %5.2f\n", GDefaults.dShellExtent));
-                }
-                return(NULL);
-        } 
-        if ( !strcmp( sString, "dipole_damp_factor" )) {
-            GDefaults.dDipoleDampFactor =  dODouble(oAssocObject(aaArgs[2]));
-            // Add some verification here.
-            if (GDefaults.dDipoleDampFactor < 0.0) {
-                    VPWARN(( "Illegal value: Dipole damping factor can not be < 0.0;\n"));
-                    VP0(( "resetting dipole_damp_factor to 0.0.\n"));
-                    GDefaults.dDipoleDampFactor = 0.0;
-                 }
-            return(NULL);
-        }
-        if ( !strcmp( sString, "sceescalefactor")  || !strcmp( sStrings, "scee" )) {
-            GDefaults.dSceeScaleFactor =  dODouble(oAssocObject(aaArgs[2]));
-            if (GDefaults.dSceeScaleFactor < 0.0) {
-                    VPWARN(( "Illegal value: 1-4 SCEE factor can not be < 0.0;\n"));
-                    VP0(( "resetting sceescalefactor to 1.2.\n"));
-                    GDefaults.dSceeScaleFactor = 1.2;
-                 }
-            return(NULL);
-        }
-        if ( !strcmp( sString, "scnbscalefactor" ) || !strcmp( sStrings, "scnb" )) {
-            GDefaults.dScnbScaleFactor =  dODouble(oAssocObject(aaArgs[2]));
-            if (GDefaults.dScnbScaleFactor < 0.0) {
-                    VPWARN(( "Illegal value: 1-4 SCNB factor can not be < 0.0;\n"));
-                    VP0(( "resetting scnbscalefactor to 2.0.\n"));
-                    GDefaults.dScnbScaleFactor = 2.0;
-                 }
-            return(NULL);
-        }
-        if ( !strcmp( sString, "cmap" )) {
-            sString = sOString(oAssocObject(aaArgs[2]));
-            StringLower( sString );
-            if ( !strcmp( sString, "on" ) ) {
-                GDefaults.iCMAP = 1;
-            } else if ( !strcmp( sString, "off" ) ) {
-                GDefaults.iCMAP = 0;
-            } else {
-                VPFATAL(("set default CMAP: must be 'on' or 'off'\n"));
-                setUsage();
-            }
-            return(NULL);
-        }
-        if ( !strcmp( sString, "ipol" )) {
-            int myinteger = dODouble(oAssocObject(aaArgs[2]));
-            if ( myinteger < 0 || myinteger > 4 ) {
-                VPWARN(("Only IPOL = 0 to 4 is supported; resetting IPOL to 0.\n"));
-                myinteger = 0;
-            } 
-            if ( GDefaults.iIPOLset > 0 ) {
-                VPWARN(("IPOL has already been set to %i in frcmod/parm.dat.\n",
-                            GDefaults.iIPOL));
-                VP0(("Please change the setting in frcmod/parm.dat.\n"));
-            } else {
-                GDefaults.iIPOL = myinteger;
-            }
-            return(NULL);
-        }
-        if ( !strcmp( sString, "dielectric" )) {
-            if ( iObjectType(oAssocObject(aaArgs[2])) == OSTRINGid ) {
-                sString = sOString(oAssocObject(aaArgs[2]));
-                StringLower( sString );
-                if ( !strcmp( sString, "constant" ) ) {
-                    GDefaults.iDielectricFlag = DIEL_R;
-                } else if ( !strcmp( sString, "distance" ) ) {
-                    GDefaults.iDielectricFlag = DIEL_R2;
-                } else {
-                    VPFATAL(("%s: expected 'distance' or 'constant'\n", sCmd ));
-                    setUsage();
-                }
-            }
-            return(NULL);
-        } 
-        if ( !strcmp( sString, "residueimpropers" )) {
-            if ( iObjectType(oAssocObject(aaArgs[2])) != OSTRINGid ) {
-                VPFATAL(("expected 'true' or 'false'\n"));
-                setUsage();
-                return(NULL);
-            }
-            sString = sOString(oAssocObject(aaArgs[2]));
-            StringLower( sString );
-            if (!strcmp(sString, "true"))
-                GDefaults.iResidueImpropers = 1;
-            else if (!strcmp(sString, "false"))
-                GDefaults.iResidueImpropers = 0;
-            else {
-                VPFATAL(("expected 'true' or 'false'\n"));
-                setUsage();
-            }
-            return(NULL);
-        } 
-        if ( !strcmp( sString, "deleteextrapointangles" )) {
-            if ( iObjectType(oAssocObject(aaArgs[2])) != OSTRINGid ) {
-                VPFATAL(("expected 'true' or 'false'\n"));
-                setUsage();
-                return(NULL);
-            }
-            sString = sOString(oAssocObject(aaArgs[2]));
-            StringLower( sString );
-            if (!strcmp(sString, "true"))
-                GDefaults.iDeleteExtraPointAngles = 1;
-            else if (!strcmp(sString, "false"))
-                GDefaults.iDeleteExtraPointAngles = 0;
-            else {
-                VPFATAL(("expected 'true' or 'false'\n"));
-                setUsage();
-            }
-            return(NULL);
-        } 
-        VPFATAL(( "can't parse %s\n", sString ));
-        setUsage();
-        return(NULL);
-    } 
-
-    if ( iObjectType(oAssocObject(aaArgs[0])) == LISTid ) {
-        DisplayerAccumulateUpdates();
-        llElements = llListLoop((LIST)oAssocObject(aaArgs[0]));
-        while ( (aAssoc = (ASSOC)oListNext(&llElements)) ) {
-            MESSAGE(( "Setting attribute for: %s\n", sAssocName(aAssoc) ));
-            if ( bObjectInClass( oAssocObject(aAssoc), CONTAINERid ) ) {
-                ContainerSetAttribute( (CONTAINER) oAssocObject(aAssoc),
-                        sOString(oAssocObject(aaArgs[1])),
-                        oAssocObject(aaArgs[2]) );
-            } else {
-                VPFATALEXIT(( "%s: Cannot set attribute for %s - not a 'container'\n"
-                        "\ttype %s\n", sCmd, sAssocName(aAssoc),
-                         sObjectType(oAssocObject(aAssoc)) ));
-            }
-        }
-        DisplayerReleaseUpdates();
-        return(NULL);
-    } 
+    /************ process   set <object> <value> ************/
     DisplayerAccumulateUpdates();
-    ContainerSetAttribute( (CONTAINER) oAssocObject(aaArgs[0]),
-                        sOString(oAssocObject(aaArgs[1])),
-                        oAssocObject(aaArgs[2]) );
-    
+    // object is List of objects
+    char *sParam = sOString(oAssocObject(aaArgs[1]));
+    OBJEKT oValue = oAssocObject(aaArgs[2]);
+    if ( iObjectType(oAssocObject(aaArgs[0])) == LISTid ) {
+
+        llElements = llListLoop(LIST_from(oAssocObject(aaArgs[0])));
+        while ( (oObject = oListNext(&llElements)) ) {
+            ASSOC aAssoc=NULL;
+            if (iObjectType(oObject)==ASSOCid) {
+                aAssoc = ASSOC_from(oObject);
+                oObject = oAssocObject(aAssoc);
+                MESSAGE("Setting attribute for: %s\n", sAssocName(aAssoc) );
+            }
+            if ( bObjectInClass( oObject, CONTAINERid ) ) {
+                ContainerSetAttribute( CONTAINER_from(oObject),sParam,oValue);
+            } else {
+                VPFATALEXIT("%s: Cannot set attribute for %s - not a 'container'\n"
+                        "\ttype %s\n", sCmd,
+                        (iObjectType(oObject)==ASSOCid ?  sAssocName(aAssoc) : "object"),
+                         sObjectType(oObject) );
+            }
+        }
+    }
+    // Scalar/single object
+    else {
+        MESSAGE("Setting attribute for: %s\n", sAssocName(oAssocObject(aaArgs[0])) );
+        if ( bObjectInClass( oAssocObject(aaArgs[0]), CONTAINERid ) ) {
+            ContainerSetAttribute( CONTAINER_from( oAssocObject(aaArgs[0])),
+                    sOString(oAssocObject(aaArgs[1])),
+                    oAssocObject(aaArgs[2]) );
+        } else {
+            VPFATALEXIT("%s: Cannot set attribute for %s - not a 'container'\n"
+                    "\ttype %s\n", sCmd, sAssocName(aaArgs[0]),
+                     sObjectType(oAssocObject(aaArgs[0])) );
+        }
+    }
     DisplayerReleaseUpdates();
-    
-    return(NULL);
+    return NULL;
 }
 
 /*
@@ -3135,40 +3132,48 @@ oCmd_setBox( int iArgCount, ASSOC aaArgs[] )
 UNIT    uUnit;
 double  dX, dY, dZ, daBuffer[3];
 int     i;
-BOOL    bUsage;
+bool    bUsage;
 char    *sCmd = "setBox";
-char    *sUsage = "usage:  setBox <unit> vdw|centers [ clearance | <clearance_xyz_list> ]\n";
+char    *sUsage = "usage:  setBox <unit> [vdw|centers [ clearance | <clearance_xyz_list> ]]\n";
 char    *sOpt;
-BOOL    bVdw;
+bool    bVdw;
 
-    if ( iArgCount == 2 ) 
+    if ( iArgCount == 1 )
+        bUsage = !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u" );
+    else if ( iArgCount == 2 )
         bUsage = !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u s" );
-    else 
+    else
         bUsage = !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u s ln" );
 
     if ( bUsage ) {
-        VPFATALDELAYEDEXIT(( sUsage ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("%s",sUsage );
+        return NULL;
     }
 
-    uUnit = (UNIT)oAssocObject(aaArgs[0]);
+    uUnit = UNIT_from(oAssocObject(aaArgs[0]));
+    if (iArgCount == 0) {
+        VP0("setBox: Resetting BOX\n");
+        UnitResetFlags( uUnit, UNITBOXCRYST1);
+        UnitSetUseBox( uUnit, false );
+        return NULL;
+    }
     sOpt = (char *)sOString(oAssocObject(aaArgs[1]));
     if ( !strcmp(sOpt, "vdw")  ) {
-        bVdw = TRUE;
+        bVdw = true;
     } else if ( !strcmp(sOpt, "centers")  ) {
-        bVdw = FALSE;
+        bVdw = false;
     } else {
-        VPFATAL(( "%s: Expected 'vdw' or 'centers' for second argument.\n", sCmd ));
-        VPFATALDELAYEDEXIT(( sUsage ));
-        return(NULL);
+        VPFATAL("%s: Expected 'vdw' or 'centers' for second argument.\n", sCmd );
+        VPFATALDELAYEDEXIT("%s",sUsage );
+        return NULL;
     }
 
     if ( bUnitBoxOct(uUnit) ) {
-        VP0(( " removing previous octbox..\n" ));
+        VP0(" removing previous octbox..\n" );
         UnitResetFlags(uUnit, UNITBOXOCT);
         UnitResetFlags(uUnit, UNITUSEBOUNDINGBOX);
     } else if ( bUnitUseBox( uUnit ) ) {
-        VP0(( " removing previous box..\n" ));
+        VP0(" removing previous box..\n" );
         UnitResetFlags(uUnit, UNITUSEBOUNDINGBOX);
     }
 
@@ -3183,61 +3188,63 @@ BOOL    bVdw;
              *  x,y,z box clearances
              */
             if ( iListSize(oAssocObject(aaArgs[2])) != 3 ) {
-                VPFATAL(( "%s: Expected 3 non-negative floating point numbers"
+                VPFATAL("%s: Expected 3 non-negative floating point numbers"
                         " { x y z } for third argument.\n",
-                        sCmd ));
-                VPFATALDELAYEDEXIT(( sUsage ));
-                return(NULL);
+                        sCmd );
+                VPFATALDELAYEDEXIT("%s",sUsage );
+                return NULL;
             }
-            llNumbers = llListLoop((LIST)oAssocObject(aaArgs[2]));
+            llNumbers = llListLoop(LIST_from(oAssocObject(aaArgs[2])));
             for ( i=0; i<3; i++ ) {
-                ASSOC   aAss = (ASSOC)oListNext(&llNumbers);
+                ASSOC   aAss = ASSOC_from(oListNext(&llNumbers));
                 if ( iObjectType(oAssocObject(aAss)) != ODOUBLEid ) {
-                    VPFATAL(( "%s: Bad value #%d in third argument.\n", sCmd, i ));
-                    VP0(( "%s: Expected 3 non-negative floating point numbers"
+                    VPFATAL("%s: Bad value #%d in third argument.\n", sCmd, i );
+                    VP0("%s: Expected 3 non-negative floating point numbers"
                             " { x y z } for third argument.\n",
-                            sCmd ));
-                    VPFATALDELAYEDEXIT(( sUsage ));
-                    return(NULL);
-                } 
+                            sCmd );
+                    VPFATALDELAYEDEXIT("%s",sUsage );
+                    return NULL;
+                }
                 daBuffer[i] = 2.0 * dODouble(oAssocObject(aAss));
                 if ( daBuffer[i] < 0.0 ) {
-                    VPFATAL(( "%s: Bad value #%d in third argument.\n", sCmd, i ));
-                    VP0(( "%s: Expected 3 non-negative floating point numbers"
+                    VPFATAL("%s: Bad value #%d in third argument.\n", sCmd, i );
+                    VP0("%s: Expected 3 non-negative floating point numbers"
                             " { x y z } for third argument.\n",
-                            sCmd ));
-                    VPFATALDELAYEDEXIT(( sUsage ));
-                    return(NULL);
+                            sCmd );
+                    VPFATALDELAYEDEXIT("%s",sUsage );
+                    return NULL;
                 }
             }
         } else {
             daBuffer[0] = 2.0 * dODouble(oAssocObject(aaArgs[2]));
             if ( daBuffer[0] < 0.0 ) {
-                VPFATAL(( "%s: Bad box clearance.\n", sCmd ));
-                VP0(( "%s: Expected a non-negative floating point number"
+                VPFATAL("%s: Bad box clearance.\n", sCmd );
+                VP0("%s: Expected a non-negative floating point number"
                         " for third argument.\n",
-                        sCmd ));
-                VPFATALDELAYEDEXIT(( sUsage ));
-                return(NULL);
+                        sCmd );
+                VPFATALDELAYEDEXIT("%s",sUsage );
+                return NULL;
             }
             daBuffer[2] = daBuffer[1] = daBuffer[0];
         }
     }
 
     DisplayerAccumulateUpdates();
-    if( GDefaults.nocenter == 0 ){
+    if( GDefaults.bNoCenter == 0 ){
         if (bVdw) {
-            ToolCenterUnitByRadii( uUnit, FALSE );
+            ToolCenterUnitByRadii( uUnit, false );
         } else {
+//XXX This actually centers the box, which is then shifted back at unitio.c
+//    This does not support arbitrary box, it just uses 0,1 interval instead of -1/2,1/2
             VECTOR vOrigin;
             VectorDef( &vOrigin, 0.0, 0.0, 0.0 );
-            ContainerCenterAt( (CONTAINER)uUnit, vOrigin );
+            ContainerCenterAt( CONTAINER_from(uUnit), vOrigin );
             ToolSetUnitBoxByCenters( uUnit );
         }
     }
     DisplayerReleaseUpdates();
 
-    UnitSetUseBox( uUnit, TRUE );
+    UnitSetUseBox( uUnit, true );
     UnitSetBeta( uUnit, 90.0*DEGTORAD );
     UnitGetBox( uUnit, &dX, &dY, &dZ );
     if ( iArgCount == 3 ) {
@@ -3246,105 +3253,91 @@ BOOL    bVdw;
         dZ += daBuffer[2];
         UnitSetBox( uUnit, dX, dY, dZ );
     }
-    VP0(( "Box dimensions:  %f %f %f\n", dX, dY, dZ ));
-    return(NULL);
-}
-int
-PrntOnOff(char* s1, char* s2, char* info, int iswitch, int ALL)
-{
-int l;
-        l = strlen(s1);
-        if ( !strncmp( s1, s2, l) || ALL) {
-                VP0(("%25s :    ", info));
-                if ( iswitch )
-                        VP0(("on/true\n"));
-                else
-                        VP0(("off/false\n"));
-return(1); } else return (0);
-
-}
-int
-PrntOpt(char* s1, char* s2, char* info, char* opt[], int ind, int ALL)
-{
-int l;
-        l = strlen(s1);
-        if ( !strncmp( s1, s2, l) || ALL) {
-                VP0(("%25s :    %s\n", info,opt[ind]));
-return(1); } else return (0);
+    VP0("Box dimensions:  %f %f %f\n", dX, dY, dZ );
+    return NULL;
 }
 
-int
-PrntInt(char* s1, char* s2, char* info, int i, int ALL)
+/*
+ *      oCmd_setCell
+ *
+ *      Author: Juno Krahn (2026)
+ *
+ *      Arguments:
+ *              [0] -   OBJEKT to center/set vdw box.
+ *              [1] - [6] -- full unit cell parameters
+ */
+OBJEKT
+oCmd_setCell( int iArgCount, ASSOC aaArgs[] )
 {
-int l;
-        l = strlen(s1);
-        if ( !strncmp( s1, s2, l) || ALL) {
-                VP0(("%25s :    %i\n", info,i));
-return(1); } else return (0);
-}
+UNIT    uUnit;
+double  dX,dY,dZ,dA,dB,dG;
+bool    bUsage;
+char    *sCmd = "setCell";
+char    *sUsage = "usage:  setCell <unit> [<a> <b> <c> [ <alpha> <beta> <gamma> | <beta> ]]\n";
 
-int
-PrntReal(char* s1, char* s2, char* info, double f, int ALL)
-{
-int l;
-        l = strlen(s1);
-        if ( !strncmp( s1, s2, l) || ALL) {
-                VP0(("%25s :    %lf\n", info,f));
-return(1); } else return (0);
+    if ( iArgCount == 0 )
+        bUsage = !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u" );
+    else if ( iArgCount == 4 )
+        bUsage = !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u n n n" );
+    else if ( iArgCount == 5 )
+        bUsage = !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u n n n n" );
+    else
+        bUsage = !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u n n n n n n" );
+
+    if ( bUsage ) {
+        VPFATALDELAYEDEXIT("%s",sUsage );
+        return NULL;
+    }
+
+    uUnit = UNIT_from(oAssocObject(aaArgs[0]));
+    if (iArgCount == 0) {
+        if (bUnitUseBox( uUnit )) {
+            VP0("setCell: UNIT BOX already active\n");
+        } else if (!bUnitFlagsSet(uUnit, UNITBOXCRYST1)) {
+            VP0("setCell: UNIT Cell was not initialized by CRYST1\n");
+            return NULL;
+        } else {
+            VP0("setCell: Using BOX initialized from PDB CRYST1\n");
+        }
+        UnitGetCell(uUnit,&dX,&dY,&dZ,&dA,&dB,&dG);
+    } else {
+        dX = dODouble(oAssocObject(aaArgs[1]));
+        dY = dODouble(oAssocObject(aaArgs[2]));
+        dZ = dODouble(oAssocObject(aaArgs[3]));
+        dA=dB=dG=90.0;
+        if (iArgCount == 7) {
+           dA = dODouble(oAssocObject(aaArgs[4]));
+           dB = dODouble(oAssocObject(aaArgs[5]));
+           dG = dODouble(oAssocObject(aaArgs[6]));
+        } else if (iArgCount == 5)
+           dB = dODouble(oAssocObject(aaArgs[4]));
+        UnitSetCell(uUnit,dX,dY,dZ, dA * DEGTORAD, dB * DEGTORAD, dG * DEGTORAD);
+    }
+    UnitResetFlags( uUnit, UNITBOXCRYST1);
+    UnitSetUseBox( uUnit, true );
+    VP0("Periodic box: %10.5lf, %10.5lf, %10.5lf\n", dX, dY, dZ );
+    if ( fabs(dA-90.0) > 1e-4 || fabs(dB-90.0) > 1e-4 || fabs(dG-90.0) > 1e-4 ) {
+       VP0("              a=%8.4f, b=%8.4f, g=%8.4f\n", dA, dB, dG );
+    }
+    return NULL;
 }
 
 /*
  * Show default variables
- *      Author: Yong Duan 
+ *      Author: Yong Duan
  *      (adapted from set default)
  */
 OBJEKT
 oCmd_showDefault( int iArgCount, ASSOC aaArgs[] )
 {
-char            *sString;
-char            sStrings[]="all";
-int             ALL, ind, found;
-
-        ALL = 0;
-        found = 0;
-        if ( !iArgCount ) sString = sStrings;
-        else sString = sOString(oAssocObject(aaArgs[0]));
-        StringLower( sString );
-
-        if ( !strcmp(sString, "all") || !strcmp(sString, "*" )) ALL = 1;
-
-        if ( iArgCount) sString = sOString(oAssocObject(aaArgs[0]));
-        StringLower( sString );
-
-        found += PrntOnOff(sString, "pdbwritecharges", "PdbWriteCharges", GDefaults.pdbwritecharges, ALL);
-        found += PrntOnOff(sString, "oldprmtopformat", "OldPrmtopFormat", GDefaults.iOldPrmtopFormat, ALL);
-        found += PrntOnOff(sString, "gibbs", "Gibbs", GDefaults.iGibbs, ALL);
-        found += PrntOnOff(sString, "hybrid36", "Hybrid36", GDefaults.bPdbHybrid36, ALL);
-        found += PrntOnOff(sString, "keep_chainid", "Keep_chainId", GDefaults.bPdbKeepChainId, ALL);
-        found += PrntInt(sString, "pdbreadbiomt", "PdbReadBioMT", GDefaults.iPdbReadBioMT, ALL);
-        found += PrntOnOff(sString, "charmm", "Charmm", GDefaults.iCharmm, ALL);
-        found += PrntOnOff(sString, "flexiblewater", "FlexibleWater", GDefaults.iFlexibleWater, ALL);
-        found += PrntOnOff(sString, "deleteextrapointangles", "DeleteExtraPointAngles", GDefaults.iDeleteExtraPointAngles, ALL);
-        char* s[7]={"Bondi radii","Amber6 modified Bondi radii","Modified Bondi radii","","","","H(N)-modified Bondi radii"};
-        found += PrntOpt(sString, "pbradii", "PB Radii", s,GDefaults.iGBparm, ALL);
-        found += PrntReal(sString, "searchdistance", "SearchDistance", GDefaults.dDSearchDistance, ALL);
-        found += PrntReal(sString, "gridspace", "GridSpace", GDefaults.dGridSpace, ALL);
-        found += PrntReal(sString, "shellextent", "ShellExtent", GDefaults.dShellExtent, ALL);
-        found += PrntReal(sString, "dipole_damp_factor", "Dipole Damping Factor", GDefaults.dDipoleDampFactor, ALL);
-        found += PrntReal(sString, "sceescalefactor", "SCEE 1-4 Scale Factor", GDefaults.dSceeScaleFactor, ALL);
-        found += PrntReal(sString, "scnbscalefactor", "SCNB 1-4 Scale Factor", GDefaults.dScnbScaleFactor, ALL);
-        found += PrntOnOff(sString, "cmap", "CMAP", GDefaults.iCMAP, ALL);
-        found += PrntInt(sString, "ipol", "IPOL", GDefaults.iIPOL, ALL);
-        char* s1[3]={"Constant","Distance","Undefined"};
-        if (GDefaults.iDielectricFlag == DIEL_R ) ind = 0;
-        else if (GDefaults.iDielectricFlag == DIEL_R2 ) ind = 1;
-        else ind = 2;
-        found += PrntOpt(sString, "dielectric", "Dielectric", s1,ind, ALL);
-        found += PrntOnOff(sString, "residueimpropers", "ResidueImpropers", GDefaults.iResidueImpropers, ALL);
-        found += PrntOnOff(sString, "deleteextrapointangles", "DeleteExtraPointAngles", GDefaults.iDeleteExtraPointAngles, ALL);
-        if (!found) {VPWARN(( "can't parse %s\n", sString ));}
-
-    return(NULL);
+char    *sCmd = "showDefault";
+    if (!bCmdGoodArguments( sCmd, iArgCount, aaArgs, (iArgCount == 1) ? "s" : "" )) {
+        VPFATALDELAYEDEXIT("usage:  showDefault [<parameter_name>]\n" );
+        return NULL;
+    }
+    if ( iArgCount == 1 ) PrintDefaultSettings(sOString(oAssocObject(aaArgs[0])));
+    else PrintDefaultSettings(NULL);
+    return NULL;
 }
 
 /*
@@ -3356,6 +3349,21 @@ int             ALL, ind, found;
  *              [0] -   uNIT whose charge should be calculated.
  *
  */
+
+typedef struct {
+    double dFrac;
+    double dCharge;
+    RESIDUE rRes;
+} CHARGERESt;
+
+int qsort_rescharge(const void *a, const void *b) {
+    double dA = ((const CHARGERESt*)a)->dFrac;
+    double dB = ((const CHARGERESt*)b)->dFrac;
+    if (dA < dB) return 1;
+    if (dA > dB) return -1;
+    return 0;
+}
+
 OBJEKT
 oCmd_charge( int iArgCount, ASSOC aaArgs[] )
 {
@@ -3363,18 +3371,41 @@ CONTAINER               cCont;
 double                  dCharge, dPertCharge;
 
     if ( !bCmdGoodArguments( "charge", iArgCount, aaArgs, "umral" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  charge <object>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  charge <object>\n" );
+        return NULL;
     }
 
-    cCont = (CONTAINER)oAssocObject(aaArgs[0]);
+    cCont = CONTAINER_from(oAssocObject(aaArgs[0]));
 
     ContainerTotalCharge( cCont, &dCharge, &dPertCharge );
-    VP0(( "Total unperturbed charge: %10.6lf\n", dCharge ));
+    VP0("Total unperturbed charge: %10.6lf\n", dCharge );
     /*dPertCharge is now the delta of the charge and not the actual perturbed charge*/
-    VP0(( "Total perturbed charge:   %10.6lf\n", (dCharge+dPertCharge) ));
+    VP0("Total perturbed charge:   %10.6lf\n", (dCharge+dPertCharge) );
 
-    return(NULL);
+    int iCount=0, iNumRes = iContainerNumberOfChildren(cCont);
+    CHARGERESt *crResidues = malloc(sizeof(CHARGERESt)*iNumRes);
+    RESIDUE rRes;
+    LOOP lRes = lLoop( OBJEKT_from(cCont), RESIDUES );
+    while ( ( rRes = RESIDUE_from(oNext(&lRes)) ) != NULL ) {
+            double charge=0;
+            ATOM aAtom;
+            FOR_ATOMS_IN_RESIDUE(aAtom,rRes)
+                charge += dAtomCharge(aAtom);
+            crResidues[iCount].dFrac = fabs(charge - round(charge));
+            crResidues[iCount].dCharge = charge;
+            crResidues[iCount++].rRes = rRes;
+    }
+    qsort((void *)crResidues, iNumRes, sizeof(CHARGERESt), qsort_rescharge);
+    if (crResidues[0].dFrac > 0.00005) {
+        VP0("Residues with the largest deviation from unit charge:\n");
+        for (int i=0;i<iNumRes && i<20 && crResidues[i].dFrac > 0.00005;i++) {
+            STRING sDesc;
+            VP1("%15s  Q=%7.3f  dq=%8.4f\n",sContainerDescriptor(CONTAINER_from(crResidues[i].rRes),sDesc),
+                     crResidues[i].dCharge,crResidues[i].dFrac);
+        }
+    }
+    free(crResidues);
+    return NULL;
 }
 
 
@@ -3394,35 +3425,25 @@ OBJEKT
 oCmd_saveAmberParm( int iArgCount, ASSOC aaArgs[] )
 {
 UNIT    uUnit;
-FILE    *fOut;
 char    *sCmd = "saveAmberParm";
 
-    VPTRACEENTER(( "oCmd_saveAmberParm" ));
-    VPTRACEMULTIPLEEXIT(( "oCmd_saveAmberParm" ));
+    VPTRACEENTER("oCmd_saveAmberParm" );
+    VPTRACEMULTIPLEEXIT("oCmd_saveAmberParm" );
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u s s" ) ) {
-        VPFATALDELAYEDEXIT(("usage:  saveAmberParm <unit> <topologyfile> <coordfile> \n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  saveAmberParm <unit> <topologyfile> <coordfile> \n" );
+        return NULL;
     }
-
     if ( iParmLibSize(GplAllParameters) == 0 ) {
-        VPWARN(( "%s: There are no parameter sets loaded\n", sCmd ));
-        return(NULL);
+        VPWARN("%s: There are no parameter sets loaded\n", sCmd );
+        return NULL;
     }
-    uUnit = (UNIT)oAssocObject(aaArgs[0]);
-    fOut = FOPENCOMPLAIN( sOString(oAssocObject(aaArgs[1])), "w" );
-    if ( fOut == NULL ) {
-        VPFATALEXIT(( "%s: Could not open file: %s\n", 
-                sCmd, sOString(oAssocObject(aaArgs[1]))));
-        return(NULL);
-    }
+    uUnit = UNIT_from(oAssocObject(aaArgs[0]));
     TurnOffDisplayerUpdates();
-    // VP0(("sA first is %s\n", sA[0])); // C4TypeDebug
-    UnitSaveAmberParmFile( uUnit, fOut, sOString(oAssocObject(aaArgs[2])),
-                GplAllParameters, FALSE, FALSE, FALSE, sA, sB, daC4Type, iC4count );   //NewT
+    UnitSaveAmberParmFile(uUnit, sOString(oAssocObject(aaArgs[1])), sOString(oAssocObject(aaArgs[2])),
+                GplAllParameters, false, false, false);
     TurnOnDisplayerUpdates();
-    
-    fclose( fOut );
-    return(NULL);
+
+    return NULL;
 }
 
 /*
@@ -3440,36 +3461,27 @@ OBJEKT
 oCmd_saveAmberParmNetCDF( int iArgCount, ASSOC aaArgs[] )
 {
 UNIT    uUnit;
-FILE    *fOut;
 char    *sCmd = "saveAmberParmNetCDF";
-  
-    VPTRACEENTER(( "oCmd_saveAmberParmNetCDF" ));
-    VPTRACEMULTIPLEEXIT(( "oCmd_saveAmberParmNetCDF" ));
+
+    VPTRACEENTER("oCmd_saveAmberParmNetCDF" );
+    VPTRACEMULTIPLEEXIT("oCmd_saveAmberParmNetCDF" );
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u s s" ) ) {
-        VPFATALDELAYEDEXIT(("usage: saveAmberParmNetCDF <unit> <topologyfile>"
-                " <coordfile> \n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage: saveAmberParmNetCDF <unit> <topologyfile>"
+                " <coordfile> \n" );
+        return NULL;
     }
 
     if ( iParmLibSize(GplAllParameters) == 0 ) {
-        VPWARN(( "%s: There are no parameter sets loaded\n", sCmd ));
-        return(NULL);
+        VPWARN("%s: There are no parameter sets loaded\n", sCmd );
+        return NULL;
     }
-    uUnit = (UNIT)oAssocObject(aaArgs[0]);
-    fOut = FOPENCOMPLAIN( sOString(oAssocObject(aaArgs[1])), "w" );
-    if ( fOut == NULL ) {
-        VPFATALEXIT(( "%s: Could not open file: %s\n", 
-                sCmd, sOString(oAssocObject(aaArgs[1]))));
-        return(NULL);
-    }
+    uUnit = UNIT_from(oAssocObject(aaArgs[0]));
     TurnOffDisplayerUpdates();
-    UnitSaveAmberParmFile( uUnit, fOut, sOString(oAssocObject(aaArgs[2])),
-                GplAllParameters, FALSE, FALSE, TRUE, sA, sB, daC4Type, iC4count); //NewT
-    // UnitSaveAmberNetcdf( uUnit, sOString(oAssocObject(aaArgs[2])) );
+    UnitSaveAmberParmFile( uUnit, sOString(oAssocObject(aaArgs[1])), sOString(oAssocObject(aaArgs[2])),
+                GplAllParameters, false, false, true);
     TurnOnDisplayerUpdates();
 
-    fclose( fOut );
-    return(NULL);
+    return NULL;
 }
 
 
@@ -3486,36 +3498,26 @@ OBJEKT
 oCmd_saveAmberParmPol( int iArgCount, ASSOC aaArgs[] )
 {
 UNIT    uUnit;
-FILE    *fOut;
 char    *sCmd = "saveAmberParmPol";
 
-    VPTRACEENTER(( "oCmd_saveAmberParmPol" ));
-    VPTRACEMULTIPLEEXIT(( "oCmd_saveAmberParmPol" ));
+    VPTRACEENTER("oCmd_saveAmberParmPol" );
+    VPTRACEMULTIPLEEXIT("oCmd_saveAmberParmPol" );
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u s s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  %s <unit> <topologyfile> <coordfile>\n",
-                sCmd ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  %s <unit> <topologyfile> <coordfile>\n",
+                sCmd );
+        return NULL;
     }
 
     if ( iParmLibSize(GplAllParameters) == 0 ) {
-        VPWARN(( "%s: There are no parameter sets loaded\n", sCmd ));
-        return(NULL);
+        VPWARN("%s: There are no parameter sets loaded\n", sCmd );
+        return NULL;
     }
-    uUnit = (UNIT)oAssocObject(aaArgs[0]);
-    fOut = FOPENCOMPLAIN( sOString(oAssocObject(aaArgs[1])), "w" );
-    if ( fOut == NULL ) {
-        VPFATALEXIT(( "%s: Could not open file: %s\n", 
-                sCmd, sOString(oAssocObject(aaArgs[1]))));
-        return(NULL);
-    }
-    
+    uUnit = UNIT_from(oAssocObject(aaArgs[0]));
     TurnOffDisplayerUpdates();
-    UnitSaveAmberParmFile( uUnit, fOut, sOString(oAssocObject(aaArgs[2])),
-                GplAllParameters, TRUE, FALSE, FALSE, sA, sB, daC4Type, iC4count);  //NewT
+    UnitSaveAmberParmFile( uUnit, sOString(oAssocObject(aaArgs[1])), sOString(oAssocObject(aaArgs[2])),
+                GplAllParameters, true, false, false);
     TurnOnDisplayerUpdates();
-    
-    fclose( fOut );
-    return(NULL);
+    return NULL;
 }
 
 
@@ -3534,36 +3536,27 @@ OBJEKT
 oCmd_saveAmberParmPert( int iArgCount, ASSOC aaArgs[] )
 {
 UNIT    uUnit;
-FILE    *fOut;
 char    *sCmd = "saveAmberParmPert";
 
-    VPTRACEENTER(( "oCmd_saveAmberParmPert" ));
-    VPTRACEMULTIPLEEXIT(( "oCmd_saveAmberParmPert" ));
+    VPTRACEENTER("oCmd_saveAmberParmPert" );
+    VPTRACEMULTIPLEEXIT("oCmd_saveAmberParmPert" );
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u s s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  %s <unit> <topologyfile> <coordfile>\n",
-                sCmd ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  %s <unit> <topologyfile> <coordfile>\n",
+                sCmd );
+        return NULL;
     }
 
     if ( iParmLibSize(GplAllParameters) == 0 ) {
-        VPWARN(( "%s: There are no parameter sets loaded\n", sCmd ));
-        return(NULL);
+        VPWARN("%s: There are no parameter sets loaded\n", sCmd );
+        return NULL;
     }
-    uUnit = (UNIT)oAssocObject(aaArgs[0]);
-    fOut = FOPENCOMPLAIN( sOString(oAssocObject(aaArgs[1])), "w" );
-    if ( fOut == NULL ) {
-        VPFATALEXIT(( "%s: Could not open file: %s\n", 
-                        sCmd, sOString(oAssocObject(aaArgs[1]))));
-        return(NULL);
-    }
-    
+    uUnit = UNIT_from(oAssocObject(aaArgs[0]));
     TurnOffDisplayerUpdates();
-    UnitSaveAmberParmFile( uUnit, fOut, sOString(oAssocObject(aaArgs[1])),
-                GplAllParameters, FALSE, TRUE, FALSE, sA, sB, daC4Type, iC4count); //NewT
+    UnitSaveAmberParmFile( uUnit, sOString(oAssocObject(aaArgs[1])), sOString(oAssocObject(aaArgs[1])),
+                GplAllParameters, false, true, false);
     TurnOnDisplayerUpdates();
-    
-    fclose( fOut );
-    return(NULL);
+
+    return NULL;
 }
 
 
@@ -3580,36 +3573,26 @@ OBJEKT
 oCmd_saveAmberParmPolPert( int iArgCount, ASSOC aaArgs[] )
 {
 UNIT    uUnit;
-FILE    *fOut;
 char    *sCmd = "saveAmberParmPert";
 
-    VPTRACEENTER(( "oCmd_saveAmberParmPolPert" ));
-    VPTRACEMULTIPLEEXIT(( "oCmd_saveAmberParmPolPert" ));
+    VPTRACEENTER("oCmd_saveAmberParmPolPert" );
+    VPTRACEMULTIPLEEXIT("oCmd_saveAmberParmPolPert" );
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u s s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  %s <unit> <topologyfile> <coordfile>\n",
-                sCmd ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  %s <unit> <topologyfile> <coordfile>\n",
+                sCmd );
+        return NULL;
     }
 
     if ( iParmLibSize(GplAllParameters) == 0 ) {
-        VPWARN(( "%s: There are no parameter sets loaded\n", sCmd ));
-        return(NULL);
+        VPWARN("%s: There are no parameter sets loaded\n", sCmd );
+        return NULL;
     }
-    uUnit = (UNIT)oAssocObject(aaArgs[0]);
-    fOut = FOPENCOMPLAIN( sOString(oAssocObject(aaArgs[1])), "w" );
-    if ( fOut == NULL ) {
-        VPFATALEXIT(( "%s: Could not open file: %s\n", 
-                        sCmd, sOString(oAssocObject(aaArgs[1]))));
-        return(NULL);
-    }
-    
+    uUnit = UNIT_from(oAssocObject(aaArgs[0]));
     TurnOffDisplayerUpdates();
-    UnitSaveAmberParmFile( uUnit, fOut, sOString(oAssocObject(aaArgs[2])),
-                GplAllParameters, TRUE, TRUE, FALSE, sA, sB, daC4Type, iC4count); //NewT
+    UnitSaveAmberParmFile( uUnit, sOString(oAssocObject(aaArgs[1])), sOString(oAssocObject(aaArgs[2])),
+                GplAllParameters, true, true, false);
     TurnOnDisplayerUpdates();
-    
-    fclose( fOut );
-    return(NULL);
+    return NULL;
 }
 
 
@@ -3621,29 +3604,29 @@ UNIT            uUnit;
 FILE            *fOut;
 char            *sCmd = "saveAmberPrep";
 
-    VPTRACEENTER(( "oCmd_saveAmberPrep" ));
-    VPTRACEMULTIPLEEXIT(( "oCmd_saveAmberPrep" ));
+    VPTRACEENTER("oCmd_saveAmberPrep" );
+    VPTRACEMULTIPLEEXIT("oCmd_saveAmberPrep" );
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  saveAmberPrep <unit> <file>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  saveAmberPrep <unit> <file>\n" );
+        return NULL;
     }
 
-    uUnit = (UNIT)oAssocObject(aaArgs[0]);
+    uUnit = UNIT_from(oAssocObject(aaArgs[0]));
 
     fOut = FOPENCOMPLAIN( sOString(oAssocObject(aaArgs[1])), "w" );
     if ( fOut == NULL ) {
-        VPFATALEXIT(( "%s: Could not open file: %s\n", 
-                sCmd, sOString(oAssocObject(aaArgs[1]))));
-        return(NULL);
+        VPFATALEXIT("%s: Could not open file: %s\n",
+                sCmd, sOString(oAssocObject(aaArgs[1])));
+        return NULL;
     }
-    
+
     TurnOffDisplayerUpdates();
     UnitIOSaveAmberPrep( uUnit, fOut );
     TurnOnDisplayerUpdates();
-    
+
     fclose( fOut );
-    VP0(( "  -- Remember to delete unwanted IMPROPER terms!\n" ));
-    return(NULL);
+    VP0("  -- Remember to delete unwanted IMPROPER terms!\n" );
+    return NULL;
 }
 
 
@@ -3661,20 +3644,20 @@ LISTLOOP        llVariables;
 ASSOC           aAssoc;
 
     if ( iArgCount == 0 ) {
-        VP0(( "Clearing all variables\n" ));
+        VP0("Clearing all variables\n" );
         VariablesDestroy();
         VariablesInit();
     } else {
         if ( !bCmdGoodArguments( "clearVariables", iArgCount, aaArgs, "l" ) ) {
-            VPFATALDELAYEDEXIT(( "usage:  clearVariables [LIST]\n" ));
-            return(NULL);
+            VPFATALDELAYEDEXIT("usage:  clearVariables [LIST]\n" );
+            return NULL;
         }
-        llVariables = llListLoop( (LIST)oAssocObject(aaArgs[0]) );
-        while ( (aAssoc = (ASSOC)oListNext(&llVariables)) ) {
+        llVariables = llListLoop( LIST_from(oAssocObject(aaArgs[0])) );
+        while ( (aAssoc = ASSOC_from(oListNext(&llVariables))) ) {
             VariableRemove( sAssocName(aAssoc) );
         }
     }
-    return(NULL);
+    return NULL;
 }
 
 
@@ -3703,24 +3686,24 @@ ASSOC           aAssoc;
 char            *sCmd = "matchVariables";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  <variable> = matchVariables <string>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  <variable> = matchVariables <string>\n" );
+        return NULL;
     }
     dVariables = dVariablesDictionary();
-    lVars = (LIST)oCreate(LISTid);
+    lVars = LIST_from(oCreate(LISTid));
 
     dlEntries = ydlDictionaryLoop(dVariables);
     while ( yPDictionaryNext( dVariables, &dlEntries ) ) {
         if ( bStringMatchPattern( sDictLoopKey(dlEntries),
                                   sOString(oAssocObject(aaArgs[0])) ) ) {
-            aAssoc = (ASSOC)oCreate(ASSOCid);
+            aAssoc = ASSOC_from(oCreate(ASSOCid));
             AssocSetName( aAssoc, sDictLoopKey(dlEntries) );
             AssocSetObject( aAssoc, PDictLoopData(dlEntries) );
-            ListAddToEnd( lVars, (OBJEKT)aAssoc );
+            ListAddToEnd( lVars, OBJEKT_from(aAssoc ));
         }
     }
 
-    return((OBJEKT)lVars);
+    return OBJEKT_from(lVars);
 }
 
 
@@ -3746,7 +3729,7 @@ char            *sCmd = "matchVariables";
  *              [0] -   OBJEKT to edit.
  *      Davids Changes - changed "uz" to "ups" in bCmdGoodArguments call.
  *              Moved and copied the "GrMainResult.oObject = uUnit" to the
- *              first two if statements and added a check and 
+ *              first two if statements and added a check and
  *              GrMainResult.oObject = psParmSet added PARMSET psParmSet
  *              to the local variables.
  */
@@ -3758,53 +3741,53 @@ PARMSET         psParmSet;
 RESIDUE         rRes;
 
     if ( !GbGraphicalEnvironment ) {
-        VPWARN(( "The edit command only works in a graphical environment.\n" ));
-        GrMainResult.iCommand = CNONE;
-        return(NULL);
+        VPWARN("The edit command only works in a graphical environment.\n" );
+        GrMainResult.iCommand = CMD_NONE;
+        return NULL;
     }
     if ( !bCmdGoodArguments( "edit", iArgCount, aaArgs, "ups" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  edit <unit/parmset>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  edit <unit/parmset>\n" );
+        return NULL;
     }
 
-    GrMainResult.iCommand = CEDIT;
+    GrMainResult.iCommand = CMD_EDIT;
     strcpy( GrMainResult.sVariable, sAssocName(aaArgs[0]) );
 
                 /* Check if the UNIT exists, if it doesn't then */
                 /* create a new one with a single RESIDUE in it */
 
-    if ( oAssocObject(aaArgs[0]) == NULL  || 
+    if ( oAssocObject(aaArgs[0]) == NULL  ||
                         iObjectType(oAssocObject(aaArgs[0])) == OSTRINGid ) {
-            VP0(( "Creating a new, empty UNIT \"%s\"\n", 
-                        sOString( oAssocObject(aaArgs[0]))));
-            uUnit = (UNIT)oCreate(UNITid);
-            ContainerSetName( (CONTAINER) uUnit, 
+            VP0("Creating a new, empty UNIT \"%s\"\n",
+                        sOString( oAssocObject(aaArgs[0])));
+            uUnit = UNIT_from(oCreate(UNITid));
+            ContainerSetName( CONTAINER_from( uUnit),
                                 sOString( oAssocObject(aaArgs[0])));
-            rRes  = (RESIDUE)oCreate(RESIDUEid);
-            ContainerSetName( (CONTAINER) rRes, 
+            rRes  = RESIDUE_from(oCreate(RESIDUEid));
+            ContainerSetName( CONTAINER_from( rRes),
                                 sOString(oAssocObject(aaArgs[0])));
-            ContainerAdd( (CONTAINER)uUnit, (OBJEKT)rRes );
-            VariableSet( sOString( oAssocObject(aaArgs[0])), (OBJEKT)uUnit );   /* adds 1 REF */
-            GrMainResult.oObject = (OBJEKT) uUnit;
+            ContainerAdd( CONTAINER_from(uUnit), OBJEKT_from(rRes ));
+            VariableSet( sOString( oAssocObject(aaArgs[0])), OBJEKT_from(uUnit ));   /* adds 1 REF */
+            GrMainResult.oObject = OBJEKT_from( uUnit);
 
     } else if ( iObjectType(oAssocObject(aaArgs[0])) == UNITid ) {
-            uUnit = (UNIT)(oAssocObject(aaArgs[0]));
-            GrMainResult.oObject = (OBJEKT) uUnit;
+            uUnit = UNIT_from(oAssocObject(aaArgs[0]));
+            GrMainResult.oObject = OBJEKT_from( uUnit);
 
     } else if ( iObjectType(oAssocObject(aaArgs[0])) == PARMSETid) {
-            psParmSet = (PARMSET)(oAssocObject(aaArgs[0]));    
-            GrMainResult.oObject = (OBJEKT) psParmSet;
+            psParmSet = PARMSET_from(oAssocObject(aaArgs[0]));
+            GrMainResult.oObject = OBJEKT_from( psParmSet);
 
     } else {
-            VPWARN(( "Can't edit type %s\n", 
-                                sObjectType(oAssocObject(aaArgs[0])) ));
-            GrMainResult.iCommand = CNONE;
+            VPWARN("Can't edit type %s\n",
+                                sObjectType(oAssocObject(aaArgs[0])) );
+            GrMainResult.iCommand = CMD_NONE;
     }
 
-    return(NULL);
+    return NULL;
 }
 
-        
+
 
 
 /*
@@ -3824,23 +3807,65 @@ oCmd_alignAxes( int iArgCount, ASSOC aaArgs[] )
 {
 
     if ( !bCmdGoodArguments( "alignAxes", iArgCount, aaArgs, "u" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  alignAxes <unit>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  alignAxes <unit>\n" );
+        return NULL;
     }
 
     DisplayerAccumulateUpdates();
-    
-    ToolOrientPrincipleAxisAlongCoordinateAxis( (UNIT)oAssocObject(aaArgs[0]) );
+
+    ToolOrientPrincipleAxisAlongCoordinateAxis( UNIT_from(oAssocObject(aaArgs[0]) ));
 
                 /* Instruct the graphics system to reset the viewing */
                 /* matrices of the UNIT */
 
     DisplayerReleaseUpdates();
-    
-    return(NULL);
+
+    return NULL;
 }
 
+OBJEKT
+oCmd_resequence( int iArgCount, ASSOC aaArgs[] )
+{
+OBJEKT oUnit, oResidue, oAtom;
+int iResidue, iAtom, iNonResidue=0, iNonAtom=0, iAllAtoms=0;
+STRING sResidue, sAtom;
+char *sUnit;
 
+    if ( !bCmdGoodArguments( "resequence", iArgCount, aaArgs, "u" ) ) {
+        VPFATALDELAYEDEXIT("usage:  resequence <unit>\n" );
+        return NULL;
+    }
+    oUnit = oAssocObject(aaArgs[0]);
+    sUnit = sAssocName(aaArgs[0]);
+
+    iResidue=0;
+    LOOPOVERALL(oUnit,DIRECTCONTENTSBYSEQNUM,oResidue,lResidues) {
+        ContainerSetSequence(oResidue,++iResidue);
+        if (iObjectType(oResidue)!=RESIDUEid) {
+            VPWARN("UNIT %s contains a non-RESIDUE member %s\n",
+                    sUnit, sContainerFullDescriptor((CONTAINER)oResidue, sResidue));
+            continue;
+        }
+        iAtom=0;
+        LOOPOVERALL(oResidue,DIRECTCONTENTSBYSEQNUM,oAtom,lAtoms) {
+            ContainerSetSequence(oAtom,++iAtom);
+            if (iObjectType(oAtom)!=ATOMid) {
+                VPWARN("RESIDUE %s contains a non-ATOM member %s\n",
+                        sContainerFullDescriptor((CONTAINER)oResidue, sResidue),
+                        sContainerFullDescriptor((CONTAINER)oAtom, sAtom));
+            }
+        }
+        ContainerSetNextChildsSequence(oResidue,iAtom+1);
+        iAllAtoms += iAtom;
+    }
+    ContainerSetNextChildsSequence(oUnit,iResidue+1);
+    VP0("Unit %s contains %d residues and %d atoms\n", sUnit, iResidue, iAllAtoms);
+    if (iNonResidue || iNonAtom)
+        VP0("Unit contains %d non-residues, with residues containing %d non-atoms\n"
+            "Contents of unexpected objects were not renumbered.\n",
+            sUnit, iNonResidue, iNonAtom);
+    return NULL;
+}
 
 
 
@@ -3849,7 +3874,7 @@ oCmd_alignAxes( int iArgCount, ASSOC aaArgs[] )
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      This command sets the ATOMSELECTED flag of atoms 
+ *      This command sets the ATOMSELECTED flag of atoms
  *      within the OBJEKT
  *
  *      Arguments:
@@ -3864,19 +3889,76 @@ LOOP            lAtoms;
 ATOM            aAtom;
 
     if ( !bCmdGoodArguments( "select", iArgCount, aaArgs, "umral" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  select <object>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  select <object>\n" );
+        return NULL;
     }
 
     DisplayerAccumulateUpdates();
-    
+
     oOver = oAssocObject(aaArgs[0]);
     lAtoms = lLoop( oOver, ATOMS );
-    while ( (aAtom = (ATOM)oNext(&lAtoms)) ) {
+    while ( (aAtom = ATOM_from(oNext(&lAtoms)))) {
         AtomSetFlags( aAtom, ATOMSELECTED );
     }
     DisplayerReleaseUpdates();
-    return(NULL);
+    return NULL;
+}
+
+OBJEKT
+oCmd_selectMask( int iArgCount, ASSOC aaArgs[] )
+{
+    if ( !bCmdGoodArguments( "selectMask", iArgCount, aaArgs, "u s" ) ) {
+        VPFATALDELAYEDEXIT("usage:  selectMask <unit> <string>\n" );
+        return NULL;
+    }
+    VARARRAY vaAtoms = vaAtomMaskSelect(
+                             UNIT_from(oAssocObject(aaArgs[0])),
+                             sOString(oAssocObject(aaArgs[1])));
+    ATOM *aPAtom = PVAI( vaAtoms, ATOM, 0 );
+    int iNumAtoms = iVarArrayElementCount(vaAtoms);
+    int iSet = 0;
+    for (int i=0; i<iNumAtoms; i++, aPAtom++) {
+        if (!bAtomFlagsSet( *aPAtom, ATOMSELECTED )) {
+           iSet++;
+           AtomSetFlags( *aPAtom, ATOMSELECTED );
+        }
+        if (iVerbosity()>2) {
+            STRING sTemp;
+            VP0("%d) %s\n",i, sContainerFullDescriptor(&(*aPAtom)->cHeader,sTemp));
+        }
+    }
+    VP0("%d atoms match Atom Mask; %d atoms added to selected status\n",iNumAtoms, iSet);
+    VarArrayDestroy(&vaAtoms);
+    return NULL;
+}
+
+OBJEKT
+oCmd_deSelectMask( int iArgCount, ASSOC aaArgs[] )
+{
+    if ( !bCmdGoodArguments( "deSelectMask", iArgCount, aaArgs, "u s" ) ) {
+        VPFATALDELAYEDEXIT("usage:  deSelectMask <unit> <string>\n" );
+        return NULL;
+    }
+    UNIT uUnit = UNIT_from(oAssocObject(aaArgs[0]));
+    SELNODE selNode = selParseAtomMask(sOString(oAssocObject(aaArgs[1])));
+    VARARRAY vaAtoms = vaUnitEvalSelection(selNode, uUnit);
+    SelFree(selNode);
+    ATOM *aPAtom = PVAI( vaAtoms, ATOM, 0 );
+    int iNumAtoms = iVarArrayElementCount(vaAtoms);
+    int iReset = 0;
+    for (int i=0; i<iNumAtoms; i++, aPAtom++) {
+        if (bAtomFlagsSet( *aPAtom, ATOMSELECTED )) {
+           iReset++;
+           AtomResetFlags( *aPAtom, ATOMSELECTED );
+        }
+        if (iVerbosity()>2) {
+            STRING sTemp;
+            VP0("%d) %s\n",i, sContainerFullDescriptor(&(*aPAtom)->cHeader,sTemp));
+        }
+    }
+    VP0("%d atoms match Atom Mask; %d atoms removed from selected status\n",iNumAtoms, iReset);
+    VarArrayDestroy(&vaAtoms);
+    return NULL;
 }
 
 /*
@@ -3893,25 +3975,67 @@ ATOM            aAtom;
 double          dScale;
 
     if ( !bCmdGoodArguments( "scaleCharges", iArgCount, aaArgs, "umral n" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  scaleCharges <object> <scale_factor>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  scaleCharges <object> <scale_factor>\n" );
+        return NULL;
     }
 
     dScale = dODouble(oAssocObject(aaArgs[1]));
     if ( dScale <= 0.0 ) {
-        VPFATAL(( "scaleCharges: scale_factor must be > 0\n" ));
-        VPFATALDELAYEDEXIT(( "usage:  scaleCharges <object> <scale_factor>\n" ));
-        return(NULL);
+        VPFATAL("scaleCharges: scale_factor must be > 0\n" );
+        VPFATALDELAYEDEXIT("usage:  scaleCharges <object> <scale_factor>\n" );
+        return NULL;
     }
 
     oOver = oAssocObject(aaArgs[0]);
     lAtoms = lLoop( oOver, ATOMS );
-    while ( (aAtom = (ATOM)oNext(&lAtoms)) ) {
+    while ( (aAtom = ATOM_from(oNext(&lAtoms)))) {
         /* HACK - resetting charge without marking for update */
         dAtomCharge( aAtom ) *= dScale;
+#ifdef ENABLE_PERT
         dAtomPertCharge( aAtom ) *= dScale;
+#endif
     }
-    return(NULL);
+    return NULL;
+}
+
+/*
+ *      oCmd_scaleCharges
+ *
+ *      scale charges; useful for polar setup
+ */
+OBJEKT
+oCmd_scaleCoor( int iArgCount, ASSOC aaArgs[] )
+{
+OBJEKT          oOver;
+LOOP            lAtoms;
+ATOM            aAtom;
+double          dScale;
+
+    if ( !bCmdGoodArguments( "scaleCoor", iArgCount, aaArgs, "umral n" ) ) {
+        VPFATALDELAYEDEXIT("usage:  scaleObject <object> <scale_factor>\n" );
+        return NULL;
+    }
+
+    oOver = oAssocObject(aaArgs[0]);
+    dScale = dODouble(oAssocObject(aaArgs[1]));
+
+    if ( iObjectType(oOver) == UNITid ) {
+        UNIT uUnit = UNIT_from(oOver);
+        uUnit->dXWidth *= dScale;
+        uUnit->dYWidth *= dScale;
+        uUnit->dZWidth *= dScale;
+    }
+
+    lAtoms = lLoop( oOver, ATOMS );
+    while ( (aAtom = ATOM_from(oNext(&lAtoms)))) {
+        VECTOR vNewPosition = {
+            aAtom->vPosition.dX * dScale,
+            aAtom->vPosition.dY * dScale,
+            aAtom->vPosition.dZ * dScale
+        };
+        AtomSetPosition(aAtom, vNewPosition);
+    }
+    return NULL;
 }
 
 
@@ -3920,7 +4044,7 @@ double          dScale;
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      This command resets the ATOMSELECTED flag of atoms 
+ *      This command resets the ATOMSELECTED flag of atoms
  *      within the OBJEKT
  *
  *      Arguments:
@@ -3935,21 +4059,21 @@ LOOP            lAtoms;
 ATOM            aAtom;
 
     if ( !bCmdGoodArguments( "deSelect", iArgCount, aaArgs, "umral" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  deSelect <object>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  deSelect <object>\n" );
+        return NULL;
     }
 
     DisplayerAccumulateUpdates();
-    
+
     oOver = oAssocObject(aaArgs[0]);
     lAtoms = lLoop( oOver, ATOMS );
-    while ( (aAtom = (ATOM)oNext(&lAtoms)) ) {
+    while ( (aAtom = ATOM_from(oNext(&lAtoms)))) {
         AtomResetFlags( aAtom, ATOMSELECTED );
     }
-    
+
     DisplayerReleaseUpdates();
-    
-    return(NULL);
+
+    return NULL;
 }
 
 
@@ -3981,20 +4105,20 @@ RESTRAINT       rRest;
 char            *sCmd = "restrainBond";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u a a n n" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  restrainBond <unit> <a> <b> <force> <length>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  restrainBond <unit> <a> <b> <force> <length>\n" );
+        return NULL;
     }
 
-    uUnit  = (UNIT)oAssocObject(aaArgs[0]);
+    uUnit  = UNIT_from(oAssocObject(aaArgs[0]));
     for ( i=0; i<ATOMSINBOND; i++ )
-        aaAtoms[i] = (ATOM)oAssocObject(aaArgs[1+i]);
+        aaAtoms[i] = ATOM_from(oAssocObject(aaArgs[1+i]));
     dKr    = dODouble(oAssocObject(aaArgs[3]));
     dR0    = dODouble(oAssocObject(aaArgs[4]));
 
     for ( i=0; i<ATOMSINBOND; i++ ) {
-        if ( !bContainerContainedBy( (CONTAINER)aaAtoms[i], (CONTAINER)uUnit ) ) {
-            VPFATALEXIT(( "%s: Atom#%d is not part of the UNIT\n", sCmd, i+1 ));
-            return(NULL);
+        if ( !bContainerContainedBy( CONTAINER_from(aaAtoms[i]), CONTAINER_from(uUnit )) ) {
+            VPFATALEXIT("%s: Atom#%d is not part of the UNIT\n", sCmd, i+1 );
+            return NULL;
         }
     }
 
@@ -4004,7 +4128,7 @@ char            *sCmd = "restrainBond";
     RestraintBondSet( rRest, aaAtoms[0], aaAtoms[1], dKr, dR0 );
     UnitAddRestraint( uUnit, rRest );
 
-    return(NULL);
+    return NULL;
 }
 
 
@@ -4038,20 +4162,20 @@ RESTRAINT       rRest;
 char            *sCmd = "restrainAngle";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u a a a n n" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  restrainAngle <unit> <a> <b> <c> <force> <length>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  restrainAngle <unit> <a> <b> <c> <force> <length>\n" );
+        return NULL;
     }
 
-    uUnit  = (UNIT)oAssocObject(aaArgs[0]);
+    uUnit  = UNIT_from(oAssocObject(aaArgs[0]));
     for ( i=0; i<ATOMSINANGLE; i++ )
-        aaAtoms[i] = (ATOM)oAssocObject(aaArgs[1+i]);
+        aaAtoms[i] = ATOM_from(oAssocObject(aaArgs[1+i]));
     dKt    = dODouble(oAssocObject(aaArgs[4]));
     dT0    = DEGTORAD * dODouble(oAssocObject(aaArgs[5]));
 
     for ( i=0; i<ATOMSINANGLE; i++ ) {
-        if ( !bContainerContainedBy( (CONTAINER)aaAtoms[i], (CONTAINER)uUnit ) ) {
-            VPFATALEXIT(( "%s: Atom#%d is not part of the UNIT\n", sCmd, i+1 ));
-            return(NULL);
+        if ( !bContainerContainedBy( CONTAINER_from(aaAtoms[i]), CONTAINER_from(uUnit )) ) {
+            VPFATALEXIT("%s: Atom#%d is not part of the UNIT\n", sCmd, i+1 );
+            return NULL;
         }
     }
 
@@ -4061,7 +4185,7 @@ char            *sCmd = "restrainAngle";
     RestraintAngleSet( rRest, aaAtoms[0], aaAtoms[1], aaAtoms[2], dKt, dT0 );
     UnitAddRestraint( uUnit, rRest );
 
-    return(NULL);
+    return NULL;
 }
 
 
@@ -4097,22 +4221,21 @@ RESTRAINT       rRest;
 char            *sCmd = "restrainTorsion";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u a a a a n n n" ) ) {
-        VPFATALDELAYEDEXIT(( 
-         "usage:  restrainTorsion <unit> <a> <b> <c> <d> <force> <length>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  restrainTorsion <unit> <a> <b> <c> <d> <force> <length>\n" );
+        return NULL;
     }
 
-    uUnit  = (UNIT)oAssocObject(aaArgs[0]);
+    uUnit  = UNIT_from(oAssocObject(aaArgs[0]));
     for ( i=0; i<ATOMSINTORSION; i++ )
-        aaAtoms[i] = (ATOM)oAssocObject(aaArgs[1+i]);
+        aaAtoms[i] = ATOM_from(oAssocObject(aaArgs[1+i]));
     dKp    = dODouble(oAssocObject(aaArgs[5]));
     dP0    = DEGTORAD * dODouble(oAssocObject(aaArgs[6]));
     dN     = dODouble(oAssocObject(aaArgs[7]));
 
     for ( i=0; i<ATOMSINTORSION; i++ ) {
-        if ( !bContainerContainedBy( (CONTAINER)aaAtoms[i], (CONTAINER)uUnit ) ) {
-            VPFATALEXIT(( "%s: Atom#%d is not part of the UNIT\n", sCmd, i+1 ));
-            return(NULL);
+        if ( !bContainerContainedBy( CONTAINER_from(aaAtoms[i]), CONTAINER_from(uUnit )) ) {
+            VPFATALEXIT("%s: Atom#%d is not part of the UNIT\n", sCmd, i+1 );
+            return NULL;
         }
     }
 
@@ -4123,8 +4246,78 @@ char            *sCmd = "restrainTorsion";
                          dKp, dP0, dN );
     UnitAddRestraint( uUnit, rRest );
 
-    return(NULL);
+    return NULL;
 }
+
+
+
+/*
+ *      oCmd_delete
+ *
+ *      Author: Juno Krahn (2026)
+ *
+ *      Delete an object
+ */
+static void
+DeleteObject(OBJEKT oObject) {
+OBJEKT oParent, oElement;
+LISTLOOP llElements;
+
+    switch (iObjectType(oObject)) {
+    case RESIDUEid:
+    case ATOMid:
+        oParent = OBJEKT_from(cContainerWithin(oObject));
+        REF( oParent );  /* hold reference until transferred */
+        if ( !bContainerRemove( CONTAINER_from(oParent), oObject ) ) {
+            VPFATALEXIT("Could not remove %s\n", sContainerName(oObject) );
+        }
+        DEREF( oParent ); /* release our refernece */
+        break;
+    case LISTid:
+        llElements = llListLoop(LIST_from(oObject));
+        while ( (oElement=oListNext(&llElements)) ) {
+            ASSOC aAssoc = NULL;
+            if (iObjectType(oElement)==ASSOCid) {
+                aAssoc = ASSOC_from(oElement);
+                oElement = oAssocObject(aAssoc);
+            }
+            if ( !bObjectInClass( oElement, CONTAINERid ) ) {
+                VPFATALEXIT("Cannot delete %s - not a 'container'\n"
+                        "\ttype %s\n",
+                         (iObjectType(oElement)==ASSOCid ? sAssocName(aAssoc) : "object"),
+                         sObjectType(oElement) );
+                continue;
+            }
+            oParent = OBJEKT_from(cContainerWithin(oElement));
+            REF( oParent );  /* hold reference until transferred */
+            if ( !bContainerRemove( CONTAINER_from(oParent), oElement ) ) {
+                VPFATALEXIT("Could not remove %s\n", sContainerName(oObject) );
+            }
+            DEREF( oParent ); /* release our refernece */
+        }
+        break;
+    default:
+        VPFATAL("Cannot remove object of type '%c'\n",iObjectType(oObject));
+    }
+}
+
+OBJEKT
+oCmd_delete( int iArgCount, ASSOC aaArgs[] )
+{
+
+    if ( !bCmdGoodArguments( "delete", iArgCount, aaArgs, "ural" ) ) {
+      VPFATALDELAYEDEXIT("usage:  delete <unit/residue/atom/list>\n" );
+      return NULL;
+    }
+    OBJEKT oObject = oAssocObject(aaArgs[0]);
+    if (iObjectType(oObject)==UNITid)
+        VariableRemove( sAssocName(aaArgs[0]) );
+    else
+        DeleteObject(oObject);
+
+    return NULL;
+}
+
 
 
 
@@ -4143,38 +4336,38 @@ int             i, iAtomCount;
 UNIT            uUnit;
 ATOM            aaAtoms[4];
 RESTRAINT       rRest;
-BOOL            bGotOne;
-BOOL            bFound;
+bool            bGotOne;
+bool            bFound;
 char            *sCmd = "deleteRestraint";
 
     if ( iArgCount == 3 ) {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u a a" ) ) {
-          VPFATALDELAYEDEXIT(( "usage:  deleteRestraint <unit> <a> <b> [<c> <d>]\n" ));
-          return(NULL);
+          VPFATALDELAYEDEXIT("usage:  deleteRestraint <unit> <a> <b> [<c> <d>]\n" );
+          return NULL;
         }
         iAtomCount = 2;
     } else if ( iArgCount == 4 ) {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u a a a" ) ) {
-          VPFATALDELAYEDEXIT(( "usage:  deleteRestraint <unit> <a> <b> [<c> <d>]\n" ));
-          return(NULL);
+          VPFATALDELAYEDEXIT("usage:  deleteRestraint <unit> <a> <b> [<c> <d>]\n" );
+          return NULL;
         }
         iAtomCount = 3;
     } else {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u a a a a" ) ) {
-          VPFATALDELAYEDEXIT(( "usage:  deleteRestraint <unit> <a> <b> [<c> <d>]\n" ));
-          return(NULL);
+          VPFATALDELAYEDEXIT("usage:  deleteRestraint <unit> <a> <b> [<c> <d>]\n" );
+          return NULL;
         }
         iAtomCount = 4;
     }
 
         /* Get the UNIT and the ATOMs that form the RESTRAINT */
-    uUnit  = (UNIT)oAssocObject(aaArgs[0]);
+    uUnit  = UNIT_from(oAssocObject(aaArgs[0]));
     for ( i=0; i<iArgCount-1; i++ )
-        aaAtoms[i] = (ATOM)oAssocObject(aaArgs[1+i]);
+        aaAtoms[i] = ATOM_from(oAssocObject(aaArgs[1+i]));
 
                 /* Now loop through all the RESTRAINTs and find */
                 /* the one the user specified */
-    bGotOne = FALSE;
+    bGotOne = false;
     UnitLoopRestraints( uUnit );
     while ( (rRest = rUnitNextRestraint(uUnit)) ) {
         switch ( iRestraintType(rRest) ) {
@@ -4182,7 +4375,7 @@ char            *sCmd = "deleteRestraint";
                 if ( iAtomCount == 2 ) {
                     if ( bRestraintBondMatchAtoms( rRest, aaAtoms[0],
                                                    aaAtoms[1] ) ) {
-                        bGotOne = TRUE;
+                        bGotOne = true;
                         goto DONE;
                     }
                 }
@@ -4191,7 +4384,7 @@ char            *sCmd = "deleteRestraint";
                 if ( iAtomCount == 3 ) {
                     if ( bRestraintAngleMatchAtoms( rRest, aaAtoms[0],
                                                     aaAtoms[1], aaAtoms[2] )){
-                        bGotOne = TRUE;
+                        bGotOne = true;
                         goto DONE;
                     }
                 }
@@ -4201,25 +4394,25 @@ char            *sCmd = "deleteRestraint";
                     if ( bRestraintTorsionMatchAtoms( rRest, aaAtoms[0],
                                                 aaAtoms[1], aaAtoms[2],
                                                 aaAtoms[3] ) ) {
-                        bGotOne = TRUE;
+                        bGotOne = true;
                         goto DONE;
                     }
                 }
                 break;
             default:
-                DFATAL(( "%s: Illegal RESTRAINT!\n", sCmd ));
+                DFATAL("%s: Invalid RESTRAINT!\n", sCmd );
         }
     }
 
 DONE:
     if ( !bGotOne ) {
-        VPFATALEXIT(( "%s: No such restraint could be found.\n", sCmd ));
+        VPFATALEXIT("%s: No such restraint could be found.\n", sCmd );
     } else {
-        VP1(( "Removing restraint.\n" ));
+        VP1("Removing restraint.\n" );
         bFound = bUnitRemoveRestraint( uUnit, rRest );
-        VP1(( "Restraint was removed = %i \n", bFound ));
+        VP1("Restraint was removed = %i \n", bFound );
     }
-    return(NULL);
+    return NULL;
 }
 
 
@@ -4259,61 +4452,61 @@ LOOP            lAtoms, lSpanning;
 UNIT            uUnit;
 ASSOC           aInternal, aOne;
 LISTLOOP        llInternals;
-BOOL            bSkipSubList;
+bool            bSkipSubList;
 LIST            lOne;
 char            *sCmd = "impose";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u l l" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  %s <unit> <residueseqlist> <internalslistlist>\n",
-                        sCmd ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  %s <unit> <residueseqlist> <internalslistlist>\n",
+                        sCmd );
+        return NULL;
     }
 
     DisplayerAccumulateUpdates();
- 
+
         /* Build the INTERNALs */
 
-    uUnit = (UNIT)oAssocObject( aaArgs[0] );
-    lAtoms = lLoop( (OBJEKT)uUnit, ATOMS );
+    uUnit = UNIT_from(oAssocObject( aaArgs[0] ));
+    lAtoms = lLoop( OBJEKT_from(uUnit), ATOMS );
     BuildInternalsUsingFlags( &lAtoms, 0, 0, 0, ATOMPOSITIONKNOWN );
 
         /* First get a list of RESIDUEs using oCmd_Residues */
 
-    lResidues = lToolListOfResidues( uUnit, (LIST)oAssocObject(aaArgs[1]) );
+    lResidues = lToolListOfResidues( uUnit, LIST_from(oAssocObject(aaArgs[1])) );
 
         /* Now apply the INTERNALs to each of the RESIDUEs in turn */
 
     llResidues = llListLoop(lResidues);
-    while ( (rRes = (RESIDUE)oListNext(&llResidues)) ) {
+    while ( (rRes = RESIDUE_from(oListNext(&llResidues))) ) {
 
                 /* Loop over all the sub-lists */
 
-        lInternals = (LIST)oAssocObject(aaArgs[2]);
+        lInternals = LIST_from(oAssocObject(aaArgs[2]));
         llInternals = llListLoop(lInternals);
-        while ( (aInternal = (ASSOC)oListNext(&llInternals)) ) {
+        while ( (aInternal = ASSOC_from(oListNext(&llInternals))) ) {
 
             if ( iObjectType(oAssocObject(aInternal)) != LISTid ) {
-                VPFATALEXIT(( "%s: Invalid internal list in internalslistlist !\n"
+                VPFATALEXIT("%s: Invalid internal list in internalslistlist !\n"
                       "        Note that argument #3 is a list of lists.\n"
                       "        Here is an example:\n"
                       "        impose x {167 168} { { \"CH3\" $C $N $CA 180.0"
                       " } }\n",
-                      sCmd ));
+                      sCmd );
                 continue;
             }
 
                         /* Copy what is in the sub-list into an array */
 
-            bSkipSubList = FALSE;
+            bSkipSubList = false;
             iObjekts = 0;
-            lOne = (LIST)oAssocObject(aInternal);
+            lOne = LIST_from(oAssocObject(aInternal));
             llOne = llListLoop(lOne);
-            while( (aOne = (ASSOC)oListNext(&llOne)) ) {
-                oOne = (OBJEKT)oAssocObject(aOne);
+            while( (aOne = ASSOC_from(oListNext(&llOne))) ) {
+                oOne = OBJEKT_from(oAssocObject(aOne));
                 oaIntObjekts[iObjekts++] = oOne;
                 if ( iObjekts > MAXOBJEKTSININTERNALLIST ) {
-                    VPFATALEXIT(( "%s: Too many lists in argument #3\n", sCmd ));
-                    bSkipSubList = TRUE;
+                    VPFATALEXIT("%s: Too many lists in argument #3\n", sCmd );
+                    bSkipSubList = true;
                     break;
                 }
             }
@@ -4323,25 +4516,25 @@ char            *sCmd = "impose";
                         /* Now apply the INTERNAL onto the RESIDUE */
             iStart = 0;
             if ( iObjectType(oaIntObjekts[0]) == ODOUBLEid ) iStart = 1;
-        
+
             switch ( iObjekts - iStart ) {
                         /* Do a bond INTERNAL */
                 case 3:
-                    MESSAGE(( "Imposing a bond INTERNAL\n" ));
+                    MESSAGE("Imposing a bond INTERNAL\n" );
                     if ( iObjectType(oaIntObjekts[iStart+0]) != OSTRINGid ||
                          iObjectType(oaIntObjekts[iStart+1]) != OSTRINGid ||
                          iObjectType(oaIntObjekts[iStart+2]) != ODOUBLEid ) {
-                        VPFATALEXIT(( "%s: Illegal bond internal definition\n",
-                                sCmd ));
+                        VPFATALEXIT("%s: Invalid bond internal definition\n",
+                                sCmd );
                     } else {
                         if ( iStart == 1 ) {
-                           rResModify = rResidueConnected( rRes, 
+                           rResModify = rResidueConnected( rRes,
                                         (int)dODouble(oaIntObjekts[0]) );
                         } else rResModify = rRes;
-                        MESSAGE(( "Imposing on Residue: %s:%d\n",
-                                sContainerName((CONTAINER) rResModify),
-                                iContainerSequence((CONTAINER) rResModify) ));
-                        bBuildChangeInternalBond( (CONTAINER) rResModify,
+                        MESSAGE("Imposing on Residue: %s:%d\n",
+                                sContainerName(CONTAINER_from( rResModify)),
+                                iContainerSequence(CONTAINER_from( rResModify)) );
+                        bBuildChangeInternalBond( CONTAINER_from( rResModify),
                                 sOString(oaIntObjekts[iStart+0]),
                                 sOString(oaIntObjekts[iStart+1]),
                                 dODouble(oaIntObjekts[iStart+2]) );
@@ -4350,22 +4543,22 @@ char            *sCmd = "impose";
 
                         /* Do an angle INTERNAL */
                 case 4:
-                    MESSAGE(( "Imposing an angle INTERNAL\n" ));
+                    MESSAGE("Imposing an angle INTERNAL\n" );
                     if ( iObjectType(oaIntObjekts[iStart+0]) != OSTRINGid ||
                          iObjectType(oaIntObjekts[iStart+1]) != OSTRINGid ||
                          iObjectType(oaIntObjekts[iStart+2]) != OSTRINGid ||
                          iObjectType(oaIntObjekts[iStart+3]) != ODOUBLEid ) {
-                        VPFATALEXIT(( "%s: Illegal angle internal definition\n",
-                                sCmd ));
+                        VPFATALEXIT("%s: Invalid angle internal definition\n",
+                                sCmd );
                     } else {
                         if ( iStart == 1 ) {
-                           rResModify = rResidueConnected( rRes, 
+                           rResModify = rResidueConnected( rRes,
                                         (int)dODouble(oaIntObjekts[0]) );
                         } else rResModify = rRes;
-                        MESSAGE(( "Imposing on Residue: %s:%d\n",
-                                sContainerName((CONTAINER) rResModify),
-                                iContainerSequence((CONTAINER) rResModify) ));
-                        bBuildChangeInternalAngle( (CONTAINER) rResModify,
+                        MESSAGE("Imposing on Residue: %s:%d\n",
+                                sContainerName(CONTAINER_from( rResModify)),
+                                iContainerSequence(CONTAINER_from( rResModify)) );
+                        bBuildChangeInternalAngle( CONTAINER_from( rResModify),
                                 sOString(oaIntObjekts[iStart+0]),
                                 sOString(oaIntObjekts[iStart+1]),
                                 sOString(oaIntObjekts[iStart+2]),
@@ -4375,23 +4568,23 @@ char            *sCmd = "impose";
 
                         /* Do a torsion INTERNAL */
                 case 5:
-                    MESSAGE(( "Imposing a torsion INTERNAL\n" ));
+                    MESSAGE("Imposing a torsion INTERNAL\n" );
                     if ( iObjectType(oaIntObjekts[iStart+0]) != OSTRINGid ||
                          iObjectType(oaIntObjekts[iStart+1]) != OSTRINGid ||
                          iObjectType(oaIntObjekts[iStart+2]) != OSTRINGid ||
                          iObjectType(oaIntObjekts[iStart+3]) != OSTRINGid ||
                          iObjectType(oaIntObjekts[iStart+4]) != ODOUBLEid ) {
-                        VPFATALEXIT(( "%s: Illegal angle internal definition\n",
-                                sCmd ));
+                        VPFATALEXIT("%s: Invalid angle internal definition\n",
+                                sCmd );
                     } else {
                         if ( iStart == 1 ) {
-                           rResModify = rResidueConnected( rRes, 
+                           rResModify = rResidueConnected( rRes,
                                         (int)dODouble(oaIntObjekts[0]) );
                         } else rResModify = rRes;
-                        MESSAGE(( "Imposing on Residue: %s:%d\n",
-                                sContainerName((CONTAINER) rResModify),
-                                iContainerSequence((CONTAINER) rResModify) ));
-                        bBuildChangeInternalTorsion( (CONTAINER) rResModify,
+                        MESSAGE("Imposing on Residue: %s:%d\n",
+                                sContainerName(CONTAINER_from( rResModify)),
+                                iContainerSequence(CONTAINER_from( rResModify)) );
+                        bBuildChangeInternalTorsion( CONTAINER_from( rResModify),
                                 sOString(oaIntObjekts[iStart+0]),
                                 sOString(oaIntObjekts[iStart+1]),
                                 sOString(oaIntObjekts[iStart+2]),
@@ -4400,7 +4593,7 @@ char            *sCmd = "impose";
                     }
                     break;
                 default:
-                    VPFATALEXIT(( "%s: Improper internal definition\n", sCmd ));
+                    VPFATALEXIT("%s: Improper internal definition\n", sCmd );
                     break;
             }
         }
@@ -4408,22 +4601,22 @@ char            *sCmd = "impose";
 
                 /* Now build the externals again */
 
-    lAtoms = lLoop( (OBJEKT)uUnit, ATOMS );
+    lAtoms = lLoop( OBJEKT_from(uUnit), ATOMS );
     lSpanning = lLoop( oNext(&lAtoms), SPANNINGTREE );
     iDum = 0;   /* for purify */
     BuildExternalsUsingFlags( &lSpanning, 0, 0,
-                                ATOMPOSITIONKNOWN,
+                                ATOMPOSITIONKNOWN|ATOMPOSITIONBUILT,
                                 0,
-                                &iDum, &iDum, &iDum, FALSE );
+                                &iDum, &iDum, &iDum, false );
 
                 /* Destroy all of the INTERNALs */
 
-    lAtoms = lLoop( (OBJEKT)uUnit, ATOMS );
+    lAtoms = lLoop( OBJEKT_from(uUnit), ATOMS );
     BuildDestroyInternals( &lAtoms );
 
     DisplayerReleaseUpdates();
- 
-    return(NULL);
+
+    return NULL;
 }
 
 
@@ -4454,31 +4647,31 @@ ASSOC           aAssoc;
 char            *sCmd = "translate";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "umral l" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  %s <unit/residue/atom> <directionlist>\n",
-                                sCmd ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  %s <unit/residue/atom> <directionlist>\n",
+                                sCmd );
+        return NULL;
     }
 
     DisplayerAccumulateUpdates();
-    
+
                 /* Get the CONTAINER to translate */
 
-    cCont = (CONTAINER)oAssocObject( aaArgs[0] );
+    cCont = CONTAINER_from(oAssocObject( aaArgs[0] ));
 
-    lVector = (LIST)oAssocObject( aaArgs[1] );
+    lVector = LIST_from(oAssocObject( aaArgs[1] ));
     i = 0;
     llElements = llListLoop(lVector);
-    while ( (aAssoc = (ASSOC)oListNext(&llElements)) ) {
+    while ( (aAssoc = ASSOC_from(oListNext(&llElements))) ) {
         if ( iObjectType(oAssocObject(aAssoc)) == ODOUBLEid ) {
             if ( i<3 ) {
                 daVector[i] = dODouble(oAssocObject(aAssoc));
                 i++;
             } else {
-                VPFATALEXIT(( "%s: Illegal vector\n", sCmd ));
+                VPFATALEXIT("%s: Invalid vector\n", sCmd );
                 break;
             }
         } else {
-            VPFATALEXIT(( "%s: Illegal vector\n", sCmd ));
+            VPFATALEXIT("%s: Invalid vector\n", sCmd );
             break;
         }
     }
@@ -4490,7 +4683,7 @@ char            *sCmd = "translate";
 
     DisplayerReleaseUpdates();
 
-    return(NULL);
+    return NULL;
 }
 
 
@@ -4516,20 +4709,20 @@ CONTAINER       cCont;
 VECTOR          vOffset;
 
     if ( !bCmdGoodArguments( "center", iArgCount, aaArgs, "umral" ) ) {
-          VPFATALDELAYEDEXIT(( "usage:  center <unit/residue/atom>\n" ));
-          return(NULL);
+          VPFATALDELAYEDEXIT("usage:  center <unit/residue/atom>\n" );
+          return NULL;
     }
 
                 /* Get the CONTAINER to translate */
 
-    cCont = (CONTAINER)oAssocObject( aaArgs[0] );
+    cCont = CONTAINER_from(oAssocObject( aaArgs[0] ));
 
     vOffset = vContainerGeometricCenter(cCont);
 
-    VP0(( "The center is at: %4.2lf, %4.2lf, %4.2lf\n",
-                dVX(&vOffset), dVY(&vOffset), dVZ(&vOffset) ));
+    VP0("The center is at: %4.2lf, %4.2lf, %4.2lf\n",
+                dVX(&vOffset), dVY(&vOffset), dVZ(&vOffset) );
 
-    return(NULL);
+    return NULL;
 }
 
 
@@ -4562,22 +4755,22 @@ char            *sCmd = "solvateCap";
 
     if ( iArgCount == 4 ) {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u mral n" ) ) {
-            VPFATALDELAYEDEXIT(( "usage:  solvateCap <solute> <solvent> <position>"
-                    " <radius> <closeness>\n" ));
-            return(NULL);
+            VPFATALDELAYEDEXIT("usage:  solvateCap <solute> <solvent> <position>"
+                    " <radius> <closeness>\n" );
+            return NULL;
         }
         dCloseness = 1.0;
     } else {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u mral n n" ) ) {
-            VPFATALDELAYEDEXIT(( "usage:  solvateCap <solute> <solvent> <position>"
-                    " <radius> <closeness>\n" ));
-            return(NULL);
+            VPFATALDELAYEDEXIT("usage:  solvateCap <solute> <solvent> <position>"
+                    " <radius> <closeness>\n" );
+            return NULL;
         }
         dCloseness = dODouble(oAssocObject(aaArgs[4]));
     }
 
-    uSolute = (UNIT)oAssocObject(aaArgs[0]);
-    uSolvent = (UNIT)oAssocObject(aaArgs[1]);
+    uSolute = UNIT_from(oAssocObject(aaArgs[0]));
+    uSolvent = UNIT_from(oAssocObject(aaArgs[1]));
     /*
      *  make copy of solvent w/ box & solv residue types set
      */
@@ -4588,33 +4781,33 @@ char            *sCmd = "solvateCap";
                 /* doubles, if it is then treat it like a vector */
 
     if ( !bToolGeometricCenter( oPosition, &vPos ) ) {
-        return(NULL);
+        return NULL;
     }
 
-    
+
     dRadius = dODouble(oAssocObject(aaArgs[3]));
     if ( dRadius < 0.0 ) {
-        VPFATALEXIT(( "radius (%f) must be > 0\n", dRadius ));
-        return(NULL);
+        VPFATALEXIT("radius (%f) must be > 0\n", dRadius );
+        return NULL;
     }
 
     TurnOffDisplayerUpdates();
-    iInitialSize = iContainerNumberOfChildren( (CONTAINER) uSolute );
+    iInitialSize = iContainerNumberOfChildren( CONTAINER_from( uSolute ));
     zToolSolvateInSphere( uSolute, uSolvent, &vPos, dRadius, dCloseness );
 
-    iFinalSize = iContainerNumberOfChildren( (CONTAINER) uSolute );
+    iFinalSize = iContainerNumberOfChildren( CONTAINER_from( uSolute ));
 
-    VP0(( "Added %d residues.\n", iFinalSize - iInitialSize ));
+    VP0("Added %d residues.\n", iFinalSize - iInitialSize );
 
                 /* Define the solvent cap within the UNIT */
 
     UnitSetSolventCap( uSolute, dVX(&vPos), dVY(&vPos), dVZ(&vPos), dRadius );
-    UnitSetUseSolventCap( uSolute, TRUE );
+    UnitSetUseSolventCap( uSolute, true );
 
     TurnOnDisplayerUpdates();
-    ContainerDisplayerUpdate( (CONTAINER) uSolute );
-    
-    return(NULL);
+    ContainerDisplayerUpdate( CONTAINER_from( uSolute ));
+
+    return NULL;
 }
 
 
@@ -4627,7 +4820,7 @@ char            *sCmd = "solvateCap";
  *      Author: Christian Schafmeister (1991)
  *
  *      Arguments:
- *              [0] -   OSTRING, directory to add to file search 
+ *              [0] -   OSTRING, directory to add to file search
  *                      path list.
  *
  */
@@ -4635,18 +4828,34 @@ OBJEKT
 oCmd_addPath( int iArgCount, ASSOC aaArgs[] )
 {
     if ( !bCmdGoodArguments( "addPath", iArgCount, aaArgs, "s" ) ) {
-        VPFATALDELAYEDEXIT(( "usage:  addPath <path>\n" ));
-        return(NULL);
+        VPFATALDELAYEDEXIT("usage:  addPath <path>\n" );
+        return NULL;
     }
 
     if ( BasicsAddDirectory( sOString(oAssocObject(aaArgs[0])), 0 ) )
-        VP0(( "%s added to file search path.\n", 
-                        sOString(oAssocObject(aaArgs[0])) ));
+        VP0("%s added to file search path.\n",
+                        sOString(oAssocObject(aaArgs[0])) );
 
-    return(NULL);
+    return NULL;
 }
 
 
+
+OBJEKT
+oCmd_addAuxParamDef( int iArgCount, ASSOC aaArgs[] )
+{
+    if ( !bCmdGoodArguments( "addAuxParamDef", iArgCount, aaArgs, "s s s" ) ) {
+         VPFATALDELAYEDEXIT("usage:  addAuxParamDef <section> <key> <name>\n" );
+         return NULL;
+    }
+    PARMAUXDEFt def;
+    strcpy(def.sSection, sOString(oAssocObject(aaArgs[0])));
+    strcpy(def.sKey, sOString(oAssocObject(aaArgs[1])));
+    strcpy(def.sName, sOString(oAssocObject(aaArgs[2])));
+    if (!GplAllParameters->vaAuxParamDefs) GplAllParameters->vaAuxParamDefs = vaVarArrayCreate( sizeof(PARMAUXDEFt) );
+    VarArrayAdd(GplAllParameters->vaAuxParamDefs, (GENP)&def);
+    return NULL;
+}
 
 
 /*
@@ -4677,22 +4886,22 @@ char            *usage =
 
     if ( iArgCount == 5 ) {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "r s r s s" ) ) {
-          VP0(( usage ));
-          VP0(("(For multiple molecules, note that residue numbering jumps\n"));
-          VPFATALDELAYEDEXIT((" by 1001 for each new molecule)\n"));
-          return(NULL);
+          VP0(usage );
+          VP0("(For multiple molecules, note that residue numbering jumps\n");
+          VPFATALDELAYEDEXIT(" by 1001 for each new molecule)\n");
+          return NULL;
         }
         oObj = oAssocObject(aaArgs[4]);
         iOrder = iAtomBondOrderFromName(sOString(oObj));
         if ( iOrder == BONDNONE ) {
-            VPFATALEXIT(( "%s: Illegal bond order\n", sCmd ));
-            return(NULL);
+            VPFATALEXIT("%s: Invalid bond order\n", sCmd );
+            return NULL;
         }
     } else {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "r s r s" ) ) {
-          VPFATALDELAYEDEXIT(( "usage:  crossLink <res1> <connect> <res2> "
-                                                 "<connect> [bondorder]\n" ));
-          return(NULL);
+          VPFATALDELAYEDEXIT("usage:  crossLink <res1> <connect> <res2> "
+                                                 "<connect> [bondorder]\n" );
+          return NULL;
         }
         iOrder = BONDSINGLE;
     }
@@ -4700,30 +4909,31 @@ char            *usage =
     oObj = oAssocObject(aaArgs[1]);
     iConnectA = iResidueConnectFromName(sOString(oObj));
     if ( iConnectA == NOEND ) {
-        VPFATALEXIT(( "%s: Invalid connect atom: %s\n", sCmd, sOString(oObj) ));
-        return(NULL);
+        VPFATALEXIT("%s: Invalid connect atom: %s\n", sCmd, sOString(oObj) );
+        return NULL;
     }
     oObj = oAssocObject(aaArgs[3]);
     iConnectB = iResidueConnectFromName(sOString(oObj));
     if ( iConnectB == NOEND ) {
-        VPFATALEXIT(( "%s: Invalid connect atom: %s\n", sCmd, sOString(oObj) ));
-        return(NULL);
+        VPFATALEXIT("%s: Invalid connect atom: %s\n", sCmd, sOString(oObj) );
+        return NULL;
     }
 
-    rA = (RESIDUE)oAssocObject(aaArgs[0]);
-    rB = (RESIDUE)oAssocObject(aaArgs[2]);
+    rA = RESIDUE_from(oAssocObject(aaArgs[0]));
+    rB = RESIDUE_from(oAssocObject(aaArgs[2]));
 
     DisplayerAccumulateUpdates();
-    
+
     if ( !bResidueCrossLink( rA, iConnectA, rB, iConnectB, iOrder ) ) {
-        VPFATALEXIT(( "%s: Could not form cross link, invalid connection atom\n", 
-                                sCmd ));
+        VPFATALEXIT("%s: Could not form cross link, invalid connection atom\n",
+                                sCmd );
     }
 
     DisplayerReleaseUpdates();
-    
-    return(NULL);
+
+    return NULL;
 }
+
 
 
 /*
@@ -4744,7 +4954,7 @@ char            *usage =
  *      { ODOUBLE OSTRING OSTRING }
  *      { OSTRING OSTRING }
  *
- *      ODOUBLE can be 0 or 1 
+ *      ODOUBLE can be 0 or 1
  *      The first OSTRING is the name within the PDB file.
  *      The second OSTRING is the variable name to map to.
  */
@@ -4752,11 +4962,11 @@ OBJEKT
 oCmd_addPdbResMap( int iArgCount, ASSOC aaArgs[] )
 {
     if ( !bCmdGoodArguments( "addPdbResMap", iArgCount, aaArgs, "l" ) ) {
-         VPFATALDELAYEDEXIT(( "usage:  addPdbResMap <list_of_lists>\n" ));
-         return(NULL);
+         VPFATALDELAYEDEXIT("usage:  addPdbResMap <list_of_lists>\n" );
+         return NULL;
     }
-    PdbAppendToResMap( (LIST)oAssocObject(aaArgs[0]) );
-    return(NULL);
+    PdbAppendToResMap( LIST_from(oAssocObject(aaArgs[0])) );
+    return NULL;
 }
 
 /*
@@ -4769,13 +4979,13 @@ oCmd_addPdbAtomMap( int iArgCount, ASSOC aaArgs[] )
 {
 
     if ( !bCmdGoodArguments( "addPdbMap", iArgCount, aaArgs, "l" ) ) {
-         VPFATALDELAYEDEXIT(( "usage:  addPdbAtomMap <list_of_lists>\n" ));
-         return(NULL);
+         VPFATALDELAYEDEXIT("usage:  addPdbAtomMap <list_of_lists>\n" );
+         return NULL;
     }
 
-    PdbAppendToAtomMap( (LIST)oAssocObject(aaArgs[0]) );
+    PdbAppendToAtomMap( LIST_from(oAssocObject(aaArgs[0])) );
 
-    return(NULL);
+    return NULL;
 }
 
 /*
@@ -4788,14 +4998,14 @@ oCmd_addAtomTypes( int iArgCount, ASSOC aaArgs[] )
 {
 LIST            lList;
         if ( !bCmdGoodArguments( "addAtomTypes", iArgCount, aaArgs, "l" ) ) {
-                VPFATALDELAYEDEXIT(( "usage:  addAtomTypes <list_of_lists>\n" ));
-                return(NULL);
+                VPFATALDELAYEDEXIT("usage:  addAtomTypes <list_of_lists>\n" );
+                return NULL;
         }
 
-        lList =  (LIST)oAssocObject(aaArgs[0]);
+        lList =  LIST_from(oAssocObject(aaArgs[0]));
 
         AmberAddAtomTypes( lList );
-        return(NULL);
+        return NULL;
 }
 
 
@@ -4811,22 +5021,22 @@ OBJEKT
 oCmd_displayPdbResMap( int iArgCount, ASSOC aaArgs[] )
 {
     if ( !bCmdGoodArguments( "displayPdbResMap", iArgCount, aaArgs, "" ) ) {
-         VPFATALDELAYEDEXIT(( "usage:  displayPdbResMap\n" ));
-         return(NULL);
+         VPFATALDELAYEDEXIT("usage:  displayPdbResMap\n" );
+         return NULL;
     }
     PdbDisplayResMap();
-    return(NULL);
+    return NULL;
 }
 
 OBJEKT
 oCmd_displayPdbAtomMap( int iArgCount, ASSOC aaArgs[] )
 {
     if ( !bCmdGoodArguments( "displayPdbAtomMap", iArgCount, aaArgs, "" ) ) {
-         VPFATALDELAYEDEXIT(( "usage:  displayPdbAtomMap\n" ));
-         return(NULL);
+         VPFATALDELAYEDEXIT("usage:  displayPdbAtomMap\n" );
+         return NULL;
     }
     PdbDisplayAtomMap();
-    return(NULL);
+    return NULL;
 }
 
 
@@ -4846,11 +5056,11 @@ OBJEKT
 oCmd_clearPdbResMap( int iArgCount, ASSOC aaArgs[] )
 {
     if ( !bCmdGoodArguments( "clearPdbResMap", iArgCount, aaArgs, "" ) ) {
-         VPFATALDELAYEDEXIT(( "usage:  clearPdbResMap\n" ));
-         return(NULL);
+         VPFATALDELAYEDEXIT("usage:  clearPdbResMap\n" );
+         return NULL;
     }
     PdbClearResMap();
-    return(NULL);
+    return NULL;
 }
 
 OBJEKT
@@ -4858,11 +5068,11 @@ oCmd_clearPdbAtomMap( int iArgCount, ASSOC aaArgs[] )
 {
 
     if ( !bCmdGoodArguments( "clearPdbAtomMap", iArgCount, aaArgs, "" ) ) {
-         VPFATALDELAYEDEXIT(( "usage:  clearPdbAtomMap\n" ));
-         return(NULL);
+         VPFATALDELAYEDEXIT("usage:  clearPdbAtomMap\n" );
+         return NULL;
     }
     PdbClearAtomMap();
-    return(NULL);
+    return NULL;
 }
 
 
@@ -4896,51 +5106,51 @@ char            *sCmd = "measureGeom";
 
     if ( iArgCount == 4 ) {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "a a a a" ) ) {
-          VPFATALDELAYEDEXIT(( "usage:  measureGeom <atom> <atom> [atom [atom]]\n" ));
-          return(NULL);
+          VPFATALDELAYEDEXIT("usage:  measureGeom <atom> <atom> [atom [atom]]\n" );
+          return NULL;
         }
-        aA = (ATOM)oAssocObject(aaArgs[0]);
-        aB = (ATOM)oAssocObject(aaArgs[1]);
-        aC = (ATOM)oAssocObject(aaArgs[2]);
-        aD = (ATOM)oAssocObject(aaArgs[3]);
+        aA = ATOM_from(oAssocObject(aaArgs[0]));
+        aB = ATOM_from(oAssocObject(aaArgs[1]));
+        aC = ATOM_from(oAssocObject(aaArgs[2]));
+        aD = ATOM_from(oAssocObject(aaArgs[3]));
         dVal = dVectorAtomTorsion(
                 &vAtomPosition(aA), &vAtomPosition(aB),
-                &vAtomPosition(aC), &vAtomPosition(aD) )/DEGTORAD;
-        VP0(( "Torsion angle: %4.2lf degrees\n", dVal ));
+                &vAtomPosition(aC), &vAtomPosition(aD) )*RADTODEG;
+        VP0("Torsion angle: %4.2lf degrees\n", dVal );
     } else if ( iArgCount == 3 ) {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "a a a" ) ) {
-          VPFATALDELAYEDEXIT(( "usage:  measureGeom <atom> <atom> [atom [atom]]\n" ));
-          return(NULL);
+          VPFATALDELAYEDEXIT("usage:  measureGeom <atom> <atom> [atom [atom]]\n" );
+          return NULL;
         }
-        aA = (ATOM)oAssocObject(aaArgs[0]);
-        aB = (ATOM)oAssocObject(aaArgs[1]);
-        aC = (ATOM)oAssocObject(aaArgs[2]);
+        aA = ATOM_from(oAssocObject(aaArgs[0]));
+        aB = ATOM_from(oAssocObject(aaArgs[1]));
+        aC = ATOM_from(oAssocObject(aaArgs[2]));
         dVal = dVectorAtomAngle(
                 &vAtomPosition(aA), &vAtomPosition(aB),
-                &vAtomPosition(aC) )/DEGTORAD;
-        VP0(( "Angle: %4.2lf degrees\n", dVal ));
+                &vAtomPosition(aC) )*RADTODEG;
+        VP0("Angle: %4.2lf degrees\n", dVal );
     } else {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "a a" ) ) {
-          VPFATALDELAYEDEXIT(( "usage:  measureGeom <atom> <atom> [atom [atom]]\n" ));
-          return(NULL);
+          VPFATALDELAYEDEXIT("usage:  measureGeom <atom> <atom> [atom [atom]]\n" );
+          return NULL;
         }
-        aA = (ATOM)oAssocObject(aaArgs[0]);
-        aB = (ATOM)oAssocObject(aaArgs[1]);
+        aA = ATOM_from(oAssocObject(aaArgs[0]));
+        aB = ATOM_from(oAssocObject(aaArgs[1]));
         dVal = dVectorAtomLength(
                 &vAtomPosition(aA), &vAtomPosition(aB) );
-        VP0(( "Distance: %4.2lf angstroms\n", dVal ));
+        VP0("Distance: %4.2lf angstroms\n", dVal );
     }
-    odVal = (ODOUBLE)oCreate(ODOUBLEid);
+    odVal = ODOUBLE_from(oCreate(ODOUBLEid));
     ODoubleSet( odVal, dVal );
-    return((OBJEKT)odVal);
+    return OBJEKT_from(odVal);
 }
 
 
 OBJEKT
 oCmd_memDebug( int iArgCount, ASSOC aaArgs[] )
 {
-        iMemDebug = 1;
-        return(NULL);
+        GiMemDebug = 1;
+        return NULL;
 }
 
 /*
@@ -4966,30 +5176,30 @@ char            *sUsage = "usage:  bondByDistance <unit> [maxdistance]\n";
 
     if ( iArgCount == 1 ) {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "umrl" ) ) {
-            VPFATALDELAYEDEXIT(( sUsage ));
-            return(NULL);
+            VPFATALDELAYEDEXIT("%s",sUsage );
+            return NULL;
         }
-        if (!(dDist = GDefaults.dDSearchDistance)) 
+        if (!(dDist = GDefaults.dDSearchDistance))
             dDist = DEFAULT_DISTANCE_SEARCH;
     } else {
         if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "umrl n" ) ) {
-            VPFATALDELAYEDEXIT(( sUsage ));
-            return(NULL);
+            VPFATALDELAYEDEXIT("%s",sUsage );
+            return NULL;
         }
         dDist = dODouble(oAssocObject(aaArgs[1]));
     }
 
     TurnOffDisplayerUpdates();
 
-    iBonds = iToolDistanceSearch( (CONTAINER)oAssocObject(aaArgs[0]), dDist,
-                                        TRUE, DISTANCE_SEARCH_CREATE_BONDS );
+    iBonds = iToolDistanceSearch( CONTAINER_from(oAssocObject(aaArgs[0])), dDist,
+                                        true, DISTANCE_SEARCH_CREATE_BONDS );
 
-    VP0(( "Created %d bonds.\n", iBonds ));
-    
+    VP0("Created %d bonds.\n", iBonds );
+
     TurnOnDisplayerUpdates();
-    ContainerDisplayerUpdate( (CONTAINER) oAssocObject(aaArgs[0]) );
-    
-    return(NULL);
+    ContainerDisplayerUpdate( CONTAINER_from( oAssocObject(aaArgs[0])));
+
+    return NULL;
 }
 
 
@@ -5008,7 +5218,7 @@ char            *sUsage = "usage:  bondByDistance <unit> [maxdistance]\n";
 OBJEKT
 oCmd_groupSelectedAtoms( int iArgCount, ASSOC aaArgs[] )
 {
-STRING          sGroup;
+char            *sGroup;
 UNIT            uUnit;
 LOOP            lAtoms;
 ATOM            aAtom;
@@ -5016,14 +5226,14 @@ int             iAtoms;
 char            *sCmd = "groupSelectedAtoms";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u s" ) ) {
-          VPFATALDELAYEDEXIT(( "usage:  groupSelectedAtoms <unit> <groupname>\n" ));
-          return(NULL);
+          VPFATALDELAYEDEXIT("usage:  groupSelectedAtoms <unit> <groupname>\n" );
+          return NULL;
     }
 
     DisplayerAccumulateUpdates();
 
-    uUnit = (UNIT)oAssocObject(aaArgs[0]);
-    strcpy( sGroup, sOString(oAssocObject(aaArgs[1])));
+    uUnit = UNIT_from(oAssocObject(aaArgs[0]));
+    sGroup = sOString(oAssocObject(aaArgs[1]));
 
     if ( lUnitGroup( uUnit, sGroup ) ) {
         bUnitGroupDestroy( uUnit, sGroup );
@@ -5032,18 +5242,18 @@ char            *sCmd = "groupSelectedAtoms";
     bUnitGroupCreate( uUnit, sGroup );
 
     iAtoms = 0;
-    lAtoms = lLoop( (OBJEKT)uUnit, ATOMS );
-    while ( (aAtom = (ATOM)oNext(&lAtoms)) ) {
+    lAtoms = lLoop( OBJEKT_from(uUnit), ATOMS );
+    while ( (aAtom = ATOM_from(oNext(&lAtoms))) ) {
         if ( bAtomFlagsSet( aAtom, ATOMSELECTED ) ) {
             bUnitGroupAddAtom( uUnit, sGroup, aAtom );
             iAtoms++;
         }
     }
-    VP0(( "Added %d atoms.\n", iAtoms ));
-    
+    VP0("Group %s contains %d atoms.\n", sGroup, iAtoms );
+
     DisplayerReleaseUpdates();
-    
-    return(NULL);
+
+    return NULL;
 }
 
 
@@ -5079,25 +5289,25 @@ ASSOC           aAssocY;
 char            *sCmd = "transform";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "umral l" ) ) {
-          VPFATALDELAYEDEXIT(( "usage:  transform <atoms> <matrixlist>\n" ));
-          return(NULL);
+          VPFATALDELAYEDEXIT("usage:  transform <atoms> <matrixlist>\n" );
+          return NULL;
     }
 
                 /* Get the CONTAINER to translate */
 
-    cCont = (CONTAINER)oAssocObject( aaArgs[0] );
+    cCont = CONTAINER_from(oAssocObject( aaArgs[0] ));
 
-    lVectorY = (LIST)oAssocObject( aaArgs[1] );
+    lVectorY = LIST_from(oAssocObject( aaArgs[1] ));
     iX = 0;
     iY = 0;
     MatrixIdentity( mTransform );
     llElementsY = llListLoop(lVectorY);
-    while ( (aAssocY = (ASSOC)oListNext(&llElementsY)) ) {
+    while ( (aAssocY = ASSOC_from(oListNext(&llElementsY))) ) {
         if ( iObjectType(oAssocObject(aAssocY)) == LISTid ) {
             if ( iY<4 ) {
-                lVectorX = (LIST)oAssocObject(aAssocY);
+                lVectorX = LIST_from(oAssocObject(aAssocY));
                 llElementsX = llListLoop(lVectorX);
-                while ( (aAssocX = (ASSOC)oListNext(&llElementsX)) ) {
+                while ( (aAssocX = ASSOC_from(oListNext(&llElementsX))) ) {
                     if ( iObjectType(oAssocObject(aAssocX)) == ODOUBLEid ) {
                         if ( iX<4 ) {
                             mTransform[iX][iY] = dODouble(oAssocObject(aAssocX));
@@ -5116,13 +5326,13 @@ char            *sCmd = "transform";
     ContainerTransformBy( cCont, mTransform );
 
     DisplayerReleaseUpdates();
-   
-    return(NULL);
- 
+
+    return NULL;
+
 ERROR:
 
-    VPFATALEXIT(( "%s: Illegal matrix\n", sCmd ));
-    return(NULL);
+    VPFATALEXIT("%s: Invalid matrix\n", sCmd );
+    return NULL;
 }
 
 
@@ -5139,16 +5349,187 @@ oCmd_copy( int iArgCount, ASSOC aaArgs[] )
 OBJEKT          oNew;
 
     if ( !bCmdGoodArguments( "copy", iArgCount, aaArgs, "umranp" ) ) {
-          VPFATALDELAYEDEXIT(( "usage:  <newvariable> = copy <variable>\n" ));
-          return(NULL);
+          VPFATALDELAYEDEXIT("usage:  <newvariable> = copy <variable>\n" );
+          return NULL;
     }
 
     oNew = oCopy(oAssocObject(aaArgs[0]));
 
-    return(oNew);
+    return oNew;
 }
 
 
+/*
+ *      oCmd_listParmSets
+ *
+ *      Author: Juno Krahn
+ *
+ *      List all ParmSets
+ */
+OBJEKT
+oCmd_listParmSets( int iArgCount, ASSOC aaArgs[] )
+{
+PARMSET         psSet;
+
+    if ( !bCmdGoodArguments( "listParmSets", iArgCount, aaArgs, "" ) ) {
+          VPFATALDELAYEDEXIT("usage:  listParmSets\n" );
+          return NULL;
+    }
+
+    VPTRACEENTER(__func__ );
+    int sumAtoms=0, sumBonds=0, sumAngles=0;
+    int sumTorsions=0, sumImpropers=0, sumHBonds=0, sumNBEdits=0;
+    int nParmSets=0;
+    // XXX: what is the differnece between GplAllParameters and GplDefaultParmLib ?
+    ParmLibParmSetLoop(GplAllParameters);
+    while ( bParmLibNextParmSet(GplAllParameters, &psSet) ) {
+        int nAtoms =     iVarArrayElementCount(psSet->vaAtoms);
+        int nBonds =     iVarArrayElementCount(psSet->vaBonds);
+        int nAngles =    iVarArrayElementCount(psSet->vaAngles);
+        int nTorsions =  iVarArrayElementCount(psSet->vaTorsions);
+        int nImpropers = iVarArrayElementCount(psSet->vaImpropers);
+        int nHBonds =    iVarArrayElementCount(psSet->vaHBonds);
+        int nNBEdits =   iVarArrayElementCount(psSet->vaNBEdits);
+        nParmSets++;
+        VP0("\nFilename: %s\n",psSet->sFname);
+        VP0("Title: %s\n",psSet->sTitle);
+        VP0("Atoms:%d Bonds:%d Angles:%d Tors:%d Impr:%d HBnds:%d NBFix:%d\n",
+                nAtoms, nBonds, nAngles, nTorsions, nImpropers, nHBonds, nNBEdits);
+        sumAtoms += nAtoms;
+        sumBonds += nBonds;
+        sumAngles += nAngles;
+        sumTorsions += nTorsions;
+        sumImpropers += nImpropers;
+        sumHBonds += nHBonds;
+        sumNBEdits += nNBEdits;
+    }
+    VP0("\nTotal ParmSets: %d\n"
+         "Atoms:%d Bonds:%d Angles:%d Tors:%d Impr:%d HBnds:%d NBFix:%d\n",
+                nParmSets, sumAtoms, sumBonds, sumAngles,
+                sumTorsions, sumImpropers, sumHBonds, sumNBEdits);
+    return NULL;
+}
+
+/*
+ *      oCmd_listResidues
+ *
+ *      Author: Juno Krahn
+ *
+ *      List all template residues in the variable table
+ */
+OBJEKT
+oCmd_listResidues( int iArgCount, ASSOC aaArgs[] )
+{
+DICTLOOP        dlLoop;
+DICTIONARY      dVariables;
+STRING          sErrors;
+int             iCount=0, iErrorCount=0;
+
+    if ( !bCmdGoodArguments( "listResidues", iArgCount, aaArgs, "" ) ) {
+          VPFATALDELAYEDEXIT("usage:  listResidues\n" );
+          return NULL;
+    }
+
+    VPTRACEENTER(__func__ );
+    dVariables = dVariablesDictionary();
+    dlLoop = ydlDictionaryLoop(dVariables);
+    int iUpdatedElements = 0;
+    while ( yPDictionaryNext(dVariables, &dlLoop ) ) {
+        OBJEKT oObj = PDictLoopData(dlLoop);
+        if ( iObjectType(oObj) != UNITid ) continue;
+        UNIT uUnit = UNIT_from(oObj);
+        if ( iContainerNumberOfChildren(uUnit) > 1 ) continue;
+        RESIDUE rRes = RESIDUE_from(oContainerFirstObject(uUnit));
+        if ( iObjectType(rRes) != RESIDUEid ) continue; // unlikely
+        // Variable is a UNIT containing a single RESIDUE
+        if (iCount % 40 == 0) {
+            VP0("--------+-------+---+--------+---------+-------+---+----+----+----+----+----+----+---------\n");
+            VP0("   NAME   UNIT   End HEAD(el) TAIL(el)  RESIDUE Typ  C0   C1   C2   C3   C4   C5   Flags\n");
+            VP0("--------+-------+---+--------+---------+-------+---+----+----+----+----+----+----+---------\n");
+        }
+        iCount++;
+        char *cPVarName = sDictLoopKey(dlLoop);
+        char *cPUnitName = sContainerName(uUnit);
+        char *cPResName = sContainerName(rRes);
+        int fEndFlag = fGetPdbResMapped(cPUnitName);
+        char sEndFlags[4]="";
+        if (fEndFlag & RESIDUEFIRSTEND) strcat(sEndFlags,"F");
+        if (fEndFlag & RESIDUENOEND) strcat(sEndFlags,"N");
+        if (fEndFlag & RESIDUELASTEND) strcat(sEndFlags,"L");
+        ATOM aHead = ATOM_from(uUnit->aHead);
+        ATOM aTail = ATOM_from(uUnit->aTail);
+        ATOM aAtom;
+        bool bNonAtom=false, bLongAtomName=false;
+        bool bMissingElement=false, bUpdatedElement=false;
+        LOOP lContents = lLoop( OBJEKT_from(rRes), DIRECTCONTENTSBYSEQNUM );
+        while ( (aAtom = ATOM_from(oNext(&lContents))) ) {
+            char *cPAtomName = sContainerName(aAtom);
+            if ( iObjectType(aAtom) != ATOMid ) {
+                 bNonAtom = true;
+                 break;
+            }
+            if ( iAtomElement(aAtom) < 0 ) {
+                 iUpdatedElements++;
+                 AtomSetElement(aAtom,iElementNumberFromName(cPAtomName));
+                 if ( iAtomElement(aAtom) < 0 ) bMissingElement=true;
+                 else bUpdatedElement=true;
+            }
+            if ( strlen(sContainerName(aAtom))>4) bLongAtomName=true;
+        }
+        if (bNonAtom) sprintf(sErrors,"Contains non-Atoms(%c), ",iObjectType(uUnit));
+        else sErrors[0]=0;
+        bool bMissingConnect01 = iContainerNumberOfChildren(rRes) > 1 &&
+                   !(bResidueConnectUsed(rRes,0) && bResidueConnectUsed(rRes,1));
+        if (bMissingConnect01) strcat(sErrors,"Missing CONNECT0/1, ");
+        if (strlen(sEndFlags)>1) strcat(sErrors,"Mixed END flags, ");
+        if ( (fEndFlag & RESIDUEFIRSTEND && (aHead || !aTail)) ||
+                 (fEndFlag & RESIDUELASTEND && (!aHead || aTail)) ||
+                 (fEndFlag & RESIDUENOEND && (!aHead) != (!aTail) ) ) {
+             strcat(sErrors,"PdbMap mismatch, ");
+        }
+        if (bUpdatedElement) strcat(sErrors,"Updated elem, ");
+        if (bMissingElement) strcat(sErrors,"Undefined elem, ");
+        if (bLongAtomName) strcat(sErrors,"name>4, ");
+        if (strlen(cPResName)>4 || (strlen(cPResName)==4 &&
+                (cPResName[0] != 'N' &&cPResName[0] != 'C'))) strcat(sErrors,"ResName>3, ");
+        if (cResidueType(rRes) == '?' && (aHead || aTail)) strcat(sErrors,"Undef. ResType, ");
+        // design note: connect0, connect1 always defined for tree purposes, (is it really used??)
+        //  but only unit head/tail used to link polymers
+        if (aHead && aHead != aResidueConnectAtom(rRes,0)) strcat(sErrors,"Head mismatch, ");
+        if (aTail && aTail != aResidueConnectAtom(rRes,1)) strcat(sErrors,"Tail mismatch, ");
+        for (int i=0;i<MAXCONNECT;i++) {
+            if ( aResidueConnectAtom(rRes,i) && iAtomElement(aResidueConnectAtom(rRes,i)) == HELIUM) {
+                strcat(sErrors,"Links to Hydrogen, ");
+                break;
+            }
+        }
+        if (strlen(sErrors)>2) {
+            sErrors[strlen(sErrors)-2]=0;
+            iErrorCount++;
+        }
+        VP0("%8s=<U %4s;%3s,%4s(%2d),%4s(%2d)>,<R %4s;%3.3s;%4s,%4s,%4s,%4s,%4s,%4s> "
+               "%s\n",
+               cPVarName,cPUnitName,sEndFlags,
+               (aHead?sContainerName(aHead):""),
+               (aHead?iAtomElement(aHead):-1),
+               (aTail?sContainerName(aTail):""),
+               (aTail?iAtomElement(aTail):-1),
+               cPResName,
+               sResidueTypeNameFromChar(cResidueType(rRes)),
+               bResidueConnectUsed(rRes,0) ? sContainerName(aResidueConnectAtom(rRes,0)):"",
+               bResidueConnectUsed(rRes,1) ? sContainerName(aResidueConnectAtom(rRes,1)):"",
+               bResidueConnectUsed(rRes,2) ? sContainerName(aResidueConnectAtom(rRes,2)):"",
+               bResidueConnectUsed(rRes,3) ? sContainerName(aResidueConnectAtom(rRes,3)):"",
+               bResidueConnectUsed(rRes,4) ? sContainerName(aResidueConnectAtom(rRes,4)):"",
+               bResidueConnectUsed(rRes,5) ? sContainerName(aResidueConnectAtom(rRes,5)):"",
+               sErrors );
+    }
+    VP0("--------+-------+--------+---------+-------+---+----+----+----+----+----+----+---------\n");
+    VP0("Found %d Residue Template variables and %d with errors or warnings\n",iCount,iErrorCount);
+    if (iUpdatedElements) VP0("Updated %d missing Atom element defintions\n",iUpdatedElements);
+    VPTRACEEXIT(__func__ );
+    return NULL;
+}
 
 /*
  *      oCmd_listOff
@@ -5165,29 +5546,25 @@ LIBRARY         lLib;
 char            *cPNext;
 
     if ( !bCmdGoodArguments( "listOff", iArgCount, aaArgs, "s" ) ) {
-          VPFATALDELAYEDEXIT(( "usage:  listOff <filename>\n" ));
-          return(NULL);
+          VPFATALDELAYEDEXIT("usage:  listOff <filename>\n" );
+          return NULL;
     }
     strcpy( sFilename, sOString(oAssocObject(aaArgs[0])) );
-   
-    lLib = lLibraryOpen( sFilename, OPENREADONLY ); 
-    if ( lLib == NULL ) return(NULL);
 
-    VP0(( "Index of library: %s\n", sFilename )); 
+    lLib = lLibraryOpen( sFilename, OPENREADONLY );
+    if ( lLib == NULL ) return NULL;
+
+    VP0("Index of library: %s\n", sFilename );
 
     LibraryLoop( lLib );
     while ( (cPNext = sLibraryNext(lLib)) ) {
-        VP0(( "%s\n", cPNext ));
+        VP0("%s\n", cPNext );
     }
 
     LibraryClose( &lLib );
-    
-    return(NULL);
+
+    return NULL;
 }
-
-
-
-
 
 
 
@@ -5204,31 +5581,31 @@ oCmd_deleteOffLibEntry( int iArgCount, ASSOC aaArgs[] )
 {
 STRING          sFilename;
 LIBRARY         lLib;
-BOOL            bRemoved;
+bool            bRemoved;
 STRING          sEntry;
 char            *sCmd = "deleteOffLibEntry";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "s s" ) ) {
-          VPFATALDELAYEDEXIT(( "usage:  deleteOffLibEntry <filename> <entry>\n" ));
-          return(NULL);
+          VPFATALDELAYEDEXIT("usage:  deleteOffLibEntry <filename> <entry>\n" );
+          return NULL;
     }
     strcpy( sFilename, sOString(oAssocObject(aaArgs[0])) );
     strcpy( sEntry, sOString(oAssocObject(aaArgs[1])) );
-   
-    lLib = lLibraryOpen( sFilename, OPENREADWRITE ); 
-    if ( lLib == NULL ) return(NULL);
+
+    lLib = lLibraryOpen( sFilename, OPENREADWRITE );
+    if ( lLib == NULL ) return NULL;
 
     bRemoved = bLibraryRemove( lLib, sEntry );
 
     if ( !bRemoved ) {
-        VPFATALEXIT(( "%s: %s was not found.\n", sCmd, sEntry ));
+        VPFATALEXIT("%s: %s was not found.\n", sCmd, sEntry );
     } else {
-        VP0(( "%s was removed.\n", sEntry ));
+        VP0("%s was removed.\n", sEntry );
     }
 
     LibraryClose(&lLib);
-    
-    return(NULL);
+
+    return NULL;
 }
 
 
@@ -5256,40 +5633,40 @@ int             i, iNext;
 char            *sCmd = "mutate";
 
     if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u n r" ) ) {
-          VPFATALDELAYEDEXIT(( "usage:  mutate <unit> <number> <residue>\n" ));
-          return(NULL);
+          VPFATALDELAYEDEXIT("usage:  mutate <unit> <number> <residue>\n" );
+          return NULL;
     }
-    uUnit = (UNIT)oAssocObject( aaArgs[0] );
-    odSeqNum = (ODOUBLE)oAssocObject( aaArgs[1] );
-    rNew = (RESIDUE)oAssocObject( aaArgs[2] );
+    uUnit = UNIT_from(oAssocObject( aaArgs[0] ));
+    odSeqNum = ODOUBLE_from(oAssocObject( aaArgs[1] ));
+    rNew = RESIDUE_from(oAssocObject( aaArgs[2] ));
 
     DisplayerAccumulateUpdates();
 
     iSeqNum = (int)dODouble(odSeqNum);
 
-    rOld = (RESIDUE)cContainerFindSequence( (CONTAINER) uUnit, 
-                                                RESIDUEid, iSeqNum );
+    rOld = RESIDUE_from(cContainerFindSequence( CONTAINER_from(uUnit),
+                                                RESIDUEid, iSeqNum ));
     if ( rOld == NULL ) {
-        VPFATAL(( "%s: Could not find residue with sequence number: %d\n", 
-                                        sCmd, iSeqNum ));
+        VPFATAL("%s: Could not find residue with sequence number: %d\n",
+                                        sCmd, iSeqNum );
         goto FAIL;
     }
 
                 /* Make sure there are no bonds out of the new residue */
 
-    lAtoms = lLoop( (OBJEKT)rNew, ATOMS );
-    while ( (aAtom = (ATOM)oNext(&lAtoms)) ) {
+    lAtoms = lLoop( OBJEKT_from(rNew), ATOMS );
+    while ( (aAtom = ATOM_from(oNext(&lAtoms))) ) {
         for ( i=0; i<iAtomCoordination(aAtom); i++ ) {
             aNeighbor = aAtomBondedNeighbor( aAtom, i );
-            if ( rNew != (RESIDUE)cContainerWithin((CONTAINER) aNeighbor) ) {
-                VPFATAL(( "%s: The mutant residue cannot be bonded to anything.\n",
-                                                sCmd ));
+            if ( rNew != RESIDUE_from(cContainerWithin(CONTAINER_from( aNeighbor)))) {
+                VPFATAL("%s: The mutant residue cannot be bonded to anything.\n",
+                                                sCmd );
                 goto FAIL;
             }
         }
     }
 
-    rCopy = (RESIDUE)oCopy( (OBJEKT)rNew );
+    rCopy = rCopyResidue(rNew);
 
                 /* Perform the mutation */
 
@@ -5299,25 +5676,23 @@ char            *sCmd = "mutate";
                 /* And add the new RESIDUE, without incrementing */
                 /* the UNITs next child sequence number */
 
-    REF( rOld );  /* bContainerRemove() needs this */
-    bContainerRemove( (CONTAINER)uUnit, (OBJEKT)rOld );
-    iNext = iContainerNextChildsSequence( (CONTAINER) uUnit );
-    ContainerAdd( (CONTAINER)uUnit, (OBJEKT)rCopy );
-    ContainerSetSequence( (CONTAINER) rCopy, 
-                        iContainerSequence((CONTAINER) rOld) );
-    ContainerSetNextChildsSequence( (CONTAINER) uUnit, iNext );
+    REF( rOld );  /* hold temporary refenece */
+    bContainerRemove( CONTAINER_from(uUnit), OBJEKT_from(rOld ));
+    iNext = iContainerNextChildsSequence( CONTAINER_from( uUnit ));
+    ContainerAdd( CONTAINER_from(uUnit), OBJEKT_from(rCopy ));
+    ContainerSetSequence( CONTAINER_from( rCopy),
+                        iContainerSequence(CONTAINER_from( rOld)) );
+    ContainerSetNextChildsSequence( CONTAINER_from( uUnit), iNext );
 
-                /* DEREF the old RESIDUE */
-
-    DEREF( rOld );
+    DEREF( rOld ); /* release temorary reference */
     goto RET;
 
 FAIL:
-    VPFATALDELAYEDEXIT(( "Mutation failed.\n" ));
+    VPFATALDELAYEDEXIT("Mutation failed.\n" );
 
 RET:
     DisplayerReleaseUpdates();
-    return(NULL);
+    return NULL;
 }
 
 
@@ -5350,171 +5725,179 @@ RET:
  *  vaSolventResidues() - make array of residue pointers
  *      TODO - maybe restrict it to dShellExtent?
  */
-VARARRAY        vaSolventResidues( uUnit )
-UNIT            uUnit;
+VARARRAY        vaSolventResidues( UNIT uUnit )
 {
 VARARRAY        vaSolvent;
 LOOP            lRes;
 RESIDUE         rRes;
 
         vaSolvent = vaVarArrayCreate( sizeof(RESIDUE) );
-        lRes = lLoop( (OBJEKT)uUnit, RESIDUES );
-        while ( (rRes = (RESIDUE)oNext( &lRes )) )
-                if ( cResidueType( rRes ) == RESTYPESOLVENT ) {
-                        VarArrayAdd( vaSolvent, (GENP)&rRes );
-                }
+        lRes = lLoop( OBJEKT_from(uUnit), RESIDUES );
+        while ( (rRes = RESIDUE_from(oNext( &lRes ))) ) {
+            if ( cResidueType( rRes ) != RESTYPESOLVENT )
+                continue;
+            if (GDefaults.bKeepInputSolvent && !bResidueFlagsSet(rRes,RESIDUEBULKSOLVENT))
+                continue;
+            VarArrayAdd( vaSolvent, (GENP)&rRes );
+        }
         if ( !iVarArrayElementCount( vaSolvent ) )
-                VarArrayDestroy( &vaSolvent );
-        return( vaSolvent );
+            VarArrayDestroy( &vaSolvent );
+        return  vaSolvent ;
 }
 
+// Find closest vaSolvent atom to PvIon coordinate. If d < 3A,
+// delete it from both uUnit (removed) and vaSolvent (destroy -> NULL, fast)
 static void
-CheckSolvent( UNIT uUnit, VARARRAY vaSolvent, UNIT uIon, VECTOR *PvIon )
+CheckSolvent( UNIT uUnit, VARARRAY vaSolvent, UNIT uIon, VECTOR *PvIon, NeighborGrid *ngSolvent )
 {
-RESIDUE         *PrRes, *PrClosest;
-LOOP            lAtoms;
-ATOM            aAtom;
+RESIDUE         *PrRes=NULL, *PrClosest=NULL;
 VECTOR          vClosest;
-double          d2, dmin2, x, y, z;
-int             i, iCount;
-
+double          dmin2;
         /*
          *  PrRes (pointer to residue pointer) is used so that
          *      the residue pointer can be set null if the residue
          *      is deleted
          */
         dmin2 = FLT_MAX;
-        iCount = iVarArrayElementCount( vaSolvent );
-        PrRes = PVAI( vaSolvent, RESIDUE, 0 );
-        for (i=0; i<iCount; i++, PrRes++) {
-                if ( *PrRes == NULL ) /* already deleted */
-                        continue;
-                lAtoms = lLoop( (OBJEKT)*PrRes, ATOMS );
-                aAtom = (ATOM) oNext( &lAtoms );
-                x = PvIon->dX - vAtomPosition( aAtom ).dX;
-                x = x * x;
-                y = PvIon->dY - vAtomPosition( aAtom ).dY;
-                y = y * y;
-                z = PvIon->dZ - vAtomPosition( aAtom ).dZ;
-                z = z * z;
-                d2 = x + y + z;
-                if ( d2 < dmin2 ) {
-                        PrClosest = PrRes;
-                        vClosest = vAtomPosition( aAtom );
-                        dmin2 = d2;
+        const Pair *Pairs;
+        size_t count;
+        neighbor_grid_query_point(ngSolvent,PvIon->dX,PvIon->dY,PvIon->dZ,1,1,&Pairs,&count);
+        for (int i=0;i<(int)count;i++) {
+            if (Pairs[i].d2 < dmin2) {
+                PrRes = PVAI( vaSolvent, RESIDUE, Pairs[i].to_group );
+                if ( *PrRes ) {
+                    dmin2 = Pairs[i].d2;
+                    PrClosest = PrRes;
+                    vClosest = vAtomPosition( (ATOM)Pairs[i].to_p );
                 }
+            }
         }
-        if ( dmin2 < 9 ) {  /* HACK test */
-                VP0(("(Replacing solvent molecule)\n"));
-                REF( *PrClosest );  /* bContainerRemove() needs this */
-                if ( bContainerRemove( (CONTAINER)uUnit, (OBJEKT)*PrClosest )) {
+        if ( dmin2 < 9 ) {  /* HACK test 3A */
+                VP0("(Replacing solvent molecule)\n");
+                REF( *PrClosest );  /* hold temporary refernece */
+                if ( bContainerRemove( CONTAINER_from(uUnit), OBJEKT_from(*PrClosest ))) {
                         ContainerDestroy( (CONTAINER *) PrClosest );
                         *PrClosest = NULL;
                         *PvIon = vClosest;
                 } else
-                        VPFATALEXIT(( "solvent removal failed\n" ));
-                DEREF( *PrClosest );  /* after bContainerRemove()/Add */
+                        VPFATALEXIT("solvent removal failed\n" );
+                DEREF( *PrClosest );  /* release our temporary reference */
         } else
-                VP0(( "(No solvent overlap)\n"));
+                VP0("(No solvent overlap)\n");
         return;
 }
 
 OBJEKT
-oCmd_addIons( int iArgCount, ASSOC aaArgs[] )
+addIons( int iArgCount, ASSOC aaArgs[], bool bIncludeSolvent, char *sCmd)
 {
 UNIT            uUnit=NULL, uIon1=NULL, uIon2=NULL, uPlace=NULL;
 int             iIon1=0, iIon2=0;
 double          dCharge, dPertCharge, dICharge1, dICharge2;
-double          dIonSize1, dIonSize2, dMinSize;
-int             i, iUnknown, ierr;
+double          dIonSize1, dIonSize2, dMinSize, dMinSeparation = 0.0;
+int             i, iUnknown, ierr, iSystemCharge;
 VECTOR          vNewPoint, vMaxPot, vMinPot;
 HELP            hTemp;
 LOOP            lAtoms;
 ATOM            aAtom;
-OCTREE          octTreeSolute; 
+OCTREE          octTreeSolute = NULL;
 VARARRAY        vaSolvent = NULL;
-char            *sCmd = "addIons";
+NeighborGrid    *ngSolventAtoms = NULL;
+unsigned int    *iGroupStart = NULL;
+VARARRAY        vaSolventPoints = NULL;
+char            *sName1, *sName2=NULL, *sUnitName;
 
-    VPTRACEENTER(( "oCmd_addIons" ));
-    VPTRACEMULTIPLEEXIT(( "oCmd_addIons" ));
+    VPTRACEENTER("addIons" );
+    VPTRACEMULTIPLEEXIT("addIons" );
     BasicsResetInterrupt();
-    
+
     /*
      *  Test args
      */
     ierr = 0;
     switch( iArgCount ) {
-        case 3: 
-          if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n" ))
-                ierr++;
+        case 3:  // One ion and desired number
+          if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n" )) ierr++;
           break;
-        case 5: 
-          if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n u n" )) {
-                ierr++;
-                break;
-          }
-          /*
-           *  Translate the 2 extra args
-           */
-          uIon2 = (UNIT)oAssocObject( aaArgs[3] );
-          iIon2 = (int)dODouble( oAssocObject( aaArgs[4] )); 
-          if ( uIon2  &&  iIon2 == 0 ) {
-              VPFATAL(( "%s: '0' is not allowed as the value for the second ion.\n",
-                                                sCmd ));
-              ierr++;
-          }
+        case 5:  // Two ions and desired number of each of them
+          if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n u n" ))
+          { ierr++; break; }
+          // Get the arguments for the second ion
+          uIon2 = UNIT_from(oAssocObject( aaArgs[3] ));
+          sName2 = sAssocName( aaArgs[3] );
+          iIon2 = (int)dODouble( oAssocObject( aaArgs[4] ));
           break;
         default:
           ierr++;
           break;
     } /* end of switch */
-    
+
+    if ( uIon2  &&  iIon2 == 0 && iIon1 != 0)
+    {
+      VPFATAL("%s: '0' is not allowed as the value for the second ion.\n", sCmd );
+      ++ierr;
+    }
+    if (dMinSeparation < 0.0)
+    {
+      VPFATAL("%s: %d is not a valid minimum distance between ions.\n",
+            sCmd, dMinSeparation );
+      ++ierr;
+    }
+
     if ( ierr ) {
-          hTemp = hHelp( "addions" );
+          hTemp = hHelp( sCmd );
           if ( hTemp == NULL ) {
-                VPFATALDELAYEDEXIT(( "No help available on addIons\n" ));
+                VPFATALDELAYEDEXIT("No help available on %s\n", sCmd );
           } else {
-                VPFATALDELAYEDEXIT(( "\n%s\n", sHelpText(hTemp) ));
+                VPFATALDELAYEDEXIT("\n%s\n", sHelpText(hTemp) );
           }
-          return(NULL);
+          return NULL;
     }
 
     /*
      *  Translate args common to both cases
      */
-    uUnit = (UNIT)oAssocObject( aaArgs[0] );
-    uIon1 = (UNIT)oAssocObject( aaArgs[1] );
+    uUnit = UNIT_from(oAssocObject( aaArgs[0] ));
+    uIon1 = UNIT_from(oAssocObject( aaArgs[1] ));
     iIon1 = (int)dODouble( oAssocObject( aaArgs[2] ));
+
+    sUnitName = sAssocName( aaArgs[0] );
+    sName1 = sAssocName( aaArgs[1] );
 
     /*
      *  Consider target unit's charge
      */
-    ContainerTotalCharge( (CONTAINER) uUnit, &dCharge, &dPertCharge );
-    if ( !dCharge ) {
-        VP0(( "%s has a charge of 0.\n", sAssocName( aaArgs[1] )));
+    ContainerTotalCharge( CONTAINER_from( uUnit), &dCharge, &dPertCharge );
+    iSystemCharge = (int)round( dCharge );
+    if ( !iSystemCharge ) {
+        VP0("%s nominal net charge is zero, with a residual charge of %g\n", sUnitName, dCharge);
         if ( iIon1 == 0 ) {
-                VP0(( "%s: Can't neutralize.\n", sCmd ));
-                return(NULL);
+                VP0("%s: Can't neutralize.\n", sCmd );
+                return NULL;
         }
-        VP0(( "Adding the ions anyway.\n"));
-    } else
-        MESSAGE(( "dCharge:  %4.2lf\n", dCharge ));
-    
+        //VP0("Adding the ions anyway.\n");
+    } else {
+        MESSAGE("dCharge:  %4.2lf\n", dCharge );
+    }
+
     /*
      *  Consider ion(s) charge
      */
-    ContainerTotalCharge((CONTAINER)uIon1, &dICharge1, &dPertCharge );
+    ContainerTotalCharge(CONTAINER_from(uIon1), &dICharge1, &dPertCharge );
     if ( !dICharge1 ) {
-        VPFATALEXIT(( "%s: %s is not an ion and is not appropriate for placement.\n",
-                sCmd, sAssocName( aaArgs[1] )));
-        return(NULL);
+        VPFATALEXIT("%s: %s is not an ion and is not appropriate for placement.\n",
+                sCmd, sName1);
+        return NULL;
     }
     if ( uIon2 ) {
-        ContainerTotalCharge((CONTAINER)uIon2, &dICharge2, &dPertCharge );
+        ContainerTotalCharge(CONTAINER_from(uIon2), &dICharge2, &dPertCharge );
         if ( !dICharge2 ) {
-           VPFATALEXIT(( "%s: %s is not an ion and is not appropriate for placement.\n",
-                sCmd, sAssocName( aaArgs[3] )));
-           return(NULL);
+           VPFATALEXIT("%s: %s is not an ion and is not appropriate for placement.\n",
+                sCmd, sName2);
+           return NULL;
+        }
+        if (dICharge1 * dICharge2 >0) {
+           VPFATALEXIT("%s: Ion1 and Ion2 charge must have opposite sign.\n", sCmd);
+           return NULL;
         }
     }
 
@@ -5522,21 +5905,21 @@ char            *sCmd = "addIons";
      *  Consider neutralization
      */
     if ( iIon1 == 0 ) {
-        if ( (dICharge1 < 0  &&  dCharge < 0) ||
-             (dICharge1 > 0  &&  dCharge > 0)) {
-    /*
-     *  As a general rule it is poor floating point programming to compare 
-     *  directly with 0; in practice this test can fail as in Run.parm7:
-     *  > addions prot CL 0
-     *  Trace: unit charge = -2.4869e-14; ion1 charge = -1
-     */
-                VPTRACE(( "unit charge = %g; ion1 charge = %g\n",
-                          dCharge, dICharge1 ));
-                VPWARN(( "%s: 1st Ion & target unit have charges of the same "
-                         "sign:\n" "     unit charge = %g; ion1 charge = %g;\n"
-                            "     can't neutralize.\n" , sCmd,
-                         dCharge, dICharge1 ));
+        if ( dICharge1 * dCharge > 0) {
+            if (!uIon2) {
+                VPWARN( "%s: 1st Ion & target unit have charges of the same "
+                        "sign:\n" "     unit charge = %g; ion1 charge = %g;\n"
+                        "     can't neutralize.\n" , sCmd,
+                              dCharge, dICharge1 );
                 return(NULL);
+            }
+            VPWARN("%s: 1st Ion & target unit have charges of the same sign:\n"
+                   "     unit charge = %g; ion1 charge = %g; ion2 charge = %g\n"
+                   "     Swapping Ion1 & Ion2.\n" , sCmd,
+                         dCharge, dICharge1, dICharge2 );
+            uIon1 = uIon2;
+            dICharge1 = dICharge2;
+            char *s = sName1; sName1 = sName2; sName2 = s;
         }
         /*
          *  Get the nearest integer number of ions that
@@ -5545,46 +5928,45 @@ char            *sCmd = "addIons";
          */
         iIon1 = (int)lrint( fabs(dCharge) / fabs(dICharge1) );
         if ( iIon1 == 0 )
-            VP0(( " %f %d %d %d\n", fabs( dCharge),
+            VP0(" %f %d %d %d\n", fabs( dCharge),
                 (int)fabs( dCharge), (int)fabs( dICharge1 ),
-                (int)(fabs( dCharge) / fabs( dICharge1 )) ));
-        if ( uIon2 ) {
-                VP0(( "%s: Neutralization - can't do 2nd ion.\n", sCmd ));
-                return(NULL);
+                (int)(fabs( dCharge) / fabs( dICharge1 )) );
+        if ( iIon2 ) {
+                VP0("%s: Neutralization - can't specify 2nd ion count.\n", sCmd );
+                return NULL;
         }
-        VP0(( "%d %s ion%s required to neutralize.\n", iIon1,
-                sAssocName( aaArgs[1] ), (iIon1 > 1 ? "s" : "") ));
-    } 
+        VP0("%d %s ion%s required to neutralize.\n", iIon1, sName1,(iIon1 > 1 ? "s" : "") );
+    }
 
     /*
      *  Consider ion sizes and positions.
      */
     dIonSize1 = 0.0;
     iUnknown = 0;
-    lAtoms = lLoop( (OBJEKT)uIon1, ATOMS );
-    for(i=0; (aAtom = (ATOM)oNext(&lAtoms)); i++) {
-        if ( iAtomSetTmpRadius( aAtom ) )
-                VP0(( "Using default radius %5.2f for ion %s\n",
-                        ATOM_DEFAULT_RADIUS, sAssocName( aaArgs[1] ) ));
+    lAtoms = lLoop( OBJEKT_from(uIon1), ATOMS );
+    for(i=0; (aAtom = ATOM_from(oNext(&lAtoms))); i++) {
+        if ( bAtomSetTmpRadius( aAtom ) )
+                VP0("Using default radius %5.2f for ion %s\n",
+                        ATOM_DEFAULT_RADIUS, sName1);
         dIonSize1 = MAX( dIonSize1, dAtomTemp( aAtom ) );
         if ( !bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) )
                 iUnknown++;
     }
     if ( i > 1 ) {
         if ( iUnknown ) {
-            VPFATALEXIT(( "Ion %s is polyatomic and has %d atoms w/ no position\n",
-                sAssocName( aaArgs[1] ), iUnknown ));
-            return( NULL );
+            VPFATALEXIT("Ion %s is polyatomic and has %d atoms w/ no position\n",
+                sName1, iUnknown );
+            return  NULL ;
         }
-        VP0(( "Ion %s is polyatomic; multiplying max radius %5.2f by # atoms\n",
-                sAssocName( aaArgs[1] ), dIonSize1 ));
+        VP0("Ion %s is polyatomic; multiplying max radius %5.2f by # atoms\n",
+                sName1, dIonSize1 );
         dIonSize1 *= (double) i;
     } else if ( iUnknown ) {
         VECTOR          vPos;
 
         VectorDef( &vPos, 0.0, 0.0, 0.0 );
-        lAtoms = lLoop( (OBJEKT)uIon1, ATOMS );
-        aAtom = (ATOM)oNext(&lAtoms);
+        lAtoms = lLoop( OBJEKT_from(uIon1), ATOMS );
+        aAtom = ATOM_from(oNext(&lAtoms));
         AtomSetPosition( aAtom, vPos );
         AtomSetFlags( aAtom, ATOMPOSITIONKNOWN );
     }
@@ -5592,70 +5974,113 @@ char            *sCmd = "addIons";
     dIonSize2 = 0.0;
     if ( uIon2 ) {
         iUnknown = 0;
-        lAtoms = lLoop( (OBJEKT)uIon2, ATOMS );
-        for(i=0; (aAtom = (ATOM)oNext(&lAtoms)); i++) {
-                if ( iAtomSetTmpRadius( aAtom ) )
-                        VP0(( "Using default radius %5.2f for ion %s\n",
-                                ATOM_DEFAULT_RADIUS, sAssocName( aaArgs[3] ) ));
+        lAtoms = lLoop( OBJEKT_from(uIon2), ATOMS );
+        for(i=0; (aAtom = ATOM_from(oNext(&lAtoms))); i++) {
+                if ( bAtomSetTmpRadius( aAtom ) )
+                        VP0("Using default radius %5.2f for ion %s\n",
+                                ATOM_DEFAULT_RADIUS, sName2 );
                 dIonSize2 = MAX( dIonSize2, dAtomTemp( aAtom ) );
                 if ( !bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) )
                     iUnknown++;
         }
         if ( i > 1 ) {
             if ( iUnknown ) {
-                VPFATALEXIT(( "Ion %s is polyatomic and has %d atoms w/ no position\n",
-                    sAssocName( aaArgs[1] ), iUnknown ));
-                return( NULL );
+                VPFATALEXIT("Ion %s is polyatomic and has %d atoms w/ no position\n",
+                    sName1, iUnknown );
+                return  NULL ;
             }
-            VP0(( "Ion %s is polyatomic; multiplying max radius %5.2f by # atoms",
-                sAssocName( aaArgs[3] ), dIonSize2 ));
+            VP0("Ion %s is polyatomic; multiplying max radius %5.2f by # atoms",
+                sName2, dIonSize2 );
             dIonSize2 *= (double) i;
         } else if ( iUnknown ) {
             VECTOR              vPos;
 
             VectorDef( &vPos, 0.0, 0.0, 0.0 );
-            lAtoms = lLoop( (OBJEKT)uIon1, ATOMS );
-            aAtom = (ATOM)oNext(&lAtoms);
+            lAtoms = lLoop( OBJEKT_from(uIon1), ATOMS );
+            aAtom = ATOM_from(oNext(&lAtoms));
             AtomSetPosition( aAtom, vPos );
             AtomSetFlags( aAtom, ATOMPOSITIONKNOWN );
         }
         dMinSize = MIN( dIonSize1, dIonSize2 );
     }
 
-    VP0(( "Adding %d counter ions to \"%s\" using 1A grid\n", 
-                iIon1 + iIon2, sAssocName( aaArgs[0] )));
+    VP0("Adding %d counter ions to \"%s\" using %gÅ grid, shell extent %gÅ\n",
+                iIon1 + iIon2, sUnitName,
+                GDefaults.dGridSpace,GDefaults.dShellExtent);
 
-    if (iIon1 + iIon2 > 5) {
-        const double xx = (double) (iIon1 + iIon2);
-        const double ff = exp(log(xx + 1.0)/3.0);
-        dMinSize = (dIonSize1 > dIonSize2 ? dIonSize1 : dIonSize2);
-        dMinSize *= (ff > 1.0 ? ff : 1.0);
+    int iTotalIons = iIon1 + iIon2;
+    if ( !iTotalIons ) return NULL;
+
+    if (!bIncludeSolvent) {// IncludeSolvent option groups solvent as part of solute
+        vaSolvent = vaSolventResidues( uUnit );
+
+        if ( vaSolvent ) {
+            VP0("Solvent present: replacing closest with ion\n" );
+            VP0("\t when steric overlaps occur ( < 3Å )\n" );
+            int count = iVarArrayElementCount(vaSolvent);
+            vaSolventPoints = vaVarArrayCreate(sizeof(Point));
+            iGroupStart = MALLOC(sizeof(*iGroupStart)*(count+1));
+            RESIDUE *rPRes = PVAI(vaSolvent,RESIDUE,0);
+            for ( i=0; i<count; i++) {
+                iGroupStart[i] = i;
+                aAtom=ATOM_from(oContainerFirstObject(rPRes[i]));
+                Point p= {
+                    vAtomPosition(aAtom).dX,
+                    vAtomPosition(aAtom).dY,
+                    vAtomPosition(aAtom).dZ,
+                    i, { .p = (void*)aAtom } };
+                VarArrayAdd(vaSolventPoints, &p);
+            }
+            iGroupStart[count] = iVarArrayElementCount(vaSolventPoints);
+            ngSolventAtoms = neighbor_grid_setup(
+                   PVAI(vaSolventPoints, Point, 0),
+                  iVarArrayElementCount(vaSolventPoints),iGroupStart,count,3.0);
+        } else
+            VP1(" (no solvent present)\n" );
     }
-
-    if ( iIon1 + iIon2 == 0 )
-        return(NULL);
-
+    TurnOffDisplayerUpdates();
+    double dGridSize = GDefaults.dGridSpace;
+    double dShellExtent = GDefaults.dShellExtent;
+    if (iIon1 + iIon2 > 5) {
+        const double dIonCount = (double) (iIon1 + iIon2);
+        const double dDist = exp(log(dIonCount + 1.0)/3.0); // cubed root of total ion count + 1
+        double dMaxSize = (dIonSize1 > dIonSize2 ? dIonSize1 : dIonSize2);
+        double dMinShellExtent = dMaxSize * (dDist > 1.0 ? dDist : 1.0); // minimum size for saturated close packing
+        if (dShellExtent < dMinShellExtent) {
+            VPWARN("Inflating ion packing shell extent from %g to %g\n",
+                    dShellExtent, dMinShellExtent);
+            dShellExtent = dMinShellExtent;
+        }
+    }
     /*
      *  Build grid and calc potential on it.
      */
-    octTreeSolute = octOctTreeCreate( uUnit, OCT_SHELL, 
-                                        GDefaults.dGridSpace, dMinSize, GDefaults.dShellExtent, 0 );
+    START(tOct1);
+    octTreeSolute = octOctTreeCreate( uUnit, OCT_SHELL, dGridSize, dMinSize, dShellExtent,
+                 bIncludeSolvent );
+    STOP(tOct1,"build OCTTREE");
     if ( !octTreeSolute ) {
-        VP0(( "%s: No solute to add ions to\n", sCmd ));
-        return(NULL);
+        VP0("%s: No %s to add ions to\n", sCmd, bIncludeSolvent?"atoms":"solute" );
+        return NULL;
     }
-    vaSolvent = vaSolventResidues( uUnit );
-    
-    if ( vaSolvent ) {
-        VP0(( "Solvent present: replacing closest with ion\n" ));
-        VP0(( "\t when steric overlaps occur\n" ));
-    } else
-        VP0((" (no solvent present)\n" ));
+    double dExclusionRadius = dIonSize1 + dIonSize2;
+    double dPointsPerPlacement = (4.0/3.0) * M_PI * pow(dExclusionRadius, 3) / pow(dGridSize, 3);
+    if ( dPointsPerPlacement < 1.0 ) dPointsPerPlacement = 1.0;  /* floor at 1 - can't consume less than the landing point itself */
+    double dSafetyFactor = 2.0;  /* arbitrary but conservative headroom - tune from real test data */
+    double dRequiredPoints = (double)(iIon1 + iIon2) * dPointsPerPlacement;
+    if ( (double)octTreeSolute->iTreePoints < dRequiredPoints * dSafetyFactor) {
+        DFATAL("%s: requested %d ions may not fit - grid has %d candidate points, "
+                 "estimated capacity needed ~%.0f (exclusion radius %.2f vs grid spacing %.2f). "
+                 "Consider a finer grid, larger shell extent, or fewer ions.\n",
+                 sCmd, iIon1+iIon2, octTreeSolute->iTreePoints, dRequiredPoints,
+                 dExclusionRadius, dGridSize );
+        return NULL;
+    }
 
-    TurnOffDisplayerUpdates();
-    
-    OctTreeInitCharges( octTreeSolute, AT_OCTREE, GDefaults.iDielectricFlag, 
-                                        dIonSize1, &vMinPot, &vMaxPot );
+    START(tOct2);
+    OctTreeInitCharges( octTreeSolute, GDefaults.iDielectricFlag,
+                        dIonSize1, &vMinPot, &vMaxPot );
+    STOP(tOct2,"OCTTREE init charges");
 /*
 OctTreePrintGrid( octTreeSolute, "Charge", COLOR_RANGE );
 */
@@ -5668,30 +6093,30 @@ OctTreePrintGrid( octTreeSolute, "Charge", COLOR_RANGE );
                 else
                         vNewPoint = vMinPot;
                 if ( vaSolvent )
-                        CheckSolvent( uUnit, vaSolvent, uIon1, &vNewPoint );
+                        CheckSolvent( uUnit, vaSolvent, uIon1, &vNewPoint, ngSolventAtoms );
 
                 /*
                  *  Make a copy of ion unit and give it new point.
                  */
-                uPlace = (UNIT) oCopy( (OBJEKT)uIon1 );
-                ContainerCenterAt( (CONTAINER) uPlace, vNewPoint );
+                uPlace = uCopyUnit(uIon1);
+                ContainerCenterAt( CONTAINER_from( uPlace), vNewPoint );
 
                 /*
                  *  Add ion to solute.
                  */
                 UnitJoin( uUnit, uPlace );
-                VP0(( "Placed %s in %s at (%4.2lf, %4.2lf, %4.2lf).\n", 
-                        sAssocName( aaArgs[1] ), sAssocName( aaArgs[0] ),
-                        dVX(&(vNewPoint)), 
-                        dVY(&(vNewPoint)), 
-                        dVZ(&(vNewPoint))));
+                VP0("Placed %s in %s at (%7.2lf,%7.2lf,%7.2lf).\n",
+                        sName1, sUnitName,
+                        dVX(&(vNewPoint)),
+                        dVY(&(vNewPoint)),
+                        dVZ(&(vNewPoint)));
                 /*
                  *  Delete ion from grid (allowing clearance to most likely
                  *      future adjacent ion) and update esp.
                  */
-                OctTreeDeleteSphere( octTreeSolute, &vNewPoint, 
+                OctTreeDeleteSphere( octTreeSolute, &vNewPoint,
                                 dIonSize1 + (iIon2 ? dIonSize2 : dIonSize1) );
-                OctTreeUpdateCharge( octTreeSolute, &vNewPoint, 
+                OctTreeUpdateCharge( octTreeSolute, &vNewPoint,
                         (float)dICharge1, (iIon2 ? dIonSize2 : dIonSize1),
                         &vMaxPot, &vMinPot );
                 iIon1--;
@@ -5701,31 +6126,31 @@ OctTreePrintGrid( octTreeSolute, "Charge", COLOR_RANGE );
                         vNewPoint = vMaxPot;
                 else
                         vNewPoint = vMinPot;
-                if ( vaSolvent ) 
-                        CheckSolvent( uUnit, vaSolvent, uIon2, &vNewPoint );
+                if ( vaSolvent )
+                        CheckSolvent( uUnit, vaSolvent, uIon2, &vNewPoint, ngSolventAtoms );
 
                 /*
                  *  Make a copy of ion unit and give it new point.
                  */
-                uPlace = (UNIT) oCopy( (OBJEKT)uIon2 );
-                ContainerCenterAt( (CONTAINER) uPlace, vNewPoint );
+                uPlace = uCopyUnit(uIon2);
+                ContainerCenterAt( CONTAINER_from( uPlace), vNewPoint );
 
                 /*
                  *  Add ion to solute.
                  */
                 UnitJoin( uUnit, uPlace );
-                VP0(( "Placed %s in %s at (%4.2lf, %4.2lf, %4.2lf).\n", 
-                        sAssocName( aaArgs[3] ), sAssocName( aaArgs[0] ),
-                        dVX(&(vNewPoint)), 
-                        dVY(&(vNewPoint)), 
-                        dVZ(&(vNewPoint))));
+                VP0("Placed %s in %s at (%7.2lf,%7.2lf,%7.2lf).\n",
+                        sName2, sUnitName,
+                        dVX(&(vNewPoint)),
+                        dVY(&(vNewPoint)),
+                        dVZ(&(vNewPoint)));
                 /*
                  *  Delete ion from grid (allowing clearance to most likely
                  *      future adjacent ion) and update esp.
                  */
-                OctTreeDeleteSphere( octTreeSolute, &vNewPoint, 
+                OctTreeDeleteSphere( octTreeSolute, &vNewPoint,
                                 dIonSize2 + (iIon1 ? dIonSize1 : dIonSize2) );
-                OctTreeUpdateCharge( octTreeSolute, &vNewPoint, 
+                OctTreeUpdateCharge( octTreeSolute, &vNewPoint,
                         (float)dICharge2, (iIon1 ? dIonSize1 : dIonSize2),
                         &vMaxPot, &vMinPot );
                 iIon2--;
@@ -5734,327 +6159,416 @@ OctTreePrintGrid( octTreeSolute, "Charge", COLOR_RANGE );
 /*
 OctTreePrintGrid( octTreeSolute, "Charge2", COLOR_RANGE );
 */
-    VP0(( "\nDone adding ions.\n" ));
-    OctTreeDestroy( &octTreeSolute );
+    VP0("\nDone adding %d ions.\n", iTotalIons );
+DONE:
+    if (octTreeSolute)
+        OctTreeDestroy( &octTreeSolute );
     if ( vaSolvent )
         VarArrayDestroy( &vaSolvent );
+    if (vaSolventPoints)
+        VarArrayDestroy( &vaSolventPoints );
+    if (ngSolventAtoms)
+        neighbor_grid_free(ngSolventAtoms);
+    if (iGroupStart)
+        FREE(iGroupStart);
     TurnOnDisplayerUpdates();
-    ContainerDisplayerUpdate( (CONTAINER) uUnit );
-    return(NULL);
+    ContainerDisplayerUpdate( CONTAINER_from( uUnit ));
+    return NULL;
 
 CANCEL:
-
-    VP0(( "\n%s: Interrupted.\n", sCmd ));
+    VP0("\n%s: Interrupted.\n", sCmd );
     BasicsResetInterrupt();
-    if ( octTreeSolute )
-        OctTreeDestroy( &octTreeSolute );    
-    if ( vaSolvent )
-        VarArrayDestroy( &vaSolvent );
-    DisplayerReleaseUpdates();
-    return(NULL);
+    goto DONE;
+}
+
+OBJEKT
+oCmd_addIons( int iArgCount, ASSOC aaArgs[] )
+{
+    return addIons(iArgCount, aaArgs, false, "addIons" );
 }
 
 OBJEKT
 oCmd_addIons2( int iArgCount, ASSOC aaArgs[] )
 {
-UNIT            uUnit=NULL, uIon1=NULL, uIon2=NULL, uPlace=NULL;
-int             iIon1=0, iIon2=0;
-double          dCharge, dPertCharge, dICharge1, dICharge2;
-double          dIonSize1, dIonSize2, dMinSize;
-int             i, iUnknown, ierr;
-VECTOR          vNewPoint, vMaxPot, vMinPot;
-HELP            hTemp;
-LOOP            lAtoms;
-ATOM            aAtom;
-OCTREE          octTreeSolute; 
-char            *sCmd = "addIons";
+    return addIons(iArgCount, aaArgs, true, "addIons2" );
+}
 
-    BasicsResetInterrupt();
-    
-    /*
-     *  Test args
-     */
-    ierr = 0;
-    switch( iArgCount ) {
-        case 3: 
-          if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n" ))
-                ierr++;
-          break;
-        case 5: 
-          if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n u n" )) {
-                ierr++;
-                break;
+/*
+ *     oCmd_addIonsRand
+ *
+ *     Robin Betz (2011)
+ */
+OBJEKT
+oCmd_addIonsRand( int iArgCount, ASSOC aaArgs[] )
+{
+  UNIT            uUnit=NULL, uIon1=NULL, uIon2=NULL, uPlace=NULL;
+  int             iIon1=0, iIon2=0;
+  double          dCharge, dPertCharge, dICharge1, dICharge2;
+  double          dMinSeparation = 0.0, dMolarity = 0.0;
+  int             i, iUnknown, ierr, iRandom;
+  HELP            hTemp;
+  RESIDUE         *rPRes;
+  ATOM            aAtom;
+  LOOP            lAtoms;
+  VARARRAY        vaSolvent = NULL;
+  VECTOR          *vIonCenters;
+  bool            bPlaceIon;
+  int             iIonCount = 0;
+  int             iFailCounter = 0;
+  char            *sName1=NULL, *sName2=NULL, *sUnitName;
+  char            *sCmd = "addIonsRand";
+
+  // Setup
+  BasicsResetInterrupt();
+
+  // Test arguments
+  ierr = 0;
+  switch( iArgCount )
+  {
+    case 3:  // One ion and desired number / charge,
+      if (bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n" ))
+          iIon1 = (int)dODouble( oAssocObject( aaArgs[2] ));
+            // or two ions (auto neutralize, same as: uSolute uIon1 0 uIon2 0)
+      else if (bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u u" ))
+          uIon2 = UNIT_from(oAssocObject( aaArgs[2] ));
+      else
+          ++ierr;
+      break;
+
+    case 4:  // One ion and desired number / charge and minimum separation
+      if (iObjectType(oAssocObject(aaArgs[2]))==ODOUBLEid) {
+          if (bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n n" )) {
+              // Get the minimum separation
+              dMinSeparation = dODouble( oAssocObject( aaArgs[3] ));
+              break;
           }
-          /*
-           *  Translate the 2 extra args
-           */
-          uIon2 = (UNIT)oAssocObject( aaArgs[3] );
-          iIon2 = (int)dODouble( oAssocObject( aaArgs[4] )); 
-          if ( uIon2  &&  iIon2 == 0 ) {
-              VPFATAL(( "%s: '0' is not allowed as the value for the second ion.\n",
-                                                sCmd ));
-              ierr++;
-          }
+      // Two ions and desired molarity
+      } else if (bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u u n" )) {
+          // Get the arguments for the second ion
+          uIon2 = UNIT_from(oAssocObject( aaArgs[2] ));
+          sName2 = sAssocName( aaArgs[2] );
+          dMolarity = dODouble( oAssocObject( aaArgs[3] ));
           break;
-        default:
-          ierr++;
-          break;
-    } /* end of switch */
-    
-    if ( ierr ) {
-          hTemp = hHelp( "addions" );
-          if ( hTemp == NULL ) {
-                VPFATALDELAYEDEXIT(( "No help available on addIons\n" ));
-          } else {
-                VPFATALDELAYEDEXIT(( "\n%s\n", sHelpText(hTemp) ));
+      }
+      ++ierr;
+      break;
+
+    case 5: // Two ions and number of each of them
+      if (iObjectType(oAssocObject(aaArgs[2]))==ODOUBLEid) {
+          if ( bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n u n" )) {
+              // Get the arguments for the second ion
+              uIon2 = UNIT_from(oAssocObject( aaArgs[3] ));
+              sName2 = sAssocName( aaArgs[3] );
+              iIon2 = (int)dODouble( oAssocObject( aaArgs[4] ));
+              break;
           }
-          return(NULL);
+      // Two ions and desired molarity and min sep
+      } else if ( bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u u n n" )) {
+          uIon2 = UNIT_from(oAssocObject( aaArgs[2] ));
+          sName2 = sAssocName( aaArgs[2] );
+          dMolarity = dODouble( oAssocObject( aaArgs[3] ));
+          dMinSeparation = dODouble( oAssocObject( aaArgs[4] ));
+          break;
+      }
+      ++ierr;
+      break;
+
+    case 6: // Two ions and number of each of them and minimum separation
+      if (bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n u n n" )) {
+          // Get the arguments for the second ion
+          uIon2 = UNIT_from(oAssocObject( aaArgs[3] ));
+          sName2 = sAssocName( aaArgs[3] );
+          iIon2 = (int)dODouble( oAssocObject( aaArgs[4] ));
+          // Get the minimum separation
+          dMinSeparation = dODouble( oAssocObject( aaArgs[5] ));
+      } else ++ierr;
+      break;
+
+    default:
+      ++ierr;
+      break;
+  }
+
+  if (dMolarity < 0.0) {
+    VPFATAL("%s: %g is not a valid molarity.\n",
+          sCmd, dMolarity );
+    ++ierr;
+  }
+  if (dMinSeparation < 0.0) {
+    VPFATAL("%s: %g is not a valid minimum distance between ions.\n",
+          sCmd, dMinSeparation );
+    ++ierr;
+  }
+
+  // Display help if command is malformed
+  if ( ierr ) {
+    hTemp = hHelp( "addIonsRand" );
+    if ( hTemp == NULL )
+      VPFATALDELAYEDEXIT("No help available on addIonsRand\n" );
+    else
+      VPFATALDELAYEDEXIT("\n%s\n", sHelpText(hTemp) );
+    return NULL;
+  }
+
+  // Translate unit, ion, and charge arguments
+  uUnit = UNIT_from(oAssocObject( aaArgs[0] ));
+  uIon1 = UNIT_from(oAssocObject( aaArgs[1] ));
+  sUnitName = sAssocName( aaArgs[0] );
+  sName1 = sAssocName( aaArgs[1] );
+
+  // Check the unit's validity
+  ContainerTotalCharge( CONTAINER_from( uUnit), &dCharge, &dPertCharge );
+  int iSystemCharge = (int)round( dCharge );
+  if ( !iSystemCharge && !dMolarity && !iIon1 ) {
+    VP0("%s nominal net charge is zero, with a residual charge of %g\n", sUnitName, dCharge);
+    VP0("%s: Can't neutralize.\n", sCmd );
+    return NULL;
+  }
+  MESSAGE("dCharge:  %4.2lf\n", dCharge );
+
+  // Make sure the ions are actually ions
+  ContainerTotalCharge(CONTAINER_from(uIon1), &dICharge1, &dPertCharge );
+  if ( !dICharge1 )
+  {
+    VPFATALEXIT("%s: %s is not an ion and is not appropriate for placement.\n",
+          sCmd, sAssocName( aaArgs[1] ));
+    return NULL;
+  }
+  if ( uIon2 )
+  {
+    ContainerTotalCharge(CONTAINER_from(uIon2), &dICharge2, &dPertCharge );
+    if ( !dICharge2 )
+    {
+      VPFATALEXIT("%s: %s is not an ion and is not appropriate for placement.\n",
+            sCmd, sAssocName( aaArgs[3] ));
+      return NULL;
     }
-
-    /*
-     *  Translate args common to both cases
-     */
-    uUnit = (UNIT)oAssocObject( aaArgs[0] );
-    uIon1 = (UNIT)oAssocObject( aaArgs[1] );
-    iIon1 = (int)dODouble( oAssocObject( aaArgs[2] ));
-
-    /*
-     *  Consider target unit's charge
-     */
-    ContainerTotalCharge( (CONTAINER) uUnit, &dCharge, &dPertCharge );
-    if ( !dCharge ) {
-        VP0(( "%s has a charge of 0.\n", sAssocName( aaArgs[1] )));
-        if ( iIon1 == 0 ) {
-                VP0(( "%s: Can't neutralize.\n", sCmd ));
-                return(NULL);
-        }
-        VP0(( "Adding the ions anyway.\n"));
-    } else
-        MESSAGE(( "dCharge:  %4.2lf\n", dCharge ));
-    
-    /*
-     *  Consider ion(s) charge
-     */
-    ContainerTotalCharge((CONTAINER)uIon1, &dICharge1, &dPertCharge );
-    if ( !dICharge1 ) {
-        VPFATALEXIT(( "%s: %s is not an ion and is not appropriate for placement.\n",
-                sCmd, sAssocName( aaArgs[1] )));
-        return(NULL);
+    if (dICharge1 * dICharge2 >0) {
+       VPFATALEXIT("%s: Ion1 and Ion2 charge must have opposite sign.\n", sCmd);
+       return NULL;
     }
-    if ( uIon2 ) {
-        ContainerTotalCharge((CONTAINER)uIon2, &dICharge2, &dPertCharge );
-        if ( !dICharge2 ) {
-           VPFATALEXIT(( "%s: %s is not an ion and is not appropriate for placement.\n",
-                sCmd, sAssocName( aaArgs[3] )));
-           return(NULL);
+  }
+
+  // Check validity of neutralization
+  if ( !dMolarity && iIon1 == 0 && uIon2) {
+    if ( dICharge1 * dCharge > 0) {
+        if (!uIon2) {
+            VPWARN( "%s: 1st Ion & target unit have charges of the same "
+                     "sign:\n" "     unit charge = %g; ion1 charge = %g;\n"
+                        "     can't neutralize.\n" , sCmd,
+                     dCharge, dICharge1 );
+            return(NULL);
         }
+        VPWARN("%s: 1st Ion & target unit have charges of the same sign:\n"
+               "     unit charge = %g; ion1 charge = %g; ion2 charge = %g\n"
+               "     Swapping Ion1 & Ion2.\n" , sCmd,
+                         dCharge, dICharge1, dICharge2);
+        uIon1 = uIon2;
+        dICharge1 = dICharge2;
+        char *s = sName1; sName1 = sName2; sName2 = s;
     }
-
     /*
-     *  Consider neutralization
+     *  Get the nearest integer number of ions that
+     *      we need to add to get as close as possible
+     *      to neutral
      */
-    if ( iIon1 == 0 ) {
-        if ( (dICharge1 < 0  &&  dCharge < 0) ||
-             (dICharge1 > 0  &&  dCharge > 0)) {
-                VPWARN(( "%s: 1st Ion & target unit have charges of the same "
-                         "sign:\n" "     unit charge = %g; ion1 charge = %g;\n"
-                            "     can't neutralize.\n" , sCmd,
-                         dCharge, dICharge1 ));
-                return(NULL);
-        }
-        /*
-         *  Get the nearest integer number of ions that
-         *      we need to add to get as close as possible
-         *      to neutral
-         */
-        iIon1 = (int)lrint( fabs(dCharge) / fabs(dICharge1) );
-        if ( iIon1 == 0 )
-            VP0(( " %f %d %d %d\n", fabs( dCharge),
-                (int)fabs( dCharge), (int)fabs( dICharge1 ),
-                (int)(fabs( dCharge) / fabs( dICharge1 )) ));
-        if ( uIon2 ) {
-                VP0(( "%s: Neutralization - can't do 2nd ion.\n", sCmd ));
-                return(NULL);
-        }
-        VP0(( "%d %s ion%s required to neutralize.\n", iIon1,
-                sAssocName( aaArgs[1] ), (iIon1 > 1 ? "s" : "") ));
-    } 
+    iIon1 = (int)lrint( fabs(dCharge) / fabs(dICharge1) );
+    VP0("%d %s ion%s required to neutralize.\n", iIon1,
+          sAssocName( aaArgs[1] ), (iIon1 > 1 ? "s" : "") );
+  }
 
-    /*
-     *  Consider ion sizes and positions.
-     */
-    dIonSize1 = 0.0;
+  // Check ion size and position
+  iUnknown = 0;
+  lAtoms = lLoop( OBJEKT_from(uIon1), ATOMS );
+  for(i=0; (aAtom = ATOM_from(oNext(&lAtoms))); i++) {
+    if ( bAtomSetTmpRadius( aAtom ) )
+      VP0("Using default radius %5.2f for ion %s\n",
+            ATOM_DEFAULT_RADIUS, sAssocName( aaArgs[1] ) );
+    if ( !bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) )
+      iUnknown++;
+  }
+  if ( i > 1 ) {
+    if ( iUnknown ) {
+      VPFATALEXIT("Ion %s is polyatomic and has %d atoms w/ no position\n",
+            sAssocName( aaArgs[1] ), iUnknown );
+      return  NULL ;
+    }
+  } else if ( iUnknown ) {
+    VECTOR          vPos;
+
+    VectorDef( &vPos, 0.0, 0.0, 0.0 );
+    lAtoms = lLoop( OBJEKT_from(uIon1), ATOMS );
+    aAtom = ATOM_from(oNext(&lAtoms));
+    AtomSetPosition( aAtom, vPos );
+    AtomSetFlags( aAtom, ATOMPOSITIONKNOWN );
+  }
+  if ( uIon2 ) {
     iUnknown = 0;
-    lAtoms = lLoop( (OBJEKT)uIon1, ATOMS );
-    for(i=0; (aAtom = (ATOM)oNext(&lAtoms)); i++) {
-        if ( iAtomSetTmpRadius( aAtom ) )
-                VP0(( "Using default radius %5.2f for ion %s\n",
-                        ATOM_DEFAULT_RADIUS, sAssocName( aaArgs[1] ) ));
-        dIonSize1 = MAX( dIonSize1, dAtomTemp( aAtom ) );
-        if ( !bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) )
-                iUnknown++;
+    lAtoms = lLoop( OBJEKT_from(uIon2), ATOMS );
+    for(i=0; (aAtom = ATOM_from(oNext(&lAtoms))); i++) {
+      if ( bAtomSetTmpRadius( aAtom ) )
+        VP0("Using default radius %5.2f for ion %s\n",
+              ATOM_DEFAULT_RADIUS, sAssocName( aaArgs[3] ) );
+      if ( !bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) )
+        iUnknown++;
     }
     if ( i > 1 ) {
-        if ( iUnknown ) {
-            VPFATALEXIT(( "Ion %s is polyatomic and has %d atoms w/ no position\n",
-                sAssocName( aaArgs[1] ), iUnknown ));
-            return( NULL );
-        }
-        VP0(( "Ion %s is polyatomic; multiplying max radius %5.2f by # atoms\n",
-                sAssocName( aaArgs[1] ), dIonSize1 ));
-        dIonSize1 *= (double) i;
+      if ( iUnknown ) {
+        VPFATALEXIT("Ion %s is polyatomic and has %d atoms w/ no position\n",
+              sAssocName( aaArgs[1] ), iUnknown );
+        return  NULL ;
+      }
     } else if ( iUnknown ) {
-        VECTOR          vPos;
-
-        VectorDef( &vPos, 0.0, 0.0, 0.0 );
-        lAtoms = lLoop( (OBJEKT)uIon1, ATOMS );
-        aAtom = (ATOM)oNext(&lAtoms);
-        AtomSetPosition( aAtom, vPos );
-        AtomSetFlags( aAtom, ATOMPOSITIONKNOWN );
+      VECTOR              vPos;
+      VectorDef( &vPos, 0.0, 0.0, 0.0 );
+      lAtoms = lLoop( OBJEKT_from(uIon1), ATOMS );
+      aAtom = ATOM_from(oNext(&lAtoms));
+      AtomSetPosition( aAtom, vPos );
+      AtomSetFlags( aAtom, ATOMPOSITIONKNOWN );
     }
-    dMinSize = dIonSize1;
-    if ( uIon2 ) {
-        dIonSize2 = 0.0;
-        iUnknown = 0;
-        lAtoms = lLoop( (OBJEKT)uIon2, ATOMS );
-        for(i=0; (aAtom = (ATOM)oNext(&lAtoms)); i++) {
-                if ( iAtomSetTmpRadius( aAtom ) )
-                        VP0(( "Using default radius %5.2f for ion %s\n",
-                                ATOM_DEFAULT_RADIUS, sAssocName( aaArgs[3] ) ));
-                dIonSize2 = MAX( dIonSize2, dAtomTemp( aAtom ) );
-                if ( !bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) )
-                    iUnknown++;
-        }
-        if ( i > 1 ) {
-            if ( iUnknown ) {
-                VPFATALEXIT(( "Ion %s is polyatomic and has %d atoms w/ no position\n",
-                    sAssocName( aaArgs[1] ), iUnknown ));
-                return( NULL );
-            }
-            VP0(( "Ion %s is polyatomic; multiplying max radius %5.2f by # atoms",
-                sAssocName( aaArgs[3] ), dIonSize2 ));
-            dIonSize2 *= (double) i;
-        } else if ( iUnknown ) {
-            VECTOR              vPos;
+  }
 
-            VectorDef( &vPos, 0.0, 0.0, 0.0 );
-            lAtoms = lLoop( (OBJEKT)uIon1, ATOMS );
-            aAtom = (ATOM)oNext(&lAtoms);
-            AtomSetPosition( aAtom, vPos );
-            AtomSetFlags( aAtom, ATOMPOSITIONKNOWN );
+  vaSolvent = vaSolventResidues( uUnit );
+  if ( !vaSolvent )
+  {
+    VPFATALEXIT("No solvent present. Add solvent first.\n");
+    return NULL;
+  }
+  //  { 'B', "keep_input_solvent", "Keep_Input_Solvent", &GDefaults.bKeepInputSolvent, .defval.integer=0 },
+  int iNumSolvent = iVarArrayElementCount(vaSolvent);
+  if ( dMolarity ) {
+    iIon1 = iIon2 = round((double)iNumSolvent * dMolarity / 55.51);
+    VP0("Adding %d ion pairs to %d solvent residues to approximate %gM ionic strength\n",
+        iIon1, iNumSolvent, dMolarity );
+  }
+  if ( iIon1 + iIon2 == 0 ) {
+    VP0("No ions to add.\n");
+    return NULL;
+  }
+  if ( iNumSolvent-iIon1-iIon2 <= 0)
+  {
+    VPFATALEXIT("Too few solvent molecules to add ions.\n" );
+    return NULL;
+  }
+  VP0("Adding %d counter ions to \"%s\". %d solvent molecules will remain.\n",
+        iIon1 + iIon2, sAssocName( aaArgs[0] ), iVarArrayElementCount(vaSolvent)-iIon1-iIon2);
+
+  TurnOffDisplayerUpdates();
+  if ( dMinSeparation )
+    vIonCenters = (VECTOR*)MALLOC((iIon1+iIon2)*sizeof(VECTOR));
+
+  // now actually add the ions
+  while ( iIon1 || iIon2 )
+  {
+    if ( bBasicsInterrupt() ) goto CANCEL;
+    if ( iIon1 ) {
+      // Pick random solvent molecule to replace
+      iRandom = iUniformRandom(iVarArrayElementCount( vaSolvent ));
+
+      // Get position of solvent residue atom
+      rPRes = (RESIDUE*)PVarArrayIndex ( vaSolvent, iRandom );
+      aAtom = ATOM_from(oContainerFirstObject(*rPRes));
+      VECTOR vNewPoint = vAtomPosition( aAtom );
+
+      // Check that new point isn't too close to other ions
+      bPlaceIon = true;
+      if (dMinSeparation) {
+        for (i=0; i<iIonCount; ++i) {
+          if ( dVectorDistance(&vIonCenters[i], &vNewPoint) < dMinSeparation) {
+            ++iFailCounter;
+            bPlaceIon = false;
+            break;
+          }
         }
-        dMinSize = MIN( dIonSize1, dIonSize2 );
+      } // end min sep
+      if ( bPlaceIon ) {
+        if (dMinSeparation) VP2("%d: ", iIonCount);
+        VP0("Placed %s in %s at (%7.2lf,%7.2lf,%7.2lf).\n",
+              sName1, sUnitName,
+              dVX(&(vNewPoint)),
+              dVY(&(vNewPoint)),
+              dVZ(&(vNewPoint)));
+
+        // Save this ion's position if desired
+        if ( dMinSeparation ) vIonCenters[iIonCount++] = vNewPoint;
+
+        // Copy ion unit, position, and add it to the unit
+        uPlace = uCopyUnit(uIon1);
+        ContainerCenterAt(CONTAINER_from( uPlace), vNewPoint );
+        UnitJoin( uUnit, uPlace );
+
+        // Delete the solvent residue that was replaced
+        REF( *rPRes );  /* bContainerRemove() needs this */
+        ResidueYouAreBeingRemoved( *rPRes );
+        if ( bContainerRemove( CONTAINER_from(uUnit), OBJEKT_from(*rPRes )) == false)
+          DFATAL("rmv solv %d failed\n", iRandom );
+        ContainerDestroy((CONTAINER *) rPRes );
+        rPRes = NULL;
+        VarArrayDelete(vaSolvent, iRandom);
+
+        --iIon1;
+      }
+    } // end ion1
+    if ( iIon2 ) {
+      // Pick random solvent molecule to replace
+      iRandom = iUniformRandom(iVarArrayElementCount( vaSolvent ));
+
+      // Get position of solvent residue atom
+      rPRes = (RESIDUE*)PVarArrayIndex ( vaSolvent, iRandom );
+      aAtom = ATOM_from(oContainerFirstObject(*rPRes));
+      VECTOR vNewPoint = vAtomPosition( aAtom );
+
+      // Check that new point isn't too close to other ions
+      bPlaceIon = true;
+      if (dMinSeparation) {
+        for (i=0; i<iIonCount; ++i) {
+          if ( dVectorDistance(&vIonCenters[i], &vNewPoint) < dMinSeparation) {
+            ++iFailCounter;
+            bPlaceIon = false;
+            break;
+          }
+        }
+      }
+      if ( bPlaceIon ) {
+        if (dMinSeparation) VP2("%d: ", iIonCount);
+        VP0("Placed %s in %s at (%7.2lf,%7.2lf,%7.2lf).\n",
+              sName2, sUnitName,
+              dVX(&(vNewPoint)),
+              dVY(&(vNewPoint)),
+              dVZ(&(vNewPoint)));
+
+        // Save this ion's position if desired
+        if ( dMinSeparation ) vIonCenters[iIonCount++] = vNewPoint;
+
+        // Copy ion unit, position, and add it to the unit
+        uPlace = uCopyUnit(uIon2);
+        ContainerCenterAt(CONTAINER_from( uPlace), vNewPoint );
+        UnitJoin( uUnit, uPlace );
+
+        // Delete the solvent residue that was replaced
+        REF( *rPRes );  /* bContainerRemove() needs this */
+        ResidueYouAreBeingRemoved( *rPRes );
+        if ( bContainerRemove( CONTAINER_from(uUnit), OBJEKT_from(*rPRes )) == false)
+          DFATAL("rmv solv %d failed\n", iRandom );
+        ContainerDestroy((CONTAINER *) rPRes );
+        rPRes = NULL;
+        VarArrayDelete(vaSolvent, iRandom);
+        --iIon2;
+      }
     }
-
-    VP0(( "Adding %d counter ions to \"%s\" using 1A grid\n", 
-                iIon1 + iIon2, sAssocName( aaArgs[0] )));
-
-    if ( iIon1 + iIon2 == 0 )
-        return(NULL);
-
-    /*
-     *  Build grid and calc potential on it.
-     */
-    octTreeSolute = octOctTreeCreate( uUnit, OCT_SHELL, 
-                                        GDefaults.dGridSpace, dMinSize, GDefaults.dShellExtent, 1 );
-    if ( !octTreeSolute ) {
-        VP0(( "%s: No atoms to add ions to\n", sCmd ));
-        return(NULL);
+    if ( iFailCounter > 100 ) {
+      DFATAL("Impossible to place %d ions with minimum separation of %f.\n",
+               iIon1 + iIon2, dMinSeparation );
+      break;
     }
-    
-
-    TurnOffDisplayerUpdates();
-    
-    OctTreeInitCharges( octTreeSolute, AT_OCTREE, GDefaults.iDielectricFlag, 
-                                        dIonSize1, &vMinPot, &vMaxPot );
-/*
-OctTreePrintGrid( octTreeSolute, "Charge", COLOR_RANGE );
-*/
-
-    while ( iIon1 || iIon2 ) {
-        if ( bBasicsInterrupt() ) goto CANCEL;
-        if ( iIon1 ) {
-                if ( dICharge1 < 0 )
-                        vNewPoint = vMaxPot;
-                else
-                        vNewPoint = vMinPot;
-
-                /*
-                 *  Make a copy of ion unit and give it new point.
-                 */
-                uPlace = (UNIT) oCopy( (OBJEKT)uIon1 );
-                ContainerCenterAt( (CONTAINER) uPlace, vNewPoint );
-
-                /*
-                 *  Add ion to solute.
-                 */
-                UnitJoin( uUnit, uPlace );
-                VP0(( "Placed %s in %s at (%4.2lf, %4.2lf, %4.2lf).\n", 
-                        sAssocName( aaArgs[1] ), sAssocName( aaArgs[0] ),
-                        dVX(&(vNewPoint)), 
-                        dVY(&(vNewPoint)), 
-                        dVZ(&(vNewPoint))));
-                /*
-                 *  Delete ion from grid (allowing clearance to most likely
-                 *      future adjacent ion) and update esp.
-                 */
-                OctTreeDeleteSphere( octTreeSolute, &vNewPoint, 
-                                dIonSize1 + (iIon2 ? dIonSize2 : dIonSize1) );
-                OctTreeUpdateCharge( octTreeSolute, &vNewPoint, 
-                        (float)dICharge1, (iIon2 ? dIonSize2 : dIonSize1),
-                        &vMaxPot, &vMinPot );
-                iIon1--;
-        }
-        if ( iIon2 ) {
-                if ( dICharge2 < 0 )
-                        vNewPoint = vMaxPot;
-                else
-                        vNewPoint = vMinPot;
-
-                /*
-                 *  Make a copy of ion unit and give it new point.
-                 */
-                uPlace = (UNIT) oCopy( (OBJEKT)uIon2 );
-                ContainerCenterAt( (CONTAINER) uPlace, vNewPoint );
-
-                /*
-                 *  Add ion to solute.
-                 */
-                UnitJoin( uUnit, uPlace );
-                VP0(( "Placed %s in %s at (%4.2lf, %4.2lf, %4.2lf).\n", 
-                        sAssocName( aaArgs[3] ), sAssocName( aaArgs[0] ),
-                        dVX(&(vNewPoint)), 
-                        dVY(&(vNewPoint)), 
-                        dVZ(&(vNewPoint))));
-                /*
-                 *  Delete ion from grid (allowing clearance to most likely
-                 *      future adjacent ion) and update esp.
-                 */
-                OctTreeDeleteSphere( octTreeSolute, &vNewPoint, 
-                                dIonSize2 + (iIon1 ? dIonSize1 : dIonSize2) );
-                OctTreeUpdateCharge( octTreeSolute, &vNewPoint, 
-                        (float)dICharge2, (iIon1 ? dIonSize1 : dIonSize2),
-                        &vMaxPot, &vMinPot );
-                iIon2--;
-        }
-    }
-/*
-OctTreePrintGrid( octTreeSolute, "Charge2", COLOR_RANGE );
-*/
-    VP0(( "\nDone adding ions.\n" ));
-    OctTreeDestroy( &octTreeSolute );
-    TurnOnDisplayerUpdates();
-    ContainerDisplayerUpdate( (CONTAINER) uUnit );
-    return(NULL);
-
+  }
+DONE:
+  VarArrayDestroy(&vaSolvent);
+  return NULL;
 CANCEL:
-
-    VP0(( "\n%s: Interrupted.\n", sCmd ));
-    BasicsResetInterrupt();
-    if ( octTreeSolute )
-        OctTreeDestroy( &octTreeSolute );    
-    DisplayerReleaseUpdates();
-    return(NULL);
+  VP0("\n%s: Interrupted.\n", sCmd );
+  BasicsResetInterrupt();
+  goto DONE;
 }
 
 OBJEKT
@@ -6072,17 +6586,17 @@ VARARRAY        vaSolvent;
 char            *sCmd = "addIonSolv";
 
     BasicsResetInterrupt();
-    
+
     /*
      *  Test args
      */
     ierr = 0;
     switch( iArgCount ) {
-        case 3: 
+        case 3:
           if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n" ))
                 ierr++;
           break;
-        case 5: 
+        case 5:
           if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n u n" )) {
                 ierr++;
                 break;
@@ -6090,11 +6604,11 @@ char            *sCmd = "addIonSolv";
           /*
            *  Translate the 2 extra args
            */
-          uIon2 = (UNIT)oAssocObject( aaArgs[3] );
-          iIon2 = (int)dODouble( oAssocObject( aaArgs[4] )); 
+          uIon2 = UNIT_from(oAssocObject( aaArgs[3] ));
+          iIon2 = (int)dODouble( oAssocObject( aaArgs[4] ));
           if ( uIon2  &&  iIon2 == 0 ) {
-              VPFATAL(( "%s: '0' is not allowed as the value for the second ion.\n",
-                                                sCmd ));
+              VPFATAL("%s: '0' is not allowed as the value for the second ion.\n",
+                                                sCmd );
               ierr++;
           }
           break;
@@ -6102,22 +6616,22 @@ char            *sCmd = "addIonSolv";
           ierr++;
           break;
     } /* end of switch */
-    
+
     if ( ierr ) {
           hTemp = hHelp( "addionsolv" );
           if ( hTemp == NULL ) {
-                VPFATALDELAYEDEXIT(( "No help available on addIonSolv\n" ));
+                VPFATALDELAYEDEXIT("No help available on addIonSolv\n" );
           } else {
-                VPFATALDELAYEDEXIT(( "\n%s\n", sHelpText(hTemp) ));
+                VPFATALDELAYEDEXIT("\n%s\n", sHelpText(hTemp) );
           }
-          return(NULL);
+          return NULL;
     }
 
     /*
      *  Translate args common to both cases
      */
-    uUnit = (UNIT)oAssocObject( aaArgs[0] );
-    uIon1 = (UNIT)oAssocObject( aaArgs[1] );
+    uUnit = UNIT_from(oAssocObject( aaArgs[0] ));
+    uIon1 = UNIT_from(oAssocObject( aaArgs[1] ));
     iIon1 = (int)dODouble( oAssocObject( aaArgs[2] ));
 
     /*
@@ -6125,39 +6639,40 @@ char            *sCmd = "addIonSolv";
      */
     vaSolvent = vaSolventResidues( uUnit );
     if ( vaSolvent == NULL ) {
-        VPFATALEXIT(( "No solvent present: solvate 1st or use addIons\n" ));
-        return(NULL);
+        VPFATALEXIT("No solvent present: solvate 1st or use addIons\n" );
+        return NULL;
     }
 
     /*
      *  Consider target unit's charge
      */
-    ContainerTotalCharge( (CONTAINER) uUnit, &dCharge, &dPertCharge );
+    ContainerTotalCharge( CONTAINER_from( uUnit), &dCharge, &dPertCharge );
     if ( !dCharge ) {
-        VP0(( "%s has a charge of 0.\n", sAssocName( aaArgs[1] )));
+        VP0("%s has a charge of 0.\n", sAssocName( aaArgs[1] ));
         if ( iIon1 == 0 ) {
-                VP0(( "%s: Can't neutralize.\n", sCmd ));
-                return(NULL);
+                VP0("%s: Can't neutralize.\n", sCmd );
+                return NULL;
         }
-        VP0(( "Adding the ions anyway.\n"));
-    } else
-        MESSAGE(( "dCharge:  %4.2lf\n", dCharge ));
-    
+        VP0("Adding the ions anyway.\n");
+    } else {
+        MESSAGE("dCharge:  %4.2lf\n", dCharge );
+    }
+
     /*
      *  Consider ion(s) charge
      */
-    ContainerTotalCharge((CONTAINER)uIon1, &dICharge1, &dPertCharge );
+    ContainerTotalCharge(CONTAINER_from(uIon1), &dICharge1, &dPertCharge );
     if ( !dICharge1 ) {
-        VPFATALEXIT(( "%s: %s is not an ion and is not appropriate for placement.\n",
-                sCmd, sAssocName( aaArgs[1] )));
-        return(NULL);
+        VPFATALEXIT("%s: %s is not an ion and is not appropriate for placement.\n",
+                sCmd, sAssocName( aaArgs[1] ));
+        return NULL;
     }
     if ( uIon2 ) {
-        ContainerTotalCharge((CONTAINER)uIon2, &dICharge2, &dPertCharge );
+        ContainerTotalCharge(CONTAINER_from(uIon2), &dICharge2, &dPertCharge );
         if ( !dICharge2 ) {
-           VPFATALEXIT(( "%s: %s is not an ion and is not appropriate for placement.\n",
-                sCmd, sAssocName( aaArgs[3] )));
-           return(NULL);
+           VPFATALEXIT("%s: %s is not an ion and is not appropriate for placement.\n",
+                sCmd, sAssocName( aaArgs[3] ));
+           return NULL;
         }
     }
 
@@ -6167,11 +6682,11 @@ char            *sCmd = "addIonSolv";
     if ( iIon1 == 0 ) {
         if ( (dICharge1 < 0  &&  dCharge < 0) ||
              (dICharge1 > 0  &&  dCharge > 0)) {
-                VPWARN(( "%s: 1st Ion & target unit have charges of the same "
+                VPWARN("%s: 1st Ion & target unit have charges of the same "
                          "sign:\n" "     unit charge = %g; ion1 charge = %g;\n"
                             "     can't neutralize.\n" , sCmd,
-                         dCharge, dICharge1 ));
-                return(NULL);
+                         dCharge, dICharge1 );
+                return NULL;
         }
         /*
          *  Get the nearest integer number of ions that
@@ -6180,102 +6695,102 @@ char            *sCmd = "addIonSolv";
          */
         iIon1 = (int)lrint( fabs(dCharge) / fabs(dICharge1) );
         if ( iIon1 == 0 )
-            VP0(( " %f %d %d %d\n", fabs( dCharge),
+            VP0(" %f %d %d %d\n", fabs( dCharge),
                 (int)fabs( dCharge), (int)fabs( dICharge1 ),
-                (int)(fabs( dCharge) / fabs( dICharge1 )) ));
+                (int)(fabs( dCharge) / fabs( dICharge1 )) );
         if ( uIon2 ) {
-                VP0(( "%s: Neutralization - can't do 2nd ion.\n", sCmd ));
-                return(NULL);
+                VP0("%s: Neutralization - can't do 2nd ion.\n", sCmd );
+                return NULL;
         }
-        VP0(( "%d %s ion%s required to neutralize.\n", iIon1,
-                sAssocName( aaArgs[1] ), (iIon1 > 1 ? "s" : "") ));
-    } 
+        VP0("%d %s ion%s required to neutralize.\n", iIon1,
+                sAssocName( aaArgs[1] ), (iIon1 > 1 ? "s" : "") );
+    }
 
     /*
      *  Consider ion sizes and positions.
      */
     dIonSize1 = 0.0;
     iUnknown = 0;
-    lAtoms = lLoop( (OBJEKT)uIon1, ATOMS );
-    for(i=0; (aAtom = (ATOM)oNext(&lAtoms)); i++) {
-        if ( iAtomSetTmpRadius( aAtom ) )
-                VP0(( "Using default radius %5.2f for ion %s\n",
-                        ATOM_DEFAULT_RADIUS, sAssocName( aaArgs[1] ) ));
+    lAtoms = lLoop( OBJEKT_from(uIon1), ATOMS );
+    for(i=0; (aAtom = ATOM_from(oNext(&lAtoms))); i++) {
+        if ( bAtomSetTmpRadius( aAtom ) )
+                VP0("Using default radius %5.2f for ion %s\n",
+                        ATOM_DEFAULT_RADIUS, sAssocName( aaArgs[1] ) );
         dIonSize1 = MAX( dIonSize1, dAtomTemp( aAtom ) );
         if ( !bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) )
                 iUnknown++;
     }
     if ( i > 1 ) {
         if ( iUnknown ) {
-            VPFATALEXIT(( "Ion %s is polyatomic and has %d atoms w/ no position\n",
-                sAssocName( aaArgs[1] ), iUnknown ));
-            return( NULL );
+            VPFATALEXIT("Ion %s is polyatomic and has %d atoms w/ no position\n",
+                sAssocName( aaArgs[1] ), iUnknown );
+            return  NULL ;
         }
-        VP0(( "Ion %s is polyatomic; multiplying max radius %5.2f by # atoms\n",
-                sAssocName( aaArgs[1] ), dIonSize1 ));
+        VP0("Ion %s is polyatomic; multiplying max radius %5.2f by # atoms\n",
+                sAssocName( aaArgs[1] ), dIonSize1 );
         dIonSize1 *= (double) i;
     } else if ( iUnknown ) {
         VECTOR          vPos;
 
         VectorDef( &vPos, 0.0, 0.0, 0.0 );
-        lAtoms = lLoop( (OBJEKT)uIon1, ATOMS );
-        aAtom = (ATOM)oNext(&lAtoms);
+        lAtoms = lLoop( OBJEKT_from(uIon1), ATOMS );
+        aAtom = ATOM_from(oNext(&lAtoms));
         AtomSetPosition( aAtom, vPos );
         AtomSetFlags( aAtom, ATOMPOSITIONKNOWN );
     }
     if ( uIon2 ) {
         dIonSize2 = 0.0;
         iUnknown = 0;
-        lAtoms = lLoop( (OBJEKT)uIon2, ATOMS );
-        for(i=0; (aAtom = (ATOM)oNext(&lAtoms)); i++) {
-                if ( iAtomSetTmpRadius( aAtom ) )
-                        VP0(( "Using default radius %5.2f for ion %s\n",
-                                ATOM_DEFAULT_RADIUS, sAssocName( aaArgs[3] ) ));
+        lAtoms = lLoop( OBJEKT_from(uIon2), ATOMS );
+        for(i=0; (aAtom = ATOM_from(oNext(&lAtoms))); i++) {
+                if ( bAtomSetTmpRadius( aAtom ) )
+                        VP0("Using default radius %5.2f for ion %s\n",
+                                ATOM_DEFAULT_RADIUS, sAssocName( aaArgs[3] ) );
                 dIonSize2 = MAX( dIonSize2, dAtomTemp( aAtom ) );
                 if ( !bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) )
                     iUnknown++;
         }
         if ( i > 1 ) {
             if ( iUnknown ) {
-                VPFATALEXIT(( "Ion %s is polyatomic and has %d atoms w/ no position\n",
-                    sAssocName( aaArgs[1] ), iUnknown ));
-                return( NULL );
+                VPFATALEXIT("Ion %s is polyatomic and has %d atoms w/ no position\n",
+                    sAssocName( aaArgs[1] ), iUnknown );
+                return  NULL ;
             }
-            VP0(( "Ion %s is polyatomic; multiplying max radius %5.2f by # atoms",
-                sAssocName( aaArgs[3] ), dIonSize2 ));
+            VP0("Ion %s is polyatomic; multiplying max radius %5.2f by # atoms",
+                sAssocName( aaArgs[3] ), dIonSize2 );
             dIonSize2 *= (double) i;
         } else if ( iUnknown ) {
             VECTOR              vPos;
 
             VectorDef( &vPos, 0.0, 0.0, 0.0 );
-            lAtoms = lLoop( (OBJEKT)uIon1, ATOMS );
-            aAtom = (ATOM)oNext(&lAtoms);
+            lAtoms = lLoop( OBJEKT_from(uIon1), ATOMS );
+            aAtom = ATOM_from(oNext(&lAtoms));
             AtomSetPosition( aAtom, vPos );
             AtomSetFlags( aAtom, ATOMPOSITIONKNOWN );
         }
     }
 
-    VP0(( "Adding %d counter ions to \"%s\", substituting solvent\n", 
-                        iIon1 + iIon2, sAssocName( aaArgs[0] )));
+    VP0("Adding %d counter ions to \"%s\", substituting solvent\n",
+                        iIon1 + iIon2, sAssocName( aaArgs[0] ));
 
     if ( iIon1 + iIon2 == 0 ) {
         VarArrayDestroy( &vaSolvent );
-        return(NULL);
+        return NULL;
     }
 
-    if ( iIon1 + iIon2 > iVarArrayElementCount( vaSolvent ) ) {
+    if ( iIon1 + iIon2 > (int)iVarArrayElementCount( vaSolvent ) ) {
         VarArrayDestroy( &vaSolvent );
-        VPFATALEXIT(( "Can't do it - more ions than solvent\n" ));
-        return(NULL);
+        VPFATALEXIT("Can't do it - more ions than solvent\n" );
+        return NULL;
     }
 
     /*
      *  calc potential on solvent centers.
      */
-    VP0(("calculating initial potential at 1st atom in each solvent res..\n"));
+    VP0("calculating initial potential at 1st atom in each solvent res..\n");
     ToolInitSolventPotential( uUnit, vaSolvent, &iMinPotRes, &iMaxPotRes );
 
-    VP0(( "placing ions..\n" ));
+    VP0("placing ions..\n" );
     TurnOffDisplayerUpdates();
     while ( iIon1 || iIon2 ) {
         if ( bBasicsInterrupt() ) goto CANCEL;
@@ -6284,11 +6799,11 @@ char            *sCmd = "addIonSolv";
                         iReplace = iMaxPotRes;
                 else
                         iReplace = iMinPotRes;
-                ToolReplaceSolvent( uUnit, vaSolvent, 
+                ToolReplaceSolvent( uUnit, vaSolvent,
                                         iReplace, uIon1, dICharge1,
                                         &iMinPotRes, &iMaxPotRes );
-                VP0(( "Placed %s in %s.\n", 
-                        sAssocName( aaArgs[1] ), sAssocName( aaArgs[0] ) ));
+                VP0("Placed %s in %s.\n",
+                        sAssocName( aaArgs[1] ), sAssocName( aaArgs[0] ) );
 
                 iIon1--;
         }
@@ -6298,27 +6813,23 @@ char            *sCmd = "addIonSolv";
                 else
                         iReplace = iMinPotRes;
 
-                ToolReplaceSolvent( uUnit, vaSolvent, 
+                ToolReplaceSolvent( uUnit, vaSolvent,
                                         iReplace, uIon2, dICharge2,
                                         &iMinPotRes, &iMaxPotRes );
-                VP0(( "Placed %s in %s.\n", 
-                        sAssocName( aaArgs[3] ), sAssocName( aaArgs[0] ) ));
+                VP0("Placed %s in %s.\n",
+                        sAssocName( aaArgs[3] ), sAssocName( aaArgs[0] ) );
                 iIon2--;
         }
     }
-    VP0(( "\nDone adding ions.\n" ));
+    VP0("\nDone adding ions.\n" );
+    goto DONE;
+CANCEL:
+    VP0("\n%s: Interrupted.\n", sCmd );
+DONE:
     VarArrayDestroy( &vaSolvent );
     TurnOnDisplayerUpdates();
-    ContainerDisplayerUpdate( (CONTAINER) uUnit );
-    return(NULL);
-
-CANCEL:
-
-    VP0(( "\n%s: Interrupted.\n", sCmd ));
-    BasicsResetInterrupt();
-    VarArrayDestroy( &vaSolvent );
-    DisplayerReleaseUpdates();
-    return(NULL);
+    ContainerDisplayerUpdate( CONTAINER_from( uUnit ));
+    return NULL;
 }
 
 /*
@@ -6328,416 +6839,9 @@ CANCEL:
 OBJEKT
 oCmd_addIonsNear( int iArgCount, ASSOC aaArgs[] )
 {
-        VP0(( "Not implemented\n"));
-        return(NULL);
+        VP0("Not implemented\n");
+        return NULL;
 }
-
-/*
- *     oCmd_addIonsRand
- * 
- *     Robin Betz (2011)
- */
-OBJEKT
-oCmd_addIonsRand( int iArgCount, ASSOC aaArgs[] )
-{
-  UNIT            uUnit=NULL, uIon1=NULL, uIon2=NULL, uPlace=NULL;
-  int             iIon1=0, iIon2=0;
-  double          dCharge, dPertCharge, dICharge1, dICharge2;
-  double          dMinSeparation = 0.0;
-  int             i, iUnknown, ierr, random;
-  VECTOR          vNewPoint;
-  HELP            hTemp;
-  RESIDUE         *rPRes;
-  LOOP            lAtoms;
-  ATOM            aAtom;
-  VARARRAY        vaSolvent = NULL;
-  ATOM*           aIons = NULL;
-  BOOL            bPlaceIon;
-  int             counter = 0;
-  int             iFailCounter = 0;
-  double dIonDist;
-  
-  VECTOR vPoint;
-  char            *sCmd = "addIonsRand";
-  
-  // Setup
-  BasicsResetInterrupt();
-  srand(time(NULL));
-  
-  // Test arguments
-  ierr = 0;
-  switch( iArgCount )
-  {
-    case 3:  // One ion and desired number / charge
-      if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n" ))
-          ++ierr;
-        break;
-    case 4:  // One ion and desired number / charge and minimum separation
-      if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n n" ))
-      {
-        ++ierr;
-        break;
-      }
-      // Get the minimum separation
-      dMinSeparation = dODouble( oAssocObject( aaArgs[3] ));
-      if (dMinSeparation < 0.0)
-      {
-        VPFATAL(( "%s: %d is not a valid minimum distance between ions.\n",
-              sCmd, dMinSeparation ));
-        ++ierr;
-      }
-        break;  
-    case 5: // Two ions and number of each of them
-      if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n u n" ))
-      {
-        ++ierr;
-        break;
-      }
-      // Get the arguments for the second ion
-      uIon2 = (UNIT)oAssocObject( aaArgs[3] );
-      iIon2 = (int)dODouble( oAssocObject( aaArgs[4] )); 
-      if ( uIon2  &&  iIon2 == 0 )
-      {
-        VPFATAL(( "%s: '0' is not allowed as the value for the second ion.\n",
-              sCmd ));
-        ++ierr;
-      }
-      break;
-      
-    case 6: // Two ions and number of each of them and minimum separation
-      if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u n u n n" ))
-      {
-        ++ierr;
-        break;
-      }
-      // Get the arguments for the second ion
-      uIon2 = (UNIT)oAssocObject( aaArgs[3] );
-      iIon2 = (int)dODouble( oAssocObject( aaArgs[4] )); 
-      if ( uIon2  &&  iIon2 == 0 )
-      {
-        VPFATAL(( "%s: '0' is not allowed as the value for the second ion.\n",
-              sCmd ));
-        ++ierr;
-      }
-      // Get the minimum separation
-      dMinSeparation = dODouble( oAssocObject( aaArgs[3] ));
-      if (dMinSeparation < 0.0)
-      {
-        VPFATAL(( "%s: %d is not a valid minimum distance between ions.\n",
-              sCmd, dMinSeparation ));
-        ++ierr;
-      }
-      break;
-      
-    default:
-      ++ierr;
-      break;
-  }
-  
-  // Display help if command is malformed
-  if ( ierr )
-  {
-    hTemp = hHelp( "addionsrand" );
-    if ( hTemp == NULL )
-      VPFATALDELAYEDEXIT(( "No help available on addIons\n" ));
-    else
-      VPFATALDELAYEDEXIT(( "\n%s\n", sHelpText(hTemp) ));
-    return(NULL);
-  }
-  
-  // Translate unit, ion, and charge arguments
-  uUnit = (UNIT)oAssocObject( aaArgs[0] );
-  uIon1 = (UNIT)oAssocObject( aaArgs[1] );
-  iIon1 = (int)dODouble( oAssocObject( aaArgs[2] ));
-  
-  // Check the unit's validity
-  ContainerTotalCharge( (CONTAINER) uUnit, &dCharge, &dPertCharge );
-  if ( !dCharge ) 
-  {
-    VP0(( "%s has a charge of 0.\n", sAssocName( aaArgs[1] )));
-    if ( iIon1 == 0 )
-    {
-      VP0(( "%s: Can't neutralize.\n", sCmd ));
-      return(NULL);
-    }
-    VP0(( "Adding the ions anyway.\n"));
-  } 
-  else
-    MESSAGE(( "dCharge:  %4.2lf\n", dCharge ));
-  
-  // Make sure the ions are actually ions
-  ContainerTotalCharge((CONTAINER)uIon1, &dICharge1, &dPertCharge );
-  if ( !dICharge1 ) 
-  {
-    VPFATALEXIT(( "%s: %s is not an ion and is not appropriate for placement.\n",
-          sCmd, sAssocName( aaArgs[1] )));
-    return(NULL);
-  }
-  if ( uIon2 ) 
-  {
-    ContainerTotalCharge((CONTAINER)uIon2, &dICharge2, &dPertCharge );
-    if ( !dICharge2 ) 
-    {
-      VPFATALEXIT(( "%s: %s is not an ion and is not appropriate for placement.\n",
-            sCmd, sAssocName( aaArgs[3] )));
-      return(NULL);
-    }
-  }
-  
-  // Check validity of neutralization
-  if ( iIon1 == 0 ) {
-    if ( (dICharge1 < 0  &&  dCharge < 0) ||
-      (dICharge1 > 0  &&  dCharge > 0)) {
-                VPWARN(( "%s: 1st Ion & target unit have charges of the same "
-                         "sign:\n" "     unit charge = %g; ion1 charge = %g;\n"
-                            "     can't neutralize.\n" , sCmd,
-                         dCharge, dICharge1 ));
-      return(NULL);
-    }
-    /*
-     *  Get the nearest integer number of ions that
-     *      we need to add to get as close as possible
-     *      to neutral
-     */
-    iIon1 = (int)lrint( fabs(dCharge) / fabs(dICharge1) );
-    if ( iIon1 == 0 ) {
-      VP0(( " %f %d %d %d\n", fabs( dCharge),
-            (int)fabs( dCharge), (int)fabs( dICharge1 ),
-            (int)(fabs( dCharge) / fabs( dICharge1 )) ));
-    }
-    if ( uIon2 ) {
-        VP0(( "%s: Neutralization - can't do 2nd ion.\n", sCmd ));
-        return(NULL);
-    }
-    VP0(( "%d %s ion%s required to neutralize.\n", iIon1,
-          sAssocName( aaArgs[1] ), (iIon1 > 1 ? "s" : "") ));
-  } 
-  
-  // Check ion size and position
-  iUnknown = 0;
-  lAtoms = lLoop( (OBJEKT)uIon1, ATOMS );
-  for(i=0; (aAtom = (ATOM)oNext(&lAtoms)); i++) {
-    if ( iAtomSetTmpRadius( aAtom ) )
-      VP0(( "Using default radius %5.2f for ion %s\n",
-            ATOM_DEFAULT_RADIUS, sAssocName( aaArgs[1] ) ));
-    if ( !bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) )
-      iUnknown++;
-  }
-  if ( i > 1 ) {
-    if ( iUnknown ) {
-      VPFATALEXIT(( "Ion %s is polyatomic and has %d atoms w/ no position\n",
-            sAssocName( aaArgs[1] ), iUnknown ));
-      return( NULL );
-    }
-  } else if ( iUnknown ) {
-    VECTOR          vPos;
-    
-    VectorDef( &vPos, 0.0, 0.0, 0.0 );
-    lAtoms = lLoop( (OBJEKT)uIon1, ATOMS );
-    aAtom = (ATOM)oNext(&lAtoms);
-    AtomSetPosition( aAtom, vPos );
-    AtomSetFlags( aAtom, ATOMPOSITIONKNOWN );
-  }
-  if ( uIon2 ) {
-    iUnknown = 0;
-    lAtoms = lLoop( (OBJEKT)uIon2, ATOMS );
-    for(i=0; (aAtom = (ATOM)oNext(&lAtoms)); i++) {
-      if ( iAtomSetTmpRadius( aAtom ) )
-        VP0(( "Using default radius %5.2f for ion %s\n",
-              ATOM_DEFAULT_RADIUS, sAssocName( aaArgs[3] ) ));
-      if ( !bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) )
-        iUnknown++;
-    }
-    if ( i > 1 ) {
-      if ( iUnknown ) {
-        VPFATALEXIT(( "Ion %s is polyatomic and has %d atoms w/ no position\n",
-              sAssocName( aaArgs[1] ), iUnknown ));
-        return( NULL );
-      }
-    } else if ( iUnknown ) {
-      VECTOR              vPos;
-      VectorDef( &vPos, 0.0, 0.0, 0.0 );
-      lAtoms = lLoop( (OBJEKT)uIon1, ATOMS );
-      aAtom = (ATOM)oNext(&lAtoms);
-      AtomSetPosition( aAtom, vPos );
-      AtomSetFlags( aAtom, ATOMPOSITIONKNOWN );
-    }
-  }
-  
-  vaSolvent = vaSolventResidues( uUnit );
-  if ( !vaSolvent )
-  {
-    VPFATALEXIT(( "No solvent present. Add solvent first.\n"));
-    return(NULL);
-  }
-  if ( iIon1 + iIon2 == 0 )
-    return(NULL);
-  if ( iVarArrayElementCount(vaSolvent)-iIon1-iIon2 <= 0)
-  {
-    VPFATALEXIT(( "Too few solvent molecules to add ions.\n" ));
-    return(NULL);
-  }
-  VP0(( "Adding %d counter ions to \"%s\". %d solvent molecules will remain.\n", 
-        iIon1 + iIon2, sAssocName( aaArgs[0] ), iVarArrayElementCount(vaSolvent)-iIon1-iIon2));
-  
-  TurnOffDisplayerUpdates();
-  if( dMinSeparation )
-    MALLOC(aIons, ATOM*, (iIon1+iIon2)*sizeof(ATOM));
-  
-  // now actually add the ions
-  while ( iIon1 || iIon2 ) 
-  {
-    if ( bBasicsInterrupt() ) goto CANCEL;
-    if ( iIon1 ) 
-    {
-      // Pick random solvent molecule to replace
-      random = rand() % iVarArrayElementCount( vaSolvent );
-      
-      // Get position of solvent residue atom
-      rPRes = (RESIDUE*)PVarArrayIndex ( vaSolvent, random );
-      lAtoms = lLoop( (OBJEKT)*rPRes, ATOMS);
-      aAtom = (ATOM)oNext(&lAtoms);
-      vNewPoint = vAtomPosition( aAtom );
-      
-      // Check that new point isn't too close to other ions
-      bPlaceIon = TRUE;
-      for (i=0; i<counter; ++i)
-      {
-        vPoint = vAtomPosition( aIons[i] );
-        vPoint = vVectorSub(&vPoint, &vNewPoint);
-        dIonDist = dVectorLen(&vPoint);
-        if (dIonDist < dMinSeparation)
-        {
-          ++iFailCounter;
-          bPlaceIon = FALSE;
-          break;
-        }
-      }
-      
-      if ( bPlaceIon )
-      {
-        VP0(( "%d: Placed %s in %s at (%4.2lf, %4.2lf, %4.2lf).\n", counter,
-              sAssocName( aaArgs[1] ), sAssocName( aaArgs[0] ),
-              dVX(&(vNewPoint)), 
-              dVY(&(vNewPoint)), 
-              dVZ(&(vNewPoint))));
-        
-        // Save this ion's position if desired
-        uPlace = (UNIT) oCopy( (OBJEKT)uIon1 );
-        ContainerCenterAt((CONTAINER) uPlace, vNewPoint );
-        if ( dMinSeparation ) {
-          lAtoms = lLoop( (OBJEKT)(uPlace), ATOMS);
-          aIons[counter] = (ATOM)oNext(&lAtoms);
-          ++counter;
-        }
-        // Copy ion unit, position, and add it to the unit
-        UnitJoin( uUnit, uPlace );
-        
-        // Delete the solvent residue that was replaced
-        REF( *rPRes );  /* bContainerRemove() needs this */
-        ResidueYouAreBeingRemoved( *rPRes );
-        if ( bContainerRemove( (CONTAINER)uUnit, (OBJEKT)*rPRes ) == FALSE)
-          DFATAL(( "rmv solv %d failed\n", random ));
-        ContainerDestroy((CONTAINER *) rPRes );
-        rPRes = NULL;
-        VarArrayDelete(vaSolvent, random);
-        
-        --iIon1;
-      }
-      if ( iFailCounter > 100 )
-      {
-        VarArrayDelete(vaSolvent, random);
-        FREE( aIons );
-        DFATAL(( "Impossible to place %d ions with minimum separation of %f.\n",
-                 iIon1 + iIon2, dMinSeparation ));
-      }
-    }
-    if ( iIon2 ) 
-    {
-      // Pick random solvent molecule to replace
-      random = rand() % iVarArrayElementCount( vaSolvent );
-      
-      // Get position of solvent residue atom
-      rPRes = PVAI( vaSolvent, RESIDUE, random );
-      lAtoms = lLoop( (OBJEKT)*rPRes, ATOMS);
-      aAtom = (ATOM)oNext(&lAtoms);
-      vNewPoint = vAtomPosition( aAtom );
-      
-      // Check that new point isn't too close to other ions
-      bPlaceIon = TRUE;
-      for (i=0; i<counter; ++i)
-      {
-        vPoint = vAtomPosition( aIons[i] );
-        vPoint = vVectorSub(&vPoint, &vNewPoint);
-        dIonDist = dVectorLen(&vPoint);
-        if (dIonDist < dMinSeparation)
-        {
-          ++iFailCounter;
-          bPlaceIon = FALSE;
-          break;
-        }
-      }
-      
-      if ( bPlaceIon )
-      {
-        VP0(( "Placed %s in %s at (%4.2lf, %4.2lf, %4.2lf).\n", 
-              sAssocName( aaArgs[3] ), sAssocName( aaArgs[0] ),
-              dVX(&(vNewPoint)), 
-              dVY(&(vNewPoint)), 
-              dVZ(&(vNewPoint))));
-        
-        // Save this ion's position
-        uPlace = (UNIT) oCopy( (OBJEKT)uIon2 );
-        ContainerCenterAt((CONTAINER) uPlace, vNewPoint );
-        if (dMinSeparation) {
-        lAtoms = lLoop( (OBJEKT)(uPlace), ATOMS);
-        aIons[counter] = (ATOM)oNext(&lAtoms);
-        ++counter;
-        }
-        // Copy ion unit, position, and add it to the unit
-        UnitJoin( uUnit, uPlace );
-        
-        // Delete the solvent residue that was replaced
-        REF( *rPRes );  /* bContainerRemove() needs this */
-        ResidueYouAreBeingRemoved( *rPRes );
-        if ( bContainerRemove( (CONTAINER)uUnit, (OBJEKT)*rPRes ) == FALSE)
-          DFATAL(( "rmv solv %d failed\n", random ));
-        ContainerDestroy((CONTAINER *) rPRes );
-        rPRes = NULL;
-        VarArrayDelete(vaSolvent, random);
-        
-        iIon2--;
-      }
-      if ( iFailCounter > 100 )
-      {
-        VarArrayDelete(vaSolvent, random);
-        FREE( aIons );
-        DFATAL(( "Impossible to place %d ions with minimum separation of %f.\n",
-                 iIon1 + iIon2, dMinSeparation ));
-      }
-    }
-  }
-  
-  // cleanup
-  if ( vaSolvent )
-    VarArrayDestroy( &vaSolvent );
-  if ( aIons )
-    FREE( aIons );
-  TurnOnDisplayerUpdates();
-  ContainerDisplayerUpdate( (CONTAINER) uUnit );
-  return(NULL);
-  
-  // Error handling
-  CANCEL:
-  
-  VP0(( "\n%s: Interrupted.\n", sCmd ));
-  BasicsResetInterrupt();  
-  if ( vaSolvent )
-    VarArrayDestroy( &vaSolvent );
-  DisplayerReleaseUpdates();
-  return(NULL);
-}
-
 
 /*
  *      oCmd_alias
@@ -6756,7 +6860,7 @@ oCmd_addIonsRand( int iArgCount, ASSOC aaArgs[] )
  *      optional[1] - OSTRING string is the original command word
  *
  */
- 
+
 VARARRAY GvaAlias;
 
 
@@ -6766,92 +6870,86 @@ oCmd_alias( int iArgCount, ASSOC aaArgs[] )
 STRING  sCommand;
 STRING  sAlias;
 ALIASt  aAlias, *PaAlias;
-BOOL    bOK;
+bool    bOK;
 int     iAliases, i;
-STRING  sPossible;
 HELP    hTemp;
 char    *sCmd = "alias";
 
     switch ( iArgCount) {
         case 2 : /* Adds an alias */
-                MESSAGE(( "Test:  %x, %s\n", 
-                        oAssocObject(aaArgs[0]), 
-                        sObjectType( oAssocObject(aaArgs[1]))));
+                MESSAGE("Add alias:  %p, %s\n",
+                        (void*)oAssocObject(aaArgs[0]),
+                        sObjectType( oAssocObject(aaArgs[1])));
                 if ( bCmdGoodArguments( sCmd, iArgCount, aaArgs, "s s" )) {
                     strcpy( sAlias, sOString( oAssocObject( aaArgs[0] )));
                     strcpy( sCommand, sOString( oAssocObject( aaArgs[1] )));
                 } else {
                     hTemp = hHelp( "alias" );
                     if ( hTemp == NULL ) {
-                        VPFATALDELAYEDEXIT(( "No help available on \"alias\".\n" ));
+                        VPFATALDELAYEDEXIT("No help available on \"alias\".\n" );
                     } else {
-                        VPFATALDELAYEDEXIT(( "\n%s\n", sHelpText(hTemp) ));
+                        VPFATALDELAYEDEXIT("\n%s\n", sHelpText(hTemp) );
                     }
-                    return(NULL);
+                    return NULL;
                 }
                 StringLower( sAlias );
                 StringLower( sCommand );
-                bOK = FALSE;
+                bOK = false;
 
                 /* Make sure that sCommand is a command */
-                for ( i=0; strlen(cCommands[i].sName) != 0; i++ ) {
-                    strcpy( sPossible, cCommands[i].sName );
-                    StringLower( sPossible );
-                        if ( strcmp( sCommand, sPossible ) == 0 ) {
-                            bOK = TRUE;
-                            break;
-                        }
-                }
-                if ( bOK == FALSE ) {
-                    VPFATALEXIT(( "%s: '%s' is not a command.\n"
-                        "Please check the spelling and try again.\n", sCmd, sCommand ));
-                    return( NULL );
-                }
-        
-                /* Make sure that the alias is not an existing command */
-                /* Make sure that sAlias is not a command */
-                for ( i=0; strlen(cCommands[i].sName) != 0; i++ ) {
-                    strcpy( sPossible, cCommands[i].sName );
-                    StringLower( sPossible );
-                    if ( strcmp( sAlias, sPossible ) == 0 ) {
-                        bOK = FALSE;
+                for ( i=0; cCommands[i].fCallback; i++ ) {
+                    if ( strcasecmp( sCommand, cCommands[i].sName ) == 0 ) {
+                        bOK = true;
                         break;
                     }
                 }
-                if ( bOK == FALSE ) {
-                    VPFATALEXIT(( "%s: '%s' is already one of the commands.\n"
-                        "Please try something different.\n", sCmd, sAlias ));
+                if ( !bOK ) {
+                    VPFATALEXIT("%s: '%s' is not a command.\n"
+                        "Please check the spelling and try again.\n", sCmd, sCommand );
+                    return  NULL ;
+                }
+
+                /* Make sure that the alias is not an existing command */
+                for ( i=0; cCommands[i].sName[0] != 0; i++ ) {
+                    if ( strcasecmp( sAlias, cCommands[i].sName ) == 0 ) {
+                        bOK = false;
+                        break;
+                    }
+                }
+                if ( !bOK ) {
+                    VPFATALEXIT( "%s: '%s' is already one of the commands.\n"
+                        "Please try something different.\n", sCmd, sAlias );
                     return( NULL );
-                }       
+                }
 
                 if ( GvaAlias == 0 ) {
-                    MESSAGE(( "Creating a new Global Alias Structure.\n" ));
+                    MESSAGE("Creating a new Global Alias Structure.\n" );
                     GvaAlias = vaVarArrayCreate( sizeof( ALIASt ));
                 }
-                /* 
-                 *  Make sure that the alias does not already exist, 
-                 *      if so, replace it 
+                /*
+                 *  Make sure that the alias does not already exist,
+                 *      if so, replace it
                  */
-                bOK = FALSE;
+                bOK = false;
                 iAliases = iVarArrayElementCount( GvaAlias );
                 if ( iAliases ) {
                     PaAlias = PVAI( GvaAlias, ALIASt, 0 );
                     for ( i = 0; i < iAliases; i++, PaAlias++ ) {
                         if ( strcmp( sAlias, PaAlias->sName ) == 0 ) {
-                            bOK = TRUE;
+                            bOK = true;
                             strcpy( PaAlias->sCommand, sCommand );
                             break;
                         }
                     }
                 }
-                if ( bOK == FALSE ) {
+                if ( !bOK ) {
                     memset(&aAlias, 0, sizeof(aAlias)); /* for Purify */
                     strcpy( aAlias.sName, sAlias );
                     strcpy( aAlias.sCommand, sCommand );
                     VarArrayAdd( GvaAlias, (GENP)&aAlias );
                 }
                 break;
-                
+
         case 1 : /* Remove an alias from the list */
                 if ( bCmdGoodArguments( sCmd, iArgCount, aaArgs, "s" )) {
                     strcpy( sAlias, sOString( oAssocObject( aaArgs[0] )));
@@ -6860,17 +6958,17 @@ char    *sCmd = "alias";
                 } else {
                     hTemp = hHelp( "alias" );
                     if ( hTemp == NULL ) {
-                        VPFATALDELAYEDEXIT(( "No help available on \"alias\".\n" ));
+                        VPFATALDELAYEDEXIT("No help available on \"alias\".\n" );
                     } else {
-                        VPFATALDELAYEDEXIT(( "\n%s\n", sHelpText(hTemp) ));
+                        VPFATALDELAYEDEXIT("\n%s\n", sHelpText(hTemp) );
                     }
-                    return(NULL);
+                    return NULL;
                 }
                 StringLower( sAlias );
                 iAliases = iVarArrayElementCount( GvaAlias );
                 if ( !iAliases ) {
-                    VPWARN(( "%s: There are no aliases loaded.\n", sCmd ));
-                    return(NULL);
+                    VPWARN("%s: There are no aliases loaded.\n", sCmd );
+                    return NULL;
                 }
                 PaAlias = PVAI( GvaAlias, ALIASt, 0 );
                 for ( i = 0; i < iAliases; i++, PaAlias++ ) {
@@ -6883,46 +6981,46 @@ char    *sCmd = "alias";
         case 0 : /*  List all the aliases */
                 iAliases = iVarArrayElementCount( GvaAlias );
                 if ( !iAliases ) {
-                    VPWARN(( "There are no aliases loaded.\n" ));
-                    return(NULL);
+                    VPWARN("There are no aliases loaded.\n" );
+                    return NULL;
                 }
-                VP0(( "Current Aliases  [alias....command]\n" ));
+                VP0("Current Aliases  [alias....command]\n" );
                 for ( i = 0; i < iAliases; i++ ) {
                     aAlias = *PVAI( GvaAlias, ALIASt, i );
                     if (( i % 2 ) == 0 ) { /* An odd entry */
-                        VP0(( "%-10s..%-24s", 
-                                aAlias.sName, aAlias.sCommand ));
+                        VP0("%-10s..%-24s",
+                                aAlias.sName, aAlias.sCommand );
                     } else {
-                        VP0(( "%-10s..%-10s\n", 
-                                aAlias.sName, aAlias.sCommand ));
+                        VP0("%-10s..%-10s\n",
+                                aAlias.sName, aAlias.sCommand );
                     }
                 }
-                if (( i % 2 ) == 1 ) { 
+                if (( i % 2 ) == 1 ) {
                     /* Left over entry (odd number of entries) */
-                    VP0(( "\n" ));
+                    VP0("\n" );
                 }
                 break;
-                
+
         default: hTemp = hHelp( "alias" );
                 if ( hTemp == NULL ) {
-                    VPFATALEXIT(( "No help available on alias.\n" ));
+                    VPFATALEXIT("No help available on alias.\n" );
                 } else {
-                    VPFATALEXIT(( "\n%s\n", sHelpText(hTemp) ));
+                    VPFATALEXIT("\n%s\n", sHelpText(hTemp) );
                 }
                 break;
-                
+
    } /* end of switch */
-   return(NULL);
+   return NULL;
 }
 
 
-
+#if 0
 /*
  *      oCmd_update
  *
  *      Author: David A. Rivkin (1993)
  *
- *      Scans a UNIT for any residue that is different from 
+ *      Scans a UNIT for any residue that is different from
  *      the residues in the UNIT and changes them to that residue.
  *      OR
  *      Checks a particular residue in a unit to see if the template
@@ -6946,52 +7044,54 @@ DICTLOOP        dlLoop;
 char            *sCmd = "update";
 
     if ( iArgCount != 1 ) {
-        VPFATAL(( "Illegal number of arguments.\n" ));
+        VPFATAL("Invalid number of arguments.\n" );
         hTemp = hHelp( "update" );
         if ( hTemp == NULL ) {
-            VPFATALDELAYEDEXIT(( "No help available on update.\n" ));
+            VPFATALDELAYEDEXIT("No help available on update.\n" );
         } else {
-            VPFATALDELAYEDEXIT(( "%s\n", sHelpText(hTemp) ));
+            VPFATALDELAYEDEXIT("%s\n", sHelpText(hTemp) );
         }
-        return(NULL);
+        return NULL;
     }
     if (! bCmdGoodArguments( sCmd, iArgCount, aaArgs, "ru" )) {
         hTemp = hHelp( "update" );
         if ( hTemp == NULL ) {
-            VPFATALDELAYEDEXIT(( "No help available on update.\n" ));
+            VPFATALDELAYEDEXIT("No help available on update.\n" );
         } else {
-            VPFATALDELAYEDEXIT(( "%s\n", sHelpText(hTemp) ));
+            VPFATALDELAYEDEXIT("%s\n", sHelpText(hTemp) );
         }
-        return(NULL);
+        return NULL;
     }
     switch ( iObjectType(oAssocObject( aaArgs[0] ))) {
-        case    UNITid: 
+        case    UNITid:
             DisplayerAccumulateUpdates();
-            uUnit = (UNIT)oAssocObject( aaArgs[0] );
-            lResidue = lLoop( (OBJEKT)uUnit, RESIDUES );
-            while ( (rOld = (RESIDUE)oNext( &lResidue )) ) {
-                strcpy( sTemp, sContainerName((CONTAINER)rOld));
+            uUnit = UNIT_from(oAssocObject( aaArgs[0] ));
+            lResidue = lLoop( OBJEKT_from(uUnit), RESIDUES );
+            while ( (rOld = RESIDUE_from(oNext( &lResidue ))) ) {
+                strcpy( sTemp, sContainerName(CONTAINER_from(rOld)));
                 for ( i = 0; i < strlen(sTemp); i++){
                     if ( sTemp[i] == ' ') break;
                     sResName[i] = sTemp[i];
                 }
                 sResName[i] = '\0';
+                // FIXME, bad code, do this:
+                //  rNew =  RESIDUE_from(yPDictionaryFind( GdVariables, sResName))
                 dlLoop = ydlDictionaryLoop(GdVariables);
                 while ( yPDictionaryNext( GdVariables, &dlLoop )) {
                     if (!strcmp(sResName, sDictLoopKey(dlLoop))) {
                         iResidues = 0;
-                        lRes = lLoop( (OBJEKT)PDictLoopData( dlLoop ), RESIDUES);
-                        while ((rNew = (RESIDUE)oNext( &lRes ))) {
+                        lRes = lLoop( OBJEKT_from(PDictLoopData)( dlLoop ), RESIDUES);
+                        rNew = rCopy = NULL;
+                        while ((rNew = RESIDUE_from(oNext( &lRes )))) {
                             iResidues++;
-                                /* Make sure that there are not more than 
+                                /* Make sure that there are not more than
                                         1 residue in the unit */
                             if ( iResidues > 1 ) {
-                                MESSAGE(( 
-                             "Unit name matches but has more than 1 residue.\n"
-                                ));
+                                MESSAGE("Unit name matches but has more than 1 residue.\n"
+                                );
                                 goto NEXTRES1;
                             }
-                            rCopy = (RESIDUE)oCopy((OBJEKT)rNew );
+                            rCopy = (RESIDUE)oCopy(OBJEKT_from(rNew ));
                         }
                         ResidueMutate( rCopy, rOld );
 
@@ -7000,15 +7100,15 @@ char            *sCmd = "update";
                         /* the UNITs next child sequence number */
 
                         REF( rOld );  /* bContainerRemove() needs this */
-                        bContainerRemove( (CONTAINER) uUnit, (OBJEKT)rOld );
-                        iNext = iContainerNextChildsSequence( (CONTAINER) uUnit );
-                        ContainerAdd( (CONTAINER)uUnit, (OBJEKT)rCopy );
-                        ContainerSetSequence( (CONTAINER) rCopy, iContainerSequence((CONTAINER) rOld) );
-                        ContainerSetNextChildsSequence( (CONTAINER) uUnit, iNext );
+                        bContainerRemove( CONTAINER_from( uUnit), OBJEKT_from(rOld ));
+                        iNext = iContainerNextChildsSequence( CONTAINER_from( uUnit ));
+                        ContainerAdd( CONTAINER_from(uUnit), OBJEKT_from(rCopy ));
+                        ContainerSetSequence( CONTAINER_from( rCopy), iContainerSequence(CONTAINER_from( rOld)) );
+                        ContainerSetNextChildsSequence( CONTAINER_from( uUnit), iNext );
 
                         DEREF( rOld );
 
-                        VP0(( "Updating residue %s.\n", sResName ));
+                        VP0("Updating residue %s.\n", sResName );
                         goto NEXTSEQ;
                     }
 NEXTRES1:       ;
@@ -7017,36 +7117,38 @@ NEXTSEQ:        ;
             }
             DisplayerReleaseUpdates();
             break;
-            
-        case    RESIDUEid: 
+
+        case    RESIDUEid:
             DisplayerAccumulateUpdates();
-            rOld = (RESIDUE)oAssocObject( aaArgs[0] );
-            uUnit = (UNIT)cContainerWithin((CONTAINER)rOld );
-            strcpy( sTemp, sContainerName((CONTAINER)rOld )); 
+            rOld = RESIDUE_from(oAssocObject( aaArgs[0] ));
+            uUnit = (UNIT)cContainerWithin(CONTAINER_from(rOld ));
+            strcpy( sTemp, sContainerName(CONTAINER_from(rOld )));
             for ( i = 0; i < strlen(sTemp); i++){
                 if ( sTemp[i] == ' ') break;
                     sResName[i] = sTemp[i];
             }
-            sResName[i] = '\0';                 
-            
+            sResName[i] = '\0';
+
             dlLoop = ydlDictionaryLoop(GdVariables);
+            // FIXME, bad code, do this:
+            //  rNew =  RESIDUE_from(yPDictionaryFind( GdVariables, sResName))
             while ( yPDictionaryNext( GdVariables, &dlLoop )) {
                 if (!strcmp(sResName, sDictLoopKey(dlLoop))) {
                     iResidues = 0;
-                    lRes = lLoop( (OBJEKT)PDictLoopData( dlLoop ), RESIDUES);
-                    while ( (rTemp = (RESIDUE)oNext( &lRes)) ) {
+                    lRes = lLoop( OBJEKT_from(PDictLoopData)( dlLoop ), RESIDUES);
+                    rNew = NULL;
+                    while ( (rTemp = RESIDUE_from(oNext( &lRes))) ) {
                         rNew = rTemp;
                         iResidues++;
                     }
-                        /* Make sure that there are not more than 
+                        /* Make sure that there are not more than
                                 1 residue in the unit */
                     if ( iResidues > 1 ) {
-                        MESSAGE(( 
-                          "Unit name matches but has more than 1 residue.\n" ));
+                        MESSAGE("Unit name matches but has more than 1 residue.\n" );
                         goto NEXTRES2;
                     }
 
-                    rCopy = (RESIDUE)oCopy( (OBJEKT)rNew );
+                    rCopy = rCopyResidue(rNew);
                     ResidueMutate( rCopy, rOld );
 
                         /* Remove the old RESIDUE from the UNIT */
@@ -7054,34 +7156,34 @@ NEXTSEQ:        ;
                         /* the UNITs next child sequence number */
 
                     REF( rOld );  /* bContainerRemove() needs this */
-                    bContainerRemove( (CONTAINER) uUnit, (OBJEKT)rOld );
-                    iNext = iContainerNextChildsSequence( (CONTAINER) uUnit );
-                    ContainerAdd( (CONTAINER)uUnit, (OBJEKT)rCopy );
-                    ContainerSetSequence( (CONTAINER) rCopy, iContainerSequence((CONTAINER) rOld) );
-                    ContainerSetNextChildsSequence( (CONTAINER) uUnit, iNext );
+                    bContainerRemove( CONTAINER_from( uUnit), OBJEKT_from(rOld ));
+                    iNext = iContainerNextChildsSequence( CONTAINER_from( uUnit ));
+                    ContainerAdd( CONTAINER_from(uUnit), OBJEKT_from(rCopy ));
+                    ContainerSetSequence( CONTAINER_from( rCopy), iContainerSequence(CONTAINER_from( rOld)) );
+                    ContainerSetNextChildsSequence( CONTAINER_from( uUnit), iNext );
 
                     DEREF( rOld );
 
-                    VP0(( "Updating residue %s.\n", sResName ));
+                    VP0("Updating residue %s.\n", sResName );
                     goto NEXTRES2;
                 }
 NEXTRES2:       ;
             }
             DisplayerReleaseUpdates();
             break;
-        default:        
-            DFATAL(( "Impossible control flow.\n" ));
+        default:
+            DFATAL("Impossible control flow.\n" );
             break;
     }
-    return(NULL);
+    return NULL;
 }
-
+#endif
 
 /*
  *      oCmd_flip
  *      Based on XAUESelectedAtomsFlipChirality in xaUnitEditor.c (xleap source code)
  *      Author: Christine cezard (2007)
- *      Universite de Picardie - Jules Verne, Amiens 
+ *      Universite de Picardie - Jules Verne, Amiens
  *      http://q4md-forcefieldtools.org
  *
  */
@@ -7092,18 +7194,20 @@ UNIT        uUnit;
 LOOP        lAtoms;
 ATOM        aAtom;
 
-    uUnit = (UNIT)oAssocObject(aaArgs[0]);
-    if ( uUnit == NULL ) return(NULL);
+    if ( !bCmdGoodArguments( "flip", iArgCount, aaArgs, "u" ) ) {
+          VPFATALDELAYEDEXIT("usage:  flip <unit>\n" );
+          return NULL;
+    }
+    uUnit = UNIT_from(oAssocObject(aaArgs[0]));
 
-    lAtoms = lLoop((OBJEKT) uUnit, ATOMS );
-    while ( (aAtom = (ATOM)oNext(&lAtoms)) ) {
+    lAtoms = lLoop(OBJEKT_from( uUnit), ATOMS );
+    while ( (aAtom = ATOM_from(oNext(&lAtoms)))) {
         if ( bAtomFlagsSet( aAtom, ATOMSELECTED ) ) {
-            bBuildFlipChiralityFor((CONTAINER) uUnit, aAtom );
+            bBuildFlipChiralityFor(CONTAINER_from( uUnit), aAtom );
         }
     }
-  
 
-    return(NULL);
+    return NULL;
 }
 
 /*
@@ -7119,10 +7223,13 @@ oCmd_relax(int iArgCount, ASSOC aaArgs[])
 {
 MINIMIZER       mStrain;
 UNIT            uUnit;
-    
-    uUnit = (UNIT)oAssocObject(aaArgs[0]);
-    if ( uUnit == NULL ) return(NULL);
-    
+    if ( !bCmdGoodArguments( "relax", iArgCount, aaArgs, "u" ) ) {
+          VPFATALDELAYEDEXIT("usage:  relax <unit>\n" );
+          return NULL;
+    }
+
+    uUnit = UNIT_from(oAssocObject(aaArgs[0]));
+
         /* Setup a MINIMIZER and give it a callback to use */
         /* to update the display every step of the minimization */
 
@@ -7131,16 +7238,16 @@ UNIT            uUnit;
         /* control-c that may have been hit before */
 
     BasicsResetInterrupt();
-    SelectRelaxInFramework( (UNIT)uUnit, mStrain );
+    SelectRelaxInFramework( uUnit, mStrain );
 
-    return(NULL);
+    return NULL;
 }
 
 /*
  *      oCmd_addH
  *      Based on Based on XAUEAddHydrogensBuildExternals in xaUnitEditor.c (xleap source code)
  *      Author: D. Roe (2011)
- *      Rutgers University 
+ *      Rutgers University
  *
  */
 OBJEKT
@@ -7151,9 +7258,12 @@ ATOM            aAtom, aStart;
 UNIT            uUnit;
 int             iDum;
 
+    if ( !bCmdGoodArguments( "addH", iArgCount, aaArgs, "u" ) ) {
+          VPFATALDELAYEDEXIT("usage:  addH <unit>\n" );
+          return NULL;
+    }
     DisplayerAccumulateUpdates();
-    uUnit = (UNIT)oAssocObject(aaArgs[0]);
-    if ( uUnit == NULL ) return(NULL);
+    uUnit = UNIT_from(oAssocObject(aaArgs[0]));
 
         /* Add hydrogens */
 
@@ -7161,12 +7271,12 @@ int             iDum;
 
         /* Try to build geometries for simple rings */
 
-    BuildInternalsForSimpleRings( (CONTAINER)uUnit );
+    BuildInternalsForSimpleRings( CONTAINER_from(uUnit ));
 
         /* Assign internal coordinates for all internals that */
         /* include atoms that need building */
 
-    lAtom = lLoop((OBJEKT) uUnit, ATOMS );
+    lAtom = lLoop(OBJEKT_from( uUnit), ATOMS );
     BuildInternalsUsingFlags( &lAtom, ATOMPOSITIONDRAWN, 0,
                                 ATOMNEEDSBUILD,
                                 ATOMPOSITIONDRAWN );
@@ -7174,49 +7284,70 @@ int             iDum;
         /* Build spanning trees for all atoms that need building */
         /* and build external coordinates for those atoms */
 
-    lAtom = lLoop((OBJEKT) uUnit, ATOMS );
-    while ( (aAtom = (ATOM)oNext(&lAtom)) ) {
+    lAtom = lLoop(OBJEKT_from( uUnit), ATOMS );
+    while ( (aAtom = ATOM_from(oNext(&lAtom)))) {
         if ( bAtomFlagsSet( aAtom, ATOMNEEDSBUILD ) ) {
 
                         /* Look for a collision with an ATOM that has */
                         /* already been built */
                         /* Then start building from there */
 
-            lSpan = lLoop((OBJEKT) aAtom, SPANNINGTREE );
+            lSpan = lLoop(OBJEKT_from( aAtom), SPANNINGTREE );
             LoopDefineVisibleAtoms( &lSpan, ATOMNEEDSBUILD );
             while ( oNext(&lSpan) );
             if ( iLoopInvisibleCollisionCount(&lSpan) > 0 ) {
                 aStart = aLoopLastCollisionAtom(&lSpan);
-                lSpan = lLoop((OBJEKT) aStart, SPANNINGTREE );
+                lSpan = lLoop(OBJEKT_from( aStart), SPANNINGTREE );
             } else {
-                lSpan = lLoop((OBJEKT) aAtom, SPANNINGTREE );
+                lSpan = lLoop(OBJEKT_from( aAtom), SPANNINGTREE );
             }
             LoopDefineVisibleAtoms( &lSpan, ATOMNEEDSBUILD );
             iDum = 0;   /* for purify */
             BuildExternalsUsingFlags( &lSpan, ATOMNEEDSBUILD, 0,
-                                        ATOMPOSITIONKNOWN,
+                                        ATOMPOSITIONKNOWN|ATOMPOSITIONBUILT,
                                         ATOMNEEDSBUILD,
-                                        &iDum, &iDum, &iDum, TRUE );
+                                        &iDum, &iDum, &iDum, true );
         }
     }
 
                 /* Destroy all of the INTERNALs */
 
-    lAtom = lLoop((OBJEKT) uUnit, ATOMS );
+    lAtom = lLoop(OBJEKT_from( uUnit), ATOMS );
     BuildDestroyInternals( &lAtom );
 
     DisplayerReleaseUpdates();
 
-    return(NULL);
+    return NULL;
 }
+
+// TODO: build rotamers using CHI tables.
+// for each torsion, measuer torsion with: dTorsion = dVectorAtomTorsion()
+// Then modify with delta: BuildRotateAroundBondFromTo()
+//> addRotamer resName rotamerName percent chi1 chi2 ...
+
+
+#if 0
+OBJEKT
+oCmd_rebuild(int iArgCount, ASSOC aaArgs[])
+{
+RESIDUE         rResidue;
+    if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "r" ) ) {
+          VPFATALDELAYEDEXIT("usage:  rebuild <residue>\n" );
+          return NULL;
+    }
+    rResidue = UNIT_from(oAssocObject(aaArgs[0]));
+
+        /* Add hydrogens */
+
+    ModelAddHydrogens( uUnit );
+#endif
 
 
 COMMANDt        cCommands[] = {
 
         { "add",                oCmd_add },
         { "addH",               oCmd_addH },
-	{ "addC4Pairwise",	oCmd_addC4Pairwise }, //New
-        { "addC4Type",          oCmd_addC4Type }, //NewT
+        { "addC4Type",          oCmd_addC4Type },
         { "addIons",            oCmd_addIons },
         { "addIons2",           oCmd_addIons2 },
         { "addIonSolv",         oCmd_addIonSolv },
@@ -7225,6 +7356,7 @@ COMMANDt        cCommands[] = {
         { "addPdbAtomMap",      oCmd_addPdbAtomMap },
         { "addPdbResMap",       oCmd_addPdbResMap },
         { "addAtomTypes",       oCmd_addAtomTypes },
+        { "addAuxParamDef",     oCmd_addAuxParamDef },
         { "alias",              oCmd_alias },
         { "alignAxes",          oCmd_alignAxes },
         { "bond",               oCmd_bond },
@@ -7245,25 +7377,34 @@ COMMANDt        cCommands[] = {
         { "debugOff",           oCmd_debugOff },
         { "debugOn",            oCmd_debugOn },
         { "debugStatus",        oCmd_debugStatus },
+        { "delete",             oCmd_delete },
         { "deleteBond",         oCmd_deleteBond },
         { "deleteOffLibEntry",  oCmd_deleteOffLibEntry },
         { "deleteRestraint",    oCmd_deleteRestraint },
         { "desc",               oCmd_describe },
         { "deSelect",           oCmd_deSelect },
+        { "deSelectMask",       oCmd_deSelectMask },
         { "displayPdbAtomMap",  oCmd_displayPdbAtomMap },
         { "displayPdbResMap",   oCmd_displayPdbResMap },
         { "edit",               oCmd_edit },
         { "flip",               oCmd_flip },
+        { "get",                oCmd_get },
         { "groupSelectedAtoms", oCmd_groupSelectedAtoms },
         { "help",               oCmd_help },
         { "impose",             oCmd_impose },
+#ifdef DEBUG
+        { "lex",                oCmd_lex },
+#endif
         { "list",               oCmd_list },
         { "listOff",            oCmd_listOff },
+        { "listParmSets",       oCmd_listParmSets },
+        { "listResidues",       oCmd_listResidues },
         { "loadAmberParams",    oCmd_loadAmberParams },
         { "loadAmberPrep",      oCmd_loadAmberPrep },
         { "loadOff",            oCmd_loadOff },
         { "loadMol2",           oCmd_loadMol2 },
         { "loadMol3",           oCmd_loadMol3 },
+        { "loadCif",            oCmd_loadCif },
         { "loadPdb",            oCmd_loadPdb },
         { "loadPdbUsingSeq",    oCmd_loadPdbUsingSeq },
         { "logFile",            oCmd_logFile },
@@ -7276,6 +7417,7 @@ COMMANDt        cCommands[] = {
         { "restrainAngle",      oCmd_restrainAngle },
         { "restrainBond",       oCmd_restrainBond },
         { "restrainTorsion",    oCmd_restrainTorsion },
+        { "resequence",         oCmd_resequence },
         { "saveAmberParm",      oCmd_saveAmberParm },
         { "saveAmberParmNetCDF",oCmd_saveAmberParmNetCDF },
         { "saveAmberParmPert",  oCmd_saveAmberParmPert },
@@ -7287,13 +7429,18 @@ COMMANDt        cCommands[] = {
         { "saveOff",            oCmd_saveOff},
         { "saveOffParm",        oCmd_saveOffParm },
         { "savePdb",            oCmd_savePdb },
+        { "saveDisAng",         oCmd_saveDisAng },
         { "scaleCharges",       oCmd_scaleCharges },
+        { "scaleCoor",          oCmd_scaleCoor },
         { "select",             oCmd_select },
+        { "selectMask",         oCmd_selectMask },
         { "sequence",           oCmd_sequence },
         { "set",                oCmd_set },
         { "setBox",             oCmd_setBox},
+        { "setCell",            oCmd_setCell},
         { "showdefault",        oCmd_showDefault},
         { "solvateBox",         oCmd_solvateBox },
+        { "solvateCell",        oCmd_solvateCell },
         { "solvateCap",         oCmd_solvateCap },
         { "solvateDontClip",    oCmd_solvateDontClip },
         { "solvateOct",         oCmd_solvateOct },
@@ -7305,5 +7452,5 @@ COMMANDt        cCommands[] = {
         { "verbosity",          oCmd_verbosity },
         { "zMatrix",            oCmd_zMatrix },
 /* The last command must be blank */
-        { "", NULL } 
+        { "", NULL }
 };

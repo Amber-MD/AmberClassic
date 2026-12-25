@@ -2,22 +2,6 @@
  *	File:	chirality.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -102,8 +86,8 @@ ATOM	aTemp;
 	*dPNew = dOrig;
 /*
 for ( i=0; i<4; i++ ) {
-VP0((" -- orig/new %s %s\n", sContainerName(aaOrig[i]), sContainerName(aaNew[i])
-));
+VP0(" -- orig/new %s %s\n", sContainerName(aaOrig[i]), sContainerName(aaNew[i])
+);
 }
 */
 	for ( i=0; i<4; i++ ) {
@@ -114,7 +98,7 @@ VP0((" -- orig/new %s %s\n", sContainerName(aaOrig[i]), sContainerName(aaNew[i])
 		if ( j >= 4 ) {
 			STRING sOrigDesc[4];
 			STRING sNewDesc[4];
-			VPERROR(( "Comparing atoms\n"
+			VPERROR("Comparing atoms\n"
                   "        %s, \n"
                   "        %s, \n"
                   "        %s, and \n"
@@ -132,14 +116,14 @@ VP0((" -- orig/new %s %s\n", sContainerName(aaOrig[i]), sContainerName(aaNew[i])
 				sContainerFullDescriptor( (CONTAINER) aaNew[0],  sNewDesc[0] ),
 				sContainerFullDescriptor( (CONTAINER) aaNew[1],  sNewDesc[1] ),
 				sContainerFullDescriptor( (CONTAINER) aaNew[2],  sNewDesc[2] ),
-				sContainerFullDescriptor( (CONTAINER) aaNew[3],  sNewDesc[3] )  ));
+				sContainerFullDescriptor( (CONTAINER) aaNew[3],  sNewDesc[3] )  );
 /*
 			Describe( cContainerWithin( aaOrig[0] ) ) ;
 			Describe( cContainerWithin( aaNew[i] ) ) ;
 */
-			DFATAL(( "Atom named %s from %s did not match !\n",
+			DFATAL("Atom named %s from %s did not match !\n",
 				sContainerName( aaNew[i] ),
-				sContainerName( (CONTAINER) cContainerWithin(aaNew[i]) ) ));
+				sContainerName( (CONTAINER) cContainerWithin(aaNew[i]) ) );
 		}
 		/* Swap elements and flip sign */
 		if ( j != i ) {
@@ -179,7 +163,7 @@ int     i;
 		else if ( iAtomId(aCur) < iAtomId(aSmall) ) 
 			aSmall = aCur;
 	}
-	return(aSmall);
+	return aSmall;
 }
 
 
@@ -211,22 +195,22 @@ int	iCoor;
 		return;
 
 	*aPAtomA = zaChiralityFindLeastLargerThan( aAtom, NULL );
-	MESSAGE(( "Order atom A=%s\n", sContainerName(*aPAtomA) ));
+	MESSAGE("Order atom A=%s\n", sContainerName(*aPAtomA) );
 	if ( iCoor <= 1 ) 
 		return;
 
 	*aPAtomB = zaChiralityFindLeastLargerThan( aAtom, *aPAtomA );
-	MESSAGE(( "Order atom B=%s\n", sContainerName(*aPAtomB) ));
+	MESSAGE("Order atom B=%s\n", sContainerName(*aPAtomB) );
 	if ( iCoor <= 2 ) 
 		return;
 
 	*aPAtomC = zaChiralityFindLeastLargerThan( aAtom, *aPAtomB );
-	MESSAGE(( "Order atom C=%s\n", sContainerName(*aPAtomC) ));
+	MESSAGE("Order atom C=%s\n", sContainerName(*aPAtomC) );
 	if ( iCoor <= 3 ) 
 		return;
 
 	*aPAtomD = zaChiralityFindLeastLargerThan( aAtom, *aPAtomC );
-	MESSAGE(( "Order atom D=%s\n", sContainerName(*aPAtomD) ));
+	MESSAGE("Order atom D=%s\n", sContainerName(*aPAtomD) );
 }
 
 
@@ -252,11 +236,11 @@ dChiralityForAtom( ATOM aAtom )
 {
 ATOM	aAtomA, aAtomB, aAtomC, aAtomD;
 double	dChi;
-BOOL	bKnowA, bKnowB, bKnowC, bKnowD;
+bool	bKnowA, bKnowB, bKnowC, bKnowD;
 VECTOR	*vPA = NULL, *vPB = NULL, *vPC = NULL, *vPD = NULL;
 
 	if ( !bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) ) 
-		return(0.0);
+		return 0.0;
     
                 /* Only atoms with 3,4 neighbors have chirality */
                 
@@ -293,7 +277,7 @@ VECTOR	*vPA = NULL, *vPB = NULL, *vPC = NULL, *vPD = NULL;
 						vPD, bKnowD );
 	}
 
-	return(dChi);
+	return dChi;
 }
 
 
@@ -315,10 +299,10 @@ dChiralityToOrientation( double dChirality, ATOM aCenter,
 {
 ATOM		aaOrig[4], aaNew[4];
 double		dOrient;
-BOOL		bNewNull, bOrigNull, bFound;
+bool		bNewNull, bOrigNull, bFound;
 int		i, j;
 
-    if ( iDoubleCompare(dChirality,0.0)==0 ) return(0.0);
+    if ( iDoubleCompare(dChirality,0.0)==0 ) return 0.0;
 
     ChiralityOrderNeighbors( aCenter, &aaOrig[0], &aaOrig[1], 
 				&aaOrig[2], &aaOrig[3] );
@@ -337,7 +321,7 @@ int		i, j;
     bOrigNull = ( aaOrig[3] == NULL );
     if ( bNewNull && !bOrigNull ) {
 	for ( i=0; i<4; i++ ) {
-	    bFound = FALSE;
+	    bFound = false;
 	    for ( j=0; j<3; j++ ) bFound |= (aaOrig[i] == aaNew[j]); 
 	    if ( !bFound ) {
 		aaNew[3] = aaOrig[i];
@@ -345,14 +329,14 @@ int		i, j;
 	    }
 	}
     } else if ( !bNewNull && bOrigNull ) {
-	DFATAL(( "Only three neighbors around: %s, but orientation has 4\n",
-			sContainerName(aCenter) ));
+	DFATAL("Only three neighbors around: %s, but orientation has 4\n",
+			sContainerName(aCenter) );
     }
 
 CONT:
     zChiralityTransformOrientation( dChirality, aaOrig, &dOrient, aaNew );
 
-    return(dOrient);
+    return dOrient;
 }
 
 
@@ -373,10 +357,10 @@ dChiralityFromOrientation( double dOrient, ATOM aCenter,
 {
 ATOM		aaOrig[4], aaNew[4];
 double		dChirality;
-BOOL		bNewNull, bOrigNull, bFound;
+bool		bNewNull, bOrigNull, bFound;
 int		i, j;
 
-    if ( iDoubleCompare(dOrient,0.0) == 0 ) return(0.0);
+    if ( iDoubleCompare(dOrient,0.0) == 0 ) return 0.0;
 
     aaOrig[0] = aAtomA;
     aaOrig[1] = aAtomB;
@@ -395,7 +379,7 @@ int		i, j;
     bOrigNull = ( aaOrig[3] == NULL );
     if ( !bNewNull && bOrigNull ) {
 	for ( i=0; i<4; i++ ) {
-	    bFound = FALSE;
+	    bFound = false;
 	    for ( j=0; j<3; j++ ) bFound |= (aaNew[i] == aaOrig[j]); 
 	    if ( !bFound ) {
 		aaOrig[3] = aaNew[i];
@@ -403,13 +387,13 @@ int		i, j;
 	    }
 	}
     } else if ( bNewNull && !bOrigNull ) {
-	DFATAL(( "Only three neighbors around: %s, but orientation has 4\n",
-			sContainerName(aCenter) ));
+	DFATAL("Only three neighbors around: %s, but orientation has 4\n",
+			sContainerName(aCenter) );
     }
 CONT:
     zChiralityTransformOrientation( dOrient, aaOrig, &dChirality, aaNew );
 
-    return(dChirality);
+    return dChirality;
 }
 
 

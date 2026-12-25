@@ -2,22 +2,6 @@
  *	File:	utilFixOff.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -75,7 +59,7 @@ int	iFirst, iSecond;
 	if ( cPHeader[iSecond] == '.' ) break;
     }
     if ( iSecond == strlen(cPHeader) ) {
-	printf( "Illegal header: %s\n", cPHeader );
+	printf( "Invalid header: %s\n", cPHeader );
 	exit(1);
     }
 
@@ -121,9 +105,7 @@ int		i;
 
  
 
-main( argc, argv )
-int		argc;
-char*		argv[];
+int main(int argc, char *argv[] )
 {
 int		iState, i;
 STRING		sLine;
@@ -203,6 +185,7 @@ FILE*		fOut;
     sprintf( sLine, "mv %s %s", TEMPFILE, argv[1] );
     system( sLine );
 
+    return 0;
 }
 
 

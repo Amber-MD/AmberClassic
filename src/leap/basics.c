@@ -2,22 +2,6 @@
  *      File: basics.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -37,30 +21,27 @@
  */
 
 
+#include	<signal.h>
+#include	<stdarg.h>
 
 #include	"basics.h"
+#include	"varArray.h"
 #include	"defaults.h"
 #include	"zMatrix.h"
 #include        "cmap.h"
-defaultstruct GDefaults;
-
-#include	<signal.h>
-#include	<stdarg.h>
-#include	<stdlib.h>
-
-
-           /* Globals for doing quick integer powers */
-double  zzdS, zzdS1, zzdS6; 
 
 STRING	GsBasicsFullName;
+VARARRAY GvaFilesOpened;
 
-BOOL	GbInterrupt = FALSE;
+bool	GbInterrupt = false;
 
 int	GiUnitEditors = 0;
 
 int     GiVPerrorCount = 0;   /* Count the number of Fatal errors */
 int     GiVPwarningCount = 0; /* Count the number of Warnings */
 int     GiVPnoteCount = 0;    /* Count the number of Notes */
+const char * GsAmberHome = NULL;
+static STRING  SsCWD;
 
 /*
  * ------------------------------------------------------------------
@@ -81,85 +62,6 @@ int     GiVPnoteCount = 0;    /* Count the number of Notes */
 "FREEfreeNow this is free also and will be free until it is malloced again" 
 
 
-typedef struct  MEMHEADERs {
-	char                    sFile[FILENAMELEN];
-	int                     iLineNumber;
-	long                    lSize;
-	struct MEMHEADERs	*mPNext;
-	char                    sCheck[TRAILERLEN];
-} MEMHEADER;
-
-static  MEMHEADER	*SmPMallocList = NULL;
-
-#include "varArray.h"
-#define TSIZE	1000000
-/*
-static VARARRAY	vtest = NULL;
- */
-
-void 
-IMem()
-{
-/*
-	int   i, *ip;
-	vtest = vaVarArrayCreate( sizeof(int) );
-	VarArraySetSize( vtest, TSIZE );
-	ip = PVAI( vtest, int, 0);
-	for (i=0; i<TSIZE; i++) ip[i] = i;
- */
-	return;
-}
-
-void 
-TMem()
-{
-/*
-	int	i, *ip;
-	char	*p = NULL;
-	ip = PVAI( vtest, int, 0);
-	for (i=0; i<TSIZE; i++)
-	if (ip[i] != i) {
-		fprintf(stderr, "element %d=%d\n", i, ip[i]);
-		*p = ' ';
-	}
- */
-	return;
-}
-
-
-#ifdef DEBUG
-/*
- *	zBasicsTrapBUS
- *
- *	Author:	Christian Schafmeister (1991)
- *
- *	Trap SIGBUS exceptions.
- */
-static void	
-zBasicsTrapBUS( int iSignal, int iCode )
-{
-    DFATAL(( "Bus error.\n" ));
-}
-
-/*
- *	zBasicsTrapSEGV
- *
- *	Author:	Christian Schafmeister (1991)
- *
- *	Trap SIGSEGV exceptions.
- */
-static void	
-zBasicsTrapSEGV( int iSignal, int iCode )
-{
-TMem();
-
-    DFATAL(( "Segmentation violation.\n" ));
-}
-#endif
-
-
-
-
 /*
  *      myAcos
  *
@@ -172,9 +74,9 @@ double
 myAcos( double d )
 {
 	if ( d >= 1.0 ) 
-		return(0.0);
+		return 0.0;
 	if ( d <= -1.0 )
-		return(PI);
+		return PI;
 	return(acos(d));
 }
 
@@ -192,7 +94,7 @@ double
 myPow( double x, double y )
 {
 	if ( fabs(x) < VERYSMALL ) 
-		return(0.0);
+		return 0.0;
 	return(pow(x,y));
 }
 
@@ -216,10 +118,10 @@ int
 iDoubleCompare( double dA, double dB )
 {
 	if ( (dA-TOLERANCE<dB) && (dA+TOLERANCE>dB) )
-		return(0);
+		return 0;
 	if ( dA < dB )
-		return(-1);
-	return(1);
+		return -1;
+	return 1;
 }
 
 
@@ -229,23 +131,23 @@ iDoubleCompare( double dA, double dB )
  *
  *	Author:	Christian Schafmeister (1991)
  *
- *	Return TRUE if the string passed to this routine is
+ *	Return true if the string passed to this routine is
  *	could be completely converted into a double precision
  *	value.  Only change the value of *dPData if the string
  *	completely represents a double precision value.
  */
-BOOL	
+bool	
 bStringToDouble( char *cPData, double *dPData )
 {
 	char	*cPEnd;
 	double	dValue;
 
 	dValue = (double)strtod( cPData, &cPEnd );
-	if ( cPEnd - cPData == strlen(cPData) ) {
+	if ( cPEnd - cPData == (long int)strlen(cPData) ) {
 		*dPData = dValue;
-		return(TRUE);
+		return true;
 	}
-	return(FALSE);
+	return false;
 }
 
 /*
@@ -253,12 +155,12 @@ bStringToDouble( char *cPData, double *dPData )
  *
  *	Author:	Christian Schafmeister (1991)
  *
- *	Return TRUE if the string passed to this routine is
+ *	Return true if the string passed to this routine is
  *	could be completely converted into a integer
  *	value.  Only change the value of *dPData if the string
  *	completely represents a integer value.
  */
-BOOL	
+bool	
 bStringToInt( char *cPData, int *iPData )
 {
 	char	*cp;
@@ -266,19 +168,19 @@ bStringToInt( char *cPData, int *iPData )
 	for (cp=cPData; *cp; cp++) {
 		if (*cp == '-') {
 			if (cp != cPData) {
-				VP0(( "'-' embedded in number %s\n", cPData ));
-				return(FALSE);
+				VP0("'-' embedded in number %s\n", cPData );
+				return false;
 			}
 			continue;
 		}
-		if (!isdigit(*cp)) {
-			VP0(( "non-digit in %s\n", cPData ));
-			return(FALSE);
+		if (!isdigit((unsigned char)*cp)) {
+			VP0("non-digit in %s\n", cPData );
+			return false;
 		}
 		
 	}
 	*iPData = atoi( cPData );
-	return(TRUE);
+	return true;
 }
 
 
@@ -289,329 +191,149 @@ bStringToInt( char *cPData, int *iPData )
  *	Author:	Christian Schafmeister (1991)
  *
  *      Convert the string to lower case.
+ *      Only attempt to modify letters that are uppercase
+ *      This allows const char* sStr if already lowercase.
  */
-void    
+void
 StringLower( char *sStr )
 {
     while ( *sStr != '\0' ) {
-        *sStr = cLower((int)*sStr);
+        char c = cLower(*sStr);
+        if (*sStr != c) *sStr = c;
         sStr++;
     }
 }
 
-
-
-
-
-
 /*
- *--------------------------------------------------------------------
+ *      StringUpper
  *
- *      Memory management with consistency checking
+ *	Author:	Juno Krahn (2026)
  *
- */
-
-STRING  GsLastMemOpFile;
-int     GiLastMemOpLine;
-int	GiMemoryAllocated;
-BOOL	GbTestMemory = FALSE;
-
-/*
- *      DebugCheckMemoryBlock
- *
- *	Author:	Christian Schafmeister (1991)
- *
- *      Check if a memory block is a MALLOC'd memory block.
- */
-static void    
-DebugCheckMemoryBlock( MEMHEADER *mPMem )
-{
-    if ( strcmp( mPMem->sCheck, CHECKSTR ) != 0 ) {
-        DFATAL(( "In FREE or REALLOC with a BAD memory block!\n" ));
-    }
-}
-
-
-
-/*
- *      DebugMemoryTest
- *
- *	Author:	Christian Schafmeister (1991)
- *
- *      Test the linked list of malloc'd memory blocks for consistency.
- *      Display an error message and exit if the memory has been corrupted.
- *	If bReport is TRUE then write the memory header for each
- *	block as it is checked to the LOG file.
+ *      Uppercase version of StringLower
  */
 void
-DebugMemoryTest( char *sFile, int iLine, BOOL bReport )
+StringUpper( char *sStr )
 {
-	MEMHEADER	*mPMem, *mPPreviousMem;
-	char		*sTrailer;
-
-	if ( !GbTestMemory ) 
-		return;
-
-	if ( bReport ) {
-		VPLOG(( "Dumping unreleased memory\n" ));
-	}
-
-	MESSAGE(( "---TESTMEMORY\n" ));
-    
-	mPPreviousMem = NULL;
-	mPMem = SmPMallocList;
-	while ( mPMem != NULL ) {
-		sTrailer = ((char*)mPMem)+sizeof(MEMHEADER)+mPMem->lSize;
-		if ( strcmp( mPMem->sCheck, CHECKSTR ) != 0 ||
-		     strcmp( mPMem->sCheck, sTrailer ) != 0 ) {
-			PRINTF(( "MEMORY ERROR!!!!\n" ));
-			PRINTF(( "A memory block has been corrupted!\n\n" ));
-			PRINTF(( 
-			  "Last memory operation before error in: %15s:%5d\n",
-                          GsLastMemOpFile, GiLastMemOpLine ));
-			PRINTF(( 
-			  "Memory op. that discovered error in  : %15s:%5d\n",
-			  sFile, iLine ));
-			PRINTF(( "--------------------\n" ));
-			PRINTF(( 
-			  "Corrupted block malloc'd in: %s:%d   size: %ld\n",
-                          mPMem->sFile, mPMem->iLineNumber,
-                          mPMem->lSize ));
-			PRINTF(( "Header= |%s|\n", mPMem->sCheck ));
-			PRINTF(( "Trailer=|%s|\n", sTrailer ));
-			PRINTF(( 
-			  "NOTE: Header must be the same as Trailer!!!!!\n" ));
-			if ( mPPreviousMem != NULL ) {
-				PRINTF(( "------------------------\n" ));
-				PRINTF(( "The preceding memory block is:\n" ));
-				PRINTF(( 
-				  "malloc'd in: %s  line: %d   size: %ld\n",
-				  mPPreviousMem->sFile, 
-				  mPPreviousMem->iLineNumber,
-				  mPPreviousMem->lSize ));
-				PRINTF(( "Header= |%s|\n",
-				  mPPreviousMem->sCheck ));
-			} else 
-				PRINTF(( "This is the first memory block.\n" ));
-			abort();
-		} else {
-			if ( bReport ) {
-				VPLOG(( 
-				  "Block malloc'd in: %s:%d   size: %ld\n",
-				  mPMem->sFile, mPMem->iLineNumber,
-				  mPMem->lSize ));
-			}
-		}
-		mPPreviousMem = mPMem;
-		mPMem = mPMem->mPNext;
-	}
-    
-	MESSAGE(( "---TESTMEMORY GOOD!!!!!!!\n" ));
+    while ( *sStr != '\0' ) {
+        char c = cUpper(*sStr);
+        if (*sStr != c) *sStr = c;
+        sStr++;
+    }
 }
-
-
-
-
-    
-                        
 
 /*
- *      DebugMalloc
+ *      StringTrim
  *
- *	Author:	Christian Schafmeister (1991)
+ *	Author:	Juno Krahn (2026)
  *
- *      Malloc the amount of memory required with some extra
- *      information at the head and tail of the memory.
- *
- *      In the head place the name of the file and the line number
- *      where the memory was malloced, also place the memory in a 
- *      linked list.  Then place a 1 byte value just before the block of
- *      memory that will be returned to the user and the same value
- *      immediatly after.  This will be used to check if the block
- *      is being overwritten.
+ *      Trim whitespace at beginning and end.
  */
-char *
-DebugMalloc( long lSize, char *sFile, int iLine )
+void
+StringTrim(char *sStr)
 {
-MEMHEADER	*mPMem;
-char		*sTrailer;
-char		*cPBlock;
-
-                /* Check for consistency */
-
-    MESSAGE(( "---MALLOC\n" ));
-
-    DebugMemoryTest( sFile, iLine, FALSE );
-
-                /* Malloc what the user wants and a header and trailer */
-                
-    mPMem = (MEMHEADER*)malloc( lSize + sizeof(MEMHEADER) + TRAILERLEN );
-    FILEMESSAGE( "MEMORY", ( "In: %s:%d Malloc at: %p,  %ld bytes\n",
-				sFile, iLine, mPMem, lSize ));
-    if ( mPMem == NULL ) {
-        DFATAL(( "Could not malloc: %s\n", strerror(errno) ));
-    }
-    
-    cPBlock = ((char*)mPMem)+sizeof(MEMHEADER);
-
-    if ( strcmp( mPMem->sCheck, "" ) != 0 ) {
-        MESSAGE(( "---In MALLOC, previous contents=%s\n", mPMem->sCheck ));
-    }
-    
-                /* Fill the header */
-
-    strcpy( mPMem->sFile, sFile );
-    mPMem->iLineNumber = iLine;
-    mPMem->lSize = lSize;
-    strcpy( mPMem->sCheck, CHECKSTR );
-    mPMem->mPNext = SmPMallocList;
-    SmPMallocList = mPMem;
-    
-    sTrailer = ((char*)mPMem)+sizeof(MEMHEADER)+lSize;
-    memmove( sTrailer, mPMem->sCheck, TRAILERLEN );
-    
-    return ((char*)mPMem) + sizeof(MEMHEADER);
+    char *start = sStr;
+    while (*start && isspace((unsigned char)*start)) start++;
+    if (start != sStr) memmove(sStr, start, strlen(start) + 1);
+    StringRTrim(sStr);
 }
-
-
-
 
 
 /*
- *      DebugRealloc
+ *      StringRTrim
  *
- *	Author:	Christian Schafmeister (1991)
+ *	Author:	Juno Krahn (2026)
  *
- *      Check ALL of memory, and if everything is OK then
- *      perform the realloc.  After the realloc is performed, update
- *      the trailer of the memory block.
+ *      Trim whitespace at end.
  */
-char *
-DebugRealloc( char *cPBlock, long lSize, char *sFile, int iLine )
+void
+StringRTrim(char *sStr)
 {
-MEMHEADER	*mPMem, *mPPrevious, *mPCur;
-char		*sTrailer;
-
-                /* Check for consistency */
-
-    MESSAGE(( "---REALLOC\n" ));
-    DebugMemoryTest( sFile, iLine, FALSE );
-
-    
-                /* Find where the actual memory block begins */
-
-    mPMem = (MEMHEADER*)( cPBlock - sizeof(MEMHEADER) );
-    FILEMESSAGE( "MEMORY", ( "<<<In %s:%d  Realloc at: %p,  %ld bytes\n",
-			sFile, iLine, cPBlock, mPMem->lSize ));
-    DebugCheckMemoryBlock(mPMem);
-
-                /* Find the memory block in the linked list */
-                /* to remove it, invalidate the current block */
-
-    mPPrevious = NULL;
-    mPCur = SmPMallocList;
-    while ( mPCur != NULL && mPCur != mPMem ) {
-        mPPrevious = mPCur;
-        mPCur = mPCur->mPNext;
-    }
-    if ( mPCur == NULL ) {
-        DFATAL(( "In DebugRealloc, MEMORY CORRUPTION!, block not found!" ));
-    }
-                /* Remove the block from the linked list */
-    if ( mPPrevious == NULL ) {
-        SmPMallocList = mPCur->mPNext;
-    } else {
-        mPPrevious->mPNext = mPCur->mPNext;
-    }
-
-                /* Allocate memory for the new block, copy the old stuff */
-                /* into it, and free the old stuff */
-
-    mPPrevious = mPMem;
-    mPMem = (MEMHEADER*)malloc( lSize+sizeof(MEMHEADER)+TRAILERLEN );
-    FILEMESSAGE( "MEMORY", ( "In %s:%d  >>>Realloc at: %p,  %ld bytes\n",
-				sFile, iLine, mPMem, lSize ));
-    if ( mPMem == NULL ) {
-        DFATAL(( "Could not malloc in REALLOC: %s\n", strerror(errno) ));
-    }
-    memmove( mPMem, mPPrevious, 
-           MIN( lSize, mPPrevious->lSize) + sizeof(MEMHEADER)+TRAILERLEN );
-                     
-    strcpy( mPPrevious->sCheck, FREESTR );
-    free(mPPrevious);
-    mPMem->lSize = lSize;
-    mPMem->mPNext = SmPMallocList;
-    SmPMallocList = mPMem;
-
-                /* Fill the trailer */
-    
-    sTrailer = ((char*)mPMem)+sizeof(MEMHEADER)+lSize;
-    memmove( sTrailer, mPMem->sCheck, strlen(mPMem->sCheck) );
-    sTrailer[strlen(mPMem->sCheck)]='\0';
-    
-    return ((char*)mPMem) + sizeof(MEMHEADER);
+    char *end = sStr + strlen(sStr);   /* points at NUL */
+    while (end > sStr && isspace((unsigned char)end[-1])) end--;
+    *end = '\0';
 }
 
 
+//---------------------------------------------------------------
+//      Memory status via rusage, GLIBC or libasan
+#ifdef __GLIBC__
+#  include <malloc.h>
+#endif
+#if defined(__SANITIZE_ADDRESS__)
+#  ifdef __has_include
+#    if __has_include(<sanitizer/allocator_interface.h>)
+#      include <sanitizer/allocator_interface.h>
+#      define USE_MODERN_SAN_HEADERS 1
+#    endif
+#  endif
+#  ifndef USE_MODERN_SAN_HEADERS
+     extern size_t __sanitizer_get_current_allocated_bytes(void);
+     extern size_t __sanitizer_get_heap_size(void);
+     extern size_t __sanitizer_get_free_bytes(void);
+#  endif
+#endif
+#include <sys/resource.h>
 
+void
+PrintMemoryStats(void) {
 
-
-
-/*
- *      DebugFree
- *
- *	Author:	Christian Schafmeister (1991)
- *
- *      Check ALL of memory, and if everything is OK then
- *      perform the free.
- */
-void    
-DebugFree( char *cPBlock, char *sFile, int iLine )
-{
-MEMHEADER	*mPMem, *mPCur, *mPPrevious;
-
-                /* Check for consistency */
-
-    MESSAGE(( "---FREE\n" ));
-    DebugMemoryTest( sFile, iLine, FALSE );
-
-
-                /* Find where the actual memory block begins */
-
-    mPMem = (MEMHEADER*)( cPBlock - sizeof(MEMHEADER) );
-    FILEMESSAGE( "MEMORY", ( "In %s:%d Free at: %p  %ld bytes\n",
-			sFile, iLine, cPBlock, mPMem->lSize));
-    DebugCheckMemoryBlock(mPMem);
-
-    strcpy( mPMem->sCheck, FREESTR );
-
-                /* Find the memory block in the linked list */
-                /* to remove it */
-
-    mPPrevious = NULL;
-    mPCur = SmPMallocList;
-    while ( mPCur != NULL && mPCur != mPMem ) {
-        mPPrevious = mPCur;
-        mPCur = mPCur->mPNext;
+#if defined(__GLIBC__)
+# if (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
+    struct mallinfo2 mi = mallinfo2();
+# else
+    struct mallinfo mi = mallinfo();
+# endif
+    VP0("Current memory usage:%9ld KB\n", mi.uordblks / 1024 );
+#endif
+    struct rusage usage;
+    if (getrusage(RUSAGE_SELF, &usage) == 0) {
+        long kb = usage.ru_maxrss;
+#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
+        kb = kb / 1024;
+#endif
+        // On Linux, ru_maxrss is in Kilobytes.
+        VP0("Peak RAM Usage (HWM):%9ld KB\n", kb);
     }
-    if ( mPCur == NULL ) {
-        DFATAL(( "In DebugFree, MEMORY CORRUPTION!, Memory block could not be found!!!!!" ));
-    }
-                /* Remove the block from the linked list */
-    if ( mPPrevious == NULL ) {
-        SmPMallocList = mPCur->mPNext;
-    } else {
-        mPPrevious->mPNext = mPCur->mPNext;
-    }
-    
-                /* Perform the free */
-
-    free( mPMem );
+#if defined(__SANITIZE_ADDRESS__)
+    VP0("Built with Address Sanitization library\n");
+    size_t current_heap = __sanitizer_get_current_allocated_bytes();
+    size_t free_bytes = __sanitizer_get_free_bytes();
+    size_t heap_size = __sanitizer_get_heap_size();    // Current total bytes allocated by the application via ASan's wrapper
+    VP0("--- ASan Memory Snapshot ---\n");
+    VP0("Actively Used Heap:  %9zu KB\n", current_heap / 1024);
+    VP0("Total Managed Pool:  %9zu KB\n", heap_size / 1024);
+    VP0("Cached Free List:    %9zu KB\n", free_bytes / 1024);
+#endif
 }
 
-
-
-
+#ifdef WIN32
+#include <windows.h>
+long GetCurrentRSS(bool bPrint) {
+    long rss = 0;
+    PROCESS_MEMORY_COUNTERS pmc;
+    if ( GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc)) )
+        rss=(long)(pmc.WorkingSetSize / 1024);
+    if (bPrint) VP0("RSS: %.2f GB\n", (double)rss / (1024.0*1024.0) );
+    return rss;
+}
+#elif defined(__linux__)
+long GetCurrentRSS(bool bPrint) {
+    long rss = 0;
+    FILE *f = fopen("/proc/self/statm", "r");
+    if (!f) return -1;
+    fscanf(f, "%*s %ld", &rss);
+    fclose(f);
+    return rss * (sysconf(_SC_PAGESIZE) / 1024);
+    if (bPrint) VP0("RSS: %.2f GB\n", (double)rss / (1024.0*1024.0) );
+    return rss;
+}
+#else
+long GetCurrentRSS(void) {
+    long rss_pages = 0;
+    if (bPrint) VP0("RSS: Unavailable\n" );
+    return 0;
+}
+#endif
 /*
  *---------------------------------------------------------------
  *
@@ -625,7 +347,6 @@ static  int     SiMessageFiles = 0;
 static  STRING  SsaMessageFiles[MAXMESSAGEFILES];
 
 
-
  
 
 /*
@@ -635,21 +356,21 @@ static  STRING  SsaMessageFiles[MAXMESSAGEFILES];
  *
  *      Check if a message should be printed.
  */
-BOOL    
+bool    
 bMessageCheck( char *sFile )
 {
 int     i;
     if ( SiMessageFiles == 0 ) 
-	return FALSE;
+	return false;
 
     for ( i=0; i<SiMessageFiles; i++ ) {
         if ( SsaMessageFiles[i][0] == '*' ) 
-		return TRUE;
+		return true;
         if ( strncmp( sFile, SsaMessageFiles[i], 
                         strlen(SsaMessageFiles[i]) ) == 0 ) 
-		return TRUE;
+		return true;
     }
-    return FALSE;
+    return false;
 }
 
 
@@ -670,7 +391,7 @@ MessageAddFile( char *sFile )
     strcpy( SsaMessageFiles[SiMessageFiles], sFile );
     SiMessageFiles++;
 
-    PRINTF(( "TURNING ON MESSAGES FROM: <%s>\n", sFile ));
+    PRINTF("TURNING ON MESSAGES FROM: <%s>\n", sFile );
 }
 
 
@@ -685,20 +406,20 @@ MessageAddFile( char *sFile )
 void    
 MessageRemoveFile( char *sFile )
 {
-int             i, j;
+int             i;
 
                 /* Find the file */
     for ( i=0; i<SiMessageFiles; i++ ) {
         if ( strcmp( SsaMessageFiles[i], sFile )== 0 ) {
-            for ( j=i;j<SiMessageFiles-1;j++ ) {
-                strcpy( SsaMessageFiles[j], SsaMessageFiles[j+1] );
-            }
             SiMessageFiles--;
+            if (i<SiMessageFiles)
+                memmove( SsaMessageFiles[i], SsaMessageFiles[i+1], sizeof(STRING) * (SiMessageFiles-i) );
             break;
         }
     }
-    PRINTF(( "TURNING OFF MESSAGES FROM: <%s>\n", sFile ));
+    PRINTF("TURNING OFF MESSAGES FROM: <%s>\n", sFile );
 }
+
 
 
 /*
@@ -709,17 +430,16 @@ int             i, j;
  *      Print a list of the files which will generate messages.
  */
 void    
-MessageFileList()
+MessageFileList(void)
 {
 	int	i;
 
 
     for ( i=0; i<SiMessageFiles; i++ ) {
-        myPrintf( "%s\n", SsaMessageFiles[i] );
+        myPrintf(0, "%s\n", SsaMessageFiles[i] );
     }
-    myPrintf( "------\n" );
+    myPrintf(0, "------\n" );
 }    
-
 
 
 #ifdef DEBUG
@@ -735,12 +455,12 @@ MessageFileList()
  *	separated by spaces.
  */
 static void	
-MessageInitialize()
+MessageInitialize(void)
 {
 STRING	sName;
 char	*cPGet, *cPPut;
 
-    PRINTF(( "Reading MESSAGEON environment variable.\n" ));
+    PRINTF("Reading MESSAGEON environment variable.\n" );
     cPGet = (char*)getenv("MESSAGEON");
 
     if ( cPGet == NULL ) 
@@ -757,6 +477,24 @@ char	*cPGet, *cPPut;
 	if ( *cPGet ) cPGet++;
 	MESSAGEON(sName);
     }
+}
+
+void
+myPrintTrace( const char *prefix, int depth, const char *fmt, ... )
+{
+    char    sBuf[MAXCHARSPERPRINTF];
+    char    sMsg[MAXCHARSPERPRINTF];
+    va_list args;
+
+    va_start( args, fmt );
+    vsnprintf( sBuf, sizeof(sBuf), fmt, args );
+    va_end( args );
+
+    snprintf( sMsg, sizeof(sMsg),
+              "Trace: %s %.*s from call depth %2d.\n",
+              prefix, (int)(MAXSTRINGLENGTH - 32), sBuf, depth );
+
+    myPrintString( sMsg, TRACE_VERBOSITY );
 }
 #endif
 
@@ -778,11 +516,11 @@ iExpandDir( char *sExpanded, char *sOriginal )
 {
 #if (defined WIN32)
     strcpy( sExpanded, sOriginal );
-    return(0);
+    return 0;
 #else
 char		user[100];
 int		i;
-struct passwd 	*pw, *getpwnam();
+struct passwd 	*pw;
 
 /* 
 TODO: add string size protection
@@ -798,20 +536,20 @@ TODO: add string size protection
         i++;
         char *var = getenv(user);
         if ( var == NULL ) {
-	    VP0(( "Could not get environment value for: %s\n", user));
-            return 0;
+	    VP0("Could not get environment value for: %s\n", user);
+            return 1;
         }
         strcpy( sExpanded, var );
         if ( sOriginal[i] == '/' )
 	    strcat( sExpanded, &sOriginal[i] );
-        return(0);
+        return 0;
     }
     if ( sOriginal[0] != '~' ) {
 	/*
 	**	nothing to expand
 	*/
     	strcpy( sExpanded, sOriginal );
-    	return(0);
+    	return 0;
     }
 
     /*
@@ -828,13 +566,13 @@ TODO: add string size protection
 
 	home = (char*)getenv("HOME");
 	if ( home == (char*)NULL ) {
-		VP0(( "~: Could not get HOME from environment\n" ));
-		return(1);
+		VP0("~: Could not get HOME from environment\n" );
+		return 1;
 	}
 	strcpy( sExpanded, home);
 	if ( sOriginal[1] == '/' )
 		strcat( sExpanded, &sOriginal[1] );
-	return(0);
+	return 0;
     }
 
     /*
@@ -852,16 +590,16 @@ TODO: add string size protection
     i++;
     pw = getpwnam( user );
     if ( pw == NULL ) {
-	VP0(( "%s: Could not get from password file: %s\n", user,
-						strerror(errno) ));
-	return(1);
+	VP0("%s: Could not get from password file: %s\n", user,
+						strerror(errno) );
+	return 1;
     }
 
     strcpy( sExpanded, pw->pw_dir );
     if ( sOriginal[i] == '/' )
 	strcat( sExpanded, &sOriginal[i] );
 	
-    return(0);
+    return 0;
 #endif
 }
 
@@ -880,29 +618,29 @@ STRING		sTmpDir;
 FILESTATUSt	fsStatus;
 
     if ( SiCurDirectory + 1 >= MAXDIRECTORIES ) {
-	VP0(( "Limit reached on include directories - can't add dir\n" ));
+	VP0("Limit reached on include directories - can't add dir\n" );
 	if ( bomb )
 		exit(1);
-	return(0);
+	return 0;
     }
     if ( iExpandDir( sTmpDir, sDirectory ) ) {
 	if ( bomb )
 		exit(1);
-	return(0);
+	return 0;
     }
     fsStatus = fsSysdependFileStatus(sTmpDir);
     if ( !(fsStatus.fMode & FILEDIRECTORY) ) {
 	if (errno)
-		VP0(( "%s: %s\n", sTmpDir, strerror(errno) ));
+		VP0("%s: %s\n", sTmpDir, strerror(errno) );
 	else
-		VP0(( "%s: not a directory %s\n", sTmpDir ));
+		VP0("%s: not a directory %s\n", sTmpDir );
 	if ( bomb )
 		exit(1);
-	return(0);
+	return 0;
     }
     strcpy( SsaDirectories[SiCurDirectory], sTmpDir );
     SiCurDirectory++;
-    return(1);
+    return 1;
 }
 
 
@@ -922,35 +660,36 @@ FILESTATUSt	fsStatus;
  *	list of directories in SvaDirectories.
  */
 FILE *
-fBasicsMyFopen( char *sFilename, char *sAttributes, BOOL bComplain )
+fBasicsMyFopen( char *sFilename, char *sAttributes, bool bComplain )
 {
 FILE		*fFile;
-int		i, iExistErr;
+int		i;
+bool            bExistErr=true;
 FILESTATUSt	fsStatus;
 STRING		sExpanded;
 int absolutePath;
 
-    VPTRACEENTER(( "fBasicsMyFopen" ));
-    VPTRACEMULTIPLEEXIT(( "fBasicsMyFopen" ));
+    VPTRACEENTER("fBasicsMyFopen" );
+    VPTRACEMULTIPLEEXIT("fBasicsMyFopen" );
     if ( strlen(sFilename) == 0 ) 
-	return(NULL);
+	return NULL;
 
     if ( strlen(sFilename) == 1 && sFilename[0] == '-' ) {
-	VP2(( "Reading from standard input.\n" ));
-	return(stdin);
+	VP2("Reading from standard input.\n" );
+	return stdin;
     }
 
     if ( iExpandDir( sExpanded, sFilename ) )
-	return(NULL);
+	return NULL;
     fsStatus = fsSysdependFileStatus(sExpanded);
 
     if ( fsStatus.fMode & FILEDIRECTORY ) {
-	VP0(( "%s is a directory\n", sExpanded ));
-	return(NULL);
+	VP0("%s is a directory\n", sExpanded );
+	return NULL;
     }
 
     #if (defined WIN32)
-    absolutePath = sExpanded[0] == 'C' && sExpanded[1] == ':' && sExpanded[2] == '\\';
+    absolutePath = !strncmp(sExpanded,"C:\\",3);
     #else
     absolutePath = sExpanded[0] == '/' || sExpanded[0] == '.';
     #endif
@@ -959,35 +698,37 @@ int absolutePath;
 	/* (this is where an sExpanded ~ dir would fall) */
         strcpy ( GsBasicsFullName, sExpanded );
         fFile = fopen( sExpanded, sAttributes );
-	if ( fFile == NULL  &&  bComplain ) {
-		VPFATALEXIT(( "Could not open file %s: %s\n", 
-						sExpanded, strerror(errno) ));
-	}
-	return(fFile);
+        goto DONE;
     }
-    sprintf ( GsBasicsFullName, "./%s", sExpanded );
-
-    fFile = fopen( sExpanded, sAttributes );
-    if ( fFile != NULL ) 
-	return(fFile);
-    iExistErr = 1;
+    int len = snprintf( GsBasicsFullName, sizeof(GsBasicsFullName), "%s/%s",
+            GDefaults.bTrackFiles ? SsCWD : ".", sExpanded );
+    if (len < (int)sizeof(GsBasicsFullName) ) {
+        fFile = fopen( sExpanded, sAttributes );
+        if ( fFile != NULL ) goto DONE;
+    }
     for ( i=0; i<SiCurDirectory; i++ ) {
 	strcpy( GsBasicsFullName, SsaDirectories[i] );
 	strcat( GsBasicsFullName, "/" );
 	strcat( GsBasicsFullName, sExpanded );
 	fFile = fopen( GsBasicsFullName, sAttributes );
-	if ( fFile != NULL ) 
-	    return(fFile);
+	if ( fFile != NULL ) break;
 	if ( errno != ENOENT ) {
-	    VP0(( "Opening %s: %s\n", GsBasicsFullName, strerror(errno) ));
-	    iExistErr = 0;
+	    VP0("Opening %s: %s\n", GsBasicsFullName, strerror(errno) );
+	    bExistErr = false;
 	}
     }
-    if ( bComplain ) {
-	VPFATALEXIT(( "Could not open file %s: %s\n", sExpanded,
-			( iExistErr ? "not found" : "system error" )  ));
+DONE:
+    if (!fFile && bComplain ) {
+	VPFATALEXIT("Could not open file %s: %s\n", sExpanded,
+			( bExistErr ? "not found" : "system error" )  );
     }
-    return(NULL);
+    if (GDefaults.bTrackFiles && fFile &&
+             sAttributes[0] == 'r' &&
+             GsAmberHome &&
+             strncmp(GsBasicsFullName,GsAmberHome,strlen(GsAmberHome))) {
+         VarArrayAdd(GvaFilesOpened,&GsBasicsFullName);
+    }
+    return fFile;
 }
 
 
@@ -1005,10 +746,10 @@ int absolutePath;
 
 
 typedef	struct	{
-	BOOL		bSinkUsed;
-	BOOL		bPrintPrefix;
+	bool		bSinkUsed;
+	bool		bPrintPrefix;
 	STRING		sPrefix;
-	VFUNCTION	fCallback;
+        void            (*fCallback)(char *sLine, GENP PData);
 	GENP		PData;
 } SINKINFOt;
 
@@ -1039,17 +780,18 @@ static int		iCurrentPrintSink = -1;
  *
  */
 int
-iCreatePrintSink( VFUNCTION fOutputCallback, char *sPrefix, GENP PData )
+iCreatePrintSink( PRINTSINKCALLBACK fOutputCallback,
+                  char *sPrefix, GENP PData )
 {
 int		i;
-BOOL		bFoundOne;
+bool		bFoundOne;
 
 	/* First check if there isn't a free sink */
 
-    bFoundOne = FALSE;
+    bFoundOne = false;
     for ( i=0; i<SiNumberOfSinks; i++ ) {
 	if ( !SsiPSinks[i].bSinkUsed ) {
-	    bFoundOne = TRUE;
+	    bFoundOne = true;
 	    break;
 	}
     }
@@ -1059,19 +801,18 @@ BOOL		bFoundOne;
     if ( !bFoundOne ) {
 	if ( SsiPSinks == NULL ) {
 	    i = 0;
-	    MALLOC( SsiPSinks, SINKINFOt*, sizeof(SINKINFOt) );
+	    SsiPSinks = (SINKINFOt*)MALLOC(sizeof(SINKINFOt) );
 	    SiNumberOfSinks = 1;
 	} else {
 	    i = SiNumberOfSinks;
-	    REALLOC( SsiPSinks, SINKINFOt*, SsiPSinks,
-				sizeof(SINKINFOt)*(SiNumberOfSinks+1) );
+	    SsiPSinks = (SINKINFOt*)REALLOC(SsiPSinks, sizeof(SINKINFOt)*(SiNumberOfSinks+1) );
 	    SiNumberOfSinks++;
 	    /*
 	     *  realloc can mean that globals pointing to the
 	     *	current print sink now point to freed memory
 	     */
 	    if (iCurrentPrintSink == -1)
-		DFATAL(("iCurrentPrintSink == -1\n"));
+		DFATAL("iCurrentPrintSink == -1\n");
 	    GcPPrefix = SsiPSinks[iCurrentPrintSink].sPrefix;
 	    GbPrintPrefix = SsiPSinks[iCurrentPrintSink].bPrintPrefix;
 	    GfPrintStringCallback = SsiPSinks[iCurrentPrintSink].fCallback;
@@ -1081,14 +822,14 @@ BOOL		bFoundOne;
 
 		/* Define the information */
 
-    SsiPSinks[i].bSinkUsed = TRUE;
-    SsiPSinks[i].bPrintPrefix = TRUE;
+    SsiPSinks[i].bSinkUsed = true;
+    SsiPSinks[i].bPrintPrefix = true;
     SsiPSinks[i].fCallback = fOutputCallback;
     strcpy( SsiPSinks[i].sPrefix, sPrefix );
     SsiPSinks[i].PData = PData;
-    MESSAGE(( "Created print sink: %d\n", i ));
+    MESSAGE("Created print sink: %d\n", i );
 
-    return(i);
+    return i;
 }
 
 
@@ -1109,11 +850,11 @@ zDefineCurrentPrintSink( int iHandle )
     iCurrentPrintSink = iHandle;
 
     if ( iHandle >= SiNumberOfSinks || iHandle < 0 ) {
-	DFATAL(( "Illegal print sink handle: %d, must be in [0..%d]\n",
-			iHandle, SiNumberOfSinks-1 ));
+	DFATAL("Invalid print sink handle: %d, must be in [0..%d]\n",
+			iHandle, SiNumberOfSinks-1 );
     }
 
-    MESSAGE(( "Selecting print sink: %d\n", iHandle ));
+    MESSAGE("Selecting print sink: %d\n", iHandle );
 
     if ( SsiPSinks[iHandle].bSinkUsed ) {
 	GcPPrefix = SsiPSinks[iHandle].sPrefix;
@@ -1121,7 +862,7 @@ zDefineCurrentPrintSink( int iHandle )
 	GfPrintStringCallback = SsiPSinks[iHandle].fCallback;
 	GPData = SsiPSinks[iHandle].PData;
     } else {
-	DFATAL(( "Unused print sink: %d\n", iHandle ));
+	DFATAL("Unused print sink: %d\n", iHandle );
     }
 }
 
@@ -1137,16 +878,16 @@ void
 DestroyPrintSink( int iHandle )
 {
     if ( iHandle >= SiNumberOfSinks || iHandle < 0 ) {
-	DFATAL(( "Illegal print sink handle: %d, must be in [0..%d]\n",
-			iHandle, SiNumberOfSinks-1 ));
+	DFATAL("Invalid print sink handle: %d, must be in [0..%d]\n",
+			iHandle, SiNumberOfSinks-1 );
     }
 
-    MESSAGE(( "Destroying print sink: %d\n", iHandle ));
+    MESSAGE("Destroying print sink: %d\n", iHandle );
 
     if ( SsiPSinks[iHandle].bSinkUsed ) {
-	SsiPSinks[iHandle].bSinkUsed = FALSE;
+	SsiPSinks[iHandle].bSinkUsed = false;
     } else {
-	DFATAL(( "Unused print sink: %d\n", iHandle ));
+	DFATAL("Unused print sink: %d\n", iHandle );
     }
 }
 
@@ -1162,7 +903,7 @@ void
 PushCurrentPrintSink( int iSink )
 {
     if ( SiNextSink >= MAX_SINK_STACK ) {
-	DFATAL(( "Exhausted Print Sink Stack\n" ));
+	DFATAL("Exhausted Print Sink Stack\n" );
     }
     SiaSinkStack[SiNextSink] = iSink;
     SiNextSink++;
@@ -1177,10 +918,10 @@ PushCurrentPrintSink( int iSink )
  *	Pop the top print sink from the stack.
  */
 void
-PopCurrentPrintSink()
+PopCurrentPrintSink(void)
 {
 	if ( SiNextSink <= 0 ) {
-		DFATAL(( "Underflow in Print Sink Stack\n" ));
+		DFATAL("Underflow in Print Sink Stack\n" );
 	}
 	SiNextSink--;
 	if ( SiNextSink == 0 ) {
@@ -1214,7 +955,7 @@ FILE	*GfLog = NULL;
 int     GiTraceIndentationLevel = 0;
 int     GiVerbosityLevel = 0;
 int     GiVerbosity;                    /* This changes for every P# */
-BOOL	GbPrintPrefix = TRUE;
+bool	GbPrintPrefix = true;
 char	*GcPPrefix = NULL;
 
 
@@ -1232,89 +973,95 @@ myPuts( char *sLine, GENP PData )
     printf( "%s", sLine );
 }
 
-void	(*GfPrintStringCallback)() = myPuts;
+void	(*GfPrintStringCallback)(char *sLine, GENP PData) = myPuts;
 
-
-#define	MAXCHARSPERPRINTF	5000		/* 5000 characters max */
-static	char	SsTempBuffer[MAXCHARSPERPRINTF];
 
 /*
- *	myPrintString
+ *  myPrintString
  *
- *	Author:	Christian Schafmeister (1991)
+ *  Author: Christian Schafmeister (1991) — updated (2025)
  *
- *	Print the string to the appropriate devices.
- *	Break up the line at \n characters.
- *	Prefix the string with GcPPrefix if the last character
- *	printed was a \n.
+ *  Print cPString to appropriate devices.
+ *  Breaks on \n characters; prefixes lines with GcPPrefix when enabled.
+ *  iVerbosity replaces the former GiVerbosity global.
  */
-int itest=0;
-void	
-myPrintString( char *cPString )
+void
+myPrintString(const char *cPString, int iVerbosity)
 {
-char	*cPStart, *cPStop, *cPPrint;
-BOOL	bPrintPrefix;
+    const char  *cPStart, *cPStop;
+    char         sTempBuf[MAXCHARSPERPRINTF];
+    char        *cPPrint;
+    bool         bPrintPrefix;
+    size_t       len;
 
     cPStart = cPString;
     cPStop  = cPString;
 
-    while ( *cPStop ) {
+    while (*cPStop) {
+        /* Advance cPStop to next \n or end of string */
+        while (*cPStop && *cPStop != '\n')
+            cPStop++;
 
-			/* Seperate out the \n, \0 terminated pieces */
-			/* and print them possibly prefixed with GcPPrefix */
-	/*
-	 *  set cPStop to next newline or end of string
-	 */
-	while ( *cPStop ) {
-	    if ( *cPStop == '\n' ) break;
-	    cPStop++;
-	}
+        if (*cPStop == '\n') {
+            /* Copy segment including the \n, null-terminate */
+            len = (size_t)(cPStop - cPStart) + 1;   /* include \n */
+            if (len >= sizeof(sTempBuf))
+                len = sizeof(sTempBuf) - 1;          /* truncate safely */
+            memcpy(sTempBuf, cPStart, len);
+            sTempBuf[len] = '\0';
+            cPPrint      = sTempBuf;
+            bPrintPrefix = true;
+            cPStart      = ++cPStop;                 /* next segment */
+        } else {
+            /* End of string — print remainder as-is (no copy needed) */
+            cPPrint      = (char *)cPStart;          /* cast: read-only use */
+            bPrintPrefix = false;
+        }
 
-	if ( *cPStop == '\n' ) {
-	    /*
-	     *  will print this line: copy into buffer to null-terminate
-	     */
-	    strncpy( SsTempBuffer, cPStart, (cPStop-cPStart)+1 );
-	    SsTempBuffer[(cPStop-cPStart)+1] = '\0';
-	    cPPrint = SsTempBuffer;
-	    bPrintPrefix = TRUE;
-	    /*
-	     *  prepare for next line
-	     */
-	    cPStart = ++cPStop;
-	} else {
-	    /*
-	     *  end of string: print as-is
-	     */
-	    cPPrint = cPStart;
-	    bPrintPrefix = FALSE;
-	}
+        /* Emit prefix if required */
+        if (GbPrintPrefix && GcPPrefix != NULL) {
+            if (GfPrintStringCallback == NULL) {
+                DFATAL("Invalid print string callback!");
+            }
+            if (GiVerbosityLevel >= iVerbosity)
+                GfPrintStringCallback(GcPPrefix, GPData);
+            if (GfLog != NULL && iVerbosity >= 0)
+                fputs(GcPPrefix, GfLog);
+        }
 
-	if ( GbPrintPrefix  &&  GcPPrefix != NULL ) {
+        GbPrintPrefix = bPrintPrefix;
 
-	    if ( GfPrintStringCallback == NULL ) {
-		DFATAL(( "Illegal print string callback!" ));
-	    }
-	    if ( GiVerbosityLevel >= GiVerbosity ) {
-		GfPrintStringCallback( GcPPrefix, GPData );
-	    }
-	    if ( GfLog != NULL  &&  GiVerbosity >= 0 ) {
-		fputs( GcPPrefix, GfLog );
-	    }
-	}
-	GbPrintPrefix = bPrintPrefix;
-	if ( GiVerbosityLevel >= GiVerbosity ) {
-	    GfPrintStringCallback( cPPrint, GPData );
-	}
-	if ( (GfLog != NULL) && ( GiVerbosity >= 0 ) ) {
-	    fputs( cPPrint, GfLog );
-	}
+        if (GiVerbosityLevel >= iVerbosity)
+            GfPrintStringCallback(cPPrint, GPData);
+
+        if (GfLog != NULL && iVerbosity >= 0)
+            fputs(cPPrint, GfLog);
     }
 }
 
+double
+dUniformRandom( void )
+{
+#ifdef _XOPEN_SOURCE
+    return drand48();
+#else
+    return (double)rand()/(double)RAND_MAX;
+#endif
+}
 
+int
+iUniformRandom( int iRange )
+{
+    if ( iRange <= 0 ) {
+        DFATAL("iRandom() called with non-positive range: %d\n", iRange);
+    }
+    return (int)( dUniformRandom() * (double)iRange );
+}
 
-
+#if _POSIX_C_SOURCE >= 199309L
+static struct timespec StsElapsedStart;
+#endif
+static clock_t SctCPUStart;
 /*
  *	BasicsInitialize
  *
@@ -1323,37 +1070,14 @@ BOOL	bPrintPrefix;
  *	Initialize basic routines.
  */
 void	
-BasicsInitialize()
+BasicsInitialize(void)
 {
-	int i;
+#if _POSIX_C_SOURCE >= 199309L
+        clock_gettime(CLOCK_MONOTONIC, &StsElapsedStart);
+#endif
+        SctCPUStart=clock();
 	(void)zMatrixInit();
-
-/*   initialize some of the defaults   */
-
-	GDefaults.pdbwritecharges = 0;
-	GDefaults.dGridSpace = 1.0;
-	GDefaults.dShellExtent = 4.0;
-	GDefaults.dDipoleDampFactor = 0.0;
-	GDefaults.dSceeScaleFactor = 1.2;
-	GDefaults.dScnbScaleFactor = 2.0;
-#define DIEL_R2		1
-	GDefaults.iDielectricFlag = DIEL_R2;
-	GDefaults.iGBparm = 2;
-	GDefaults.iOldPrmtopFormat = 0;
-	GDefaults.iGibbs = 0;
-	GDefaults.iCharmm = 0;
-	GDefaults.iResidueImpropers = 0;
-	GDefaults.iDeleteExtraPointAngles = 1;
-	GDefaults.bPdbHybrid36 = TRUE;
-	GDefaults.bPdbKeepChainId = FALSE;
-	GDefaults.iPdbReadBioMT = 0;
-	GDefaults.iFlexibleWater = 0;
-	GDefaults.iCMAP = 0;
-	GDefaults.iIPOL = 0;
-	GDefaults.iIPOLset = 0;
-	GDefaults.nocenter = 0;
-  GDefaults.reorder_residues = 1;
-
+        InitializeDefaults();
 /*
     signal( SIGSEGV, zBasicsTrapSEGV );
     signal( SIGBUS, zBasicsTrapBUS );
@@ -1361,12 +1085,42 @@ BasicsInitialize()
 #ifdef	DEBUG
     MessageInitialize();
 #endif
-
-#ifdef DEBUG
-    ALWAYS(( "Memory testing on = %s\n", sBOOL(bTEST_MEMORY_ON()) ));
-#endif
-
+    GvaFilesOpened = vaVarArrayCreate(sizeof(STRING));
+    GsAmberHome = getenv("AMBERHOME");
+    getcwd(SsCWD,sizeof(SsCWD));
 } 
+
+void	
+BasicsFinalize(void)
+{
+    if (iVerbosity()>1 && GDefaults.bTrackFiles) {
+        VP0("Files accessed outside of $AMBERHOME:\n");
+        for (int i=0;i<iVarArrayElementCount(GvaFilesOpened);i++) {
+            char *s = *PVAI(GvaFilesOpened, STRING, i);
+            VP0("FILE:%s\n",s);
+        }
+    }
+    VarArrayDestroy(&GvaFilesOpened);
+    if (iVerbosity()>0) PrintMemoryStats();
+    if (!GDefaults.bTiming) return;
+    clock_t ctCPUEnd = clock();
+    double dCPU = ((double) (ctCPUEnd - SctCPUStart)) / (double)CLOCKS_PER_SEC;
+    int cpu_m   = (int)(dCPU / 60.0);
+    double cpu_s = fmod(dCPU, 60.0);
+#if _POSIX_C_SOURCE >= 199309L
+    struct timespec tsElapsedEnd;
+    clock_gettime(CLOCK_MONOTONIC, &tsElapsedEnd);
+    double dt = (double)(tsElapsedEnd.tv_sec - StsElapsedStart.tv_sec)
+              + (double)(tsElapsedEnd.tv_nsec - StsElapsedStart.tv_nsec) / 1e9;
+    int elapsed_m   = (int)(dt / 60.0);
+    double elapsed_s = fmod(dt, 60.0);
+    VP0("Elapsed time: %d:%05.2fs   CPU time: %d:%05.2fs\n",
+           elapsed_m, elapsed_s, cpu_m, cpu_s);
+#else
+    VP0("CPU time: %d:%05.2fs\n", cpu_m, cpu_s);
+#endif
+}
+
 
 /*
  *	BasicsKlassMisMatchPanic

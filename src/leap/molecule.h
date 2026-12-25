@@ -2,22 +2,6 @@
  *      File: molecule.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -56,13 +40,32 @@
 */
 
 
-typedef struct  {
+typedef struct MOLECULESTRUCT {
 	CONTAINERt      cHeader;
 } MOLECULEt;
 
 typedef MOLECULEt	*MOLECULE;
 
 
+
+#ifdef DEBUG
+static inline CONTAINER container_from_molecule(MOLECULE m, const char *f ,int l) { return m ? &(m->cHeader) : NULL; }
+static inline OBJEKT objekt_from_molecule(MOLECULE m) { return m ? &(m->cHeader.oHeader) : NULL; }
+static inline MOLECULE molecule_from_objekt(OBJEKT o)
+  { assert ( iObjectType(o) == MOLECULEid ); return (MOLECULE)o; }
+static inline MOLECULE molecule_from_container(CONTAINER c)
+  { assert ( iObjectType(c ? &(c->oHeader) : NULL) == MOLECULEid ); return (MOLECULE)c; }
+static inline MOLECULE molecule_from_genp(void *p)
+  { assert ( iObjectType((OBJEKT)p) == MOLECULEid ); return (MOLECULE)p; }
+static inline MOLECULE molecule_from_molecule(MOLECULE m) { return m; }
+#define MOLECULE_from(x) _Generic((x), \
+    OBJEKT: molecule_from_objekt, \
+    CONTAINER: molecule_from_container, \
+    MOLECULE: molecule_from_molecule \
+)(x)
+#else
+#define MOLECULE_from(x) ((MOLECULE)(x))
+#endif
 
 
 
@@ -80,7 +83,7 @@ typedef MOLECULEt	*MOLECULE;
 
 /*      Define Create, Destroy, Describe methods */
 
-extern MOLECULE		mMoleculeCreate();
+extern MOLECULE		mMoleculeCreate(void);
 extern void		MoleculeDelete(MOLECULE *mPMolecule);
 extern void		MoleculeDescribe(MOLECULE mMolecule);
 extern void             MoleculeDestroy(MOLECULE *mPMolecule);

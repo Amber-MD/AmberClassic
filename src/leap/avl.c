@@ -8,8 +8,10 @@
 #include "avl.h"
 
 #include <stdlib.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdint.h>
 #include <string.h>
 #include <limits.h>
 
@@ -35,8 +37,8 @@ typedef char	way3; /* -1, 0, 1 */
 
 typedef struct _node {
 	struct _node 	*ptr[2]; /* left, right */
-	way3 		balance, trace;
-	rectype 	data;
+	way3 		balance, trace; /* trace flags where left off, for prev/next */
+	IX_REC 	        data;
 } node;
 
 #define stepway(n,x) (((n)->ptr)[way3ix(x)])
@@ -57,7 +59,7 @@ typedef struct _node {
 
 static int ix_keylength,ix_dupkeys; /* set from IX_DESC */
 static int rec_keylength;           /* set from actual key */
-static int node_overhead=sizeof(node)-DEFAULTKEYLEN;
+static const int node_overhead=sizeof(node)-IX_DEFAULTKEYLEN;
 
 /******************************************************************************
 								WAY3
@@ -93,17 +95,17 @@ freenode(node *n)
 
 
 static int
-compkey(rectype *r1, rectype *r2)
+compkey(IX_REC *r1, IX_REC *r2)
 {
 	int n= ix_keylength ?
        		memcmp(r1->key,r2->key,ix_keylength) :
        		strcmp(r1->key,r2->key);
 	if (n || !ix_dupkeys) return n;
-	return memcmp(&(r1->recptr),&(r2->recptr),sizeof(RECPOS));
+	return memcmp(&(r1->recptr),&(r2->recptr),sizeof(IX_RECPOS));
 }
 
 static void
-copydata(rectype *r1, rectype *r2)
+copydata(IX_REC *r1, IX_REC *r2)
 {
 	r1->recptr = r2->recptr;
 	r1->count = r2->count;
@@ -114,7 +116,7 @@ copydata(rectype *r1, rectype *r2)
 }
 
 static void
-duprec(rectype *r)
+duprec(IX_REC *r)
 {
 	if (r->count++==UINT_MAX) {
 		fprintf(stderr,"avltrees: repeat count exceeded\n");
@@ -123,7 +125,7 @@ duprec(rectype *r)
 }
 
 static node *
-allocnode()
+allocnode(void)
 {
 	int size=(ix_keylength ? ix_keylength : rec_keylength);
 	node *n=(node *)malloc(size+node_overhead);
@@ -159,8 +161,6 @@ way3ix(way3 x) /* assume x!=0 */
 								TREE
  ******************************************************************************/
 
-typedef int bool;
-
 static node **t;
 static node *r,*s;
 static way3 wayhand;
@@ -191,8 +191,8 @@ else
 	return g;
 }
 
-static rectype *
-avltree_search(node **tt, rectype *key, unsigned short searchflags)
+static IX_REC *
+avltree_search(node **tt, IX_REC *key, unsigned short searchflags)
 {
 	way3 aa;
 	node *p,*q,*pp;
@@ -252,8 +252,8 @@ avltree_last(node **tt)
    	}
 }
 
-static rectype *
-avltree_insert(node **tt, rectype *key)
+static IX_REC *
+avltree_insert(node **tt, IX_REC *key)
 {
 	way3 aa,b;
 	node *p,*q,*pp;
@@ -290,8 +290,8 @@ avltree_insert(node **tt, rectype *key)
 	return &(q->data);
 }
 
-static rectype *
-avltree_delete(node **tt, rectype *key, unsigned short searchflags)
+static IX_REC *
+avltree_delete(node **tt, IX_REC *key, unsigned short searchflags)
 {
 	way3 aa,aaa,b,bb;
 	node *p,*q,*pp,*p1;
@@ -376,6 +376,7 @@ avltree_clear(node **tt)
 						'PLUS' interface style
  ******************************************************************************/
 
+// This should return IX_FAIL, not print to stderr and exit()
 int
 create_index(IX_DESC *pix, int dup, int keylength)
 {
@@ -406,14 +407,20 @@ destroy_index(IX_DESC *pix)
 }
 
 int
-find_key(IX_REC *pe, IX_DESC *pix)
+find_key(IX_REC *pe, IX_DESC *pix, int direction)
 {
-	rectype *ptr;
+	IX_REC *ptr;
 
 	ix_keylength=pix->keylength; ix_dupkeys=pix->dup_keys;
-	memset((void *)&(pe->recptr), 0, sizeof(RECPOS));
-	ptr=avltree_search((node **)&(pix->root),pe,
-			SRF_FINDEQUAL|SRF_SETMARK|SRF_FINDGREAT);
+        int flags = SRF_FINDEQUAL|SRF_SETMARK;
+        if (direction<0) {
+            flags |= SRF_FINDLESS;
+            pe->recptr = (void *)(uintptr_t)UINTPTR_MAX;
+        } else if (direction>0) {
+            flags |= SRF_FINDGREAT;
+            pe->recptr = NULL;
+        }
+	ptr=avltree_search((node **)&(pix->root),pe,flags);
 	if (ptr == NULL) return IX_FAIL;
 	pe->recptr=ptr->recptr;
 	pe->count = ptr->count;
@@ -421,16 +428,31 @@ find_key(IX_REC *pe, IX_DESC *pix)
 }
 
 int
-locate_key(IX_REC *pe, IX_DESC *pix)
+locate_key(IX_REC *pe, IX_DESC *pix, int direction)
 {
-	rectype *ptr; int ret;
+	IX_REC *ptr; int ret;
 	ix_keylength=pix->keylength; ix_dupkeys=pix->dup_keys;
-	memset((void *)&(pe->recptr),0,sizeof(RECPOS));
-	ptr=avltree_search((node **)&(pix->root),pe,
-			SRF_FINDEQUAL|SRF_SETMARK|SRF_FINDGREAT);
-	if (ptr==NULL) return EOIX;
+        int flags = SRF_FINDEQUAL|SRF_SETMARK;
+        if (direction<0) {
+            flags |= SRF_FINDLESS;
+            pe->recptr = (void *)(uintptr_t)UINTPTR_MAX;
+        } else if (direction>0) {
+            flags |= SRF_FINDGREAT;
+            pe->recptr = NULL;
+        }
+	ptr=avltree_search((node **)&(pix->root),pe,flags);
+	if (ptr==NULL) return IX_END;
 	ret= compkey(pe,ptr) ? IX_FAIL : IX_OK;
 	copydata(pe,ptr); return ret;
+}
+
+int
+has_key(IX_REC *pe, IX_DESC *pix)
+{
+    ix_keylength = pix->keylength;
+    ix_dupkeys   = pix->dup_keys;
+    return avltree_search((node **)&(pix->root), pe, SRF_FINDEQUAL) != NULL
+        ? IX_OK : IX_FAIL;
 }
 
 int
@@ -447,7 +469,7 @@ add_key(IX_REC *pe, IX_DESC *pix)
 int
 delete_key(IX_REC *pe, IX_DESC *pix)
 {
-	rectype *ptr;
+	IX_REC *ptr;
 
 	ix_keylength=pix->keylength; ix_dupkeys=pix->dup_keys;
 	ptr=avltree_search((node **)&(pix->root),pe,SRF_FINDEQUAL|SRF_SETMARK);
@@ -474,33 +496,22 @@ last_key(IX_DESC *pix)
 int
 next_key(IX_REC *pe, IX_DESC *pix)
 {
-	rectype *ptr;
+	IX_REC *ptr;
 	ix_keylength=pix->keylength; ix_dupkeys=pix->dup_keys;
 	if ((ptr=avltree_search((node **)&(pix->root),pe, /* pe not used */
                        SRF_FROMMARK|SRF_SETMARK|SRF_FINDGREAT))==NULL)
-	   	return EOIX;
+	   	return IX_END;
 	copydata(pe,ptr); return IX_OK;
 }
 
 int
 prev_key(IX_REC *pe, IX_DESC *pix)
 {
-	rectype *ptr;
+	IX_REC *ptr;
 	ix_keylength=pix->keylength; ix_dupkeys=pix->dup_keys;
 	if ((ptr=avltree_search((node **)&(pix->root),pe, /* pe not used */
                        SRF_FROMMARK|SRF_SETMARK|SRF_FINDLESS))==NULL)
-	   	return EOIX;
+	   	return IX_END;
 	copydata(pe,ptr); return IX_OK;
 }
 
-int
-find_exact(IX_REC *pe, IX_DESC *pix)
-{
-	rectype *ptr;
-	ix_keylength=pix->keylength; ix_dupkeys=pix->dup_keys;
-	ptr=avltree_search((node **)&(pix->root),pe,
-                  SRF_FINDEQUAL|SRF_FINDGREAT|SRF_SETMARK);
-	if (ptr==NULL) return IX_FAIL;
-	if (!ix_dupkeys && pe->recptr!=ptr->recptr) return IX_FAIL;
-	return IX_OK;
-}

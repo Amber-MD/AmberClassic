@@ -5,22 +5,6 @@
  *      File:   threed.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -234,10 +218,10 @@ int      XiR, XiC, XiI;\
 
                      /* Print a graphics matrix */
 #define  GMatrixPrint( m ) {\
-MESSAGE(( "%10.6f, %10.6f, %10.6f,%10.6f\n",m[0][0],m[1][0],m[2][0],m[3][0]));\
-MESSAGE(( "%10.6f, %10.6f, %10.6f, %10.6f\n",m[0][1],m[1][1],m[2][1],m[3][1]));\
-MESSAGE(( "%10.6f, %10.6f, %10.6f, %10.6f\n",m[0][2],m[1][2],m[2][2],m[3][2]));\
-MESSAGE(( "%10.6f, %10.6f, %10.6f, %10.6f\n",m[0][3],m[1][3],m[2][3],m[3][3]));}
+MESSAGE( "%10.6f, %10.6f, %10.6f,%10.6f\n",m[0][0],m[1][0],m[2][0],m[3][0]);\
+MESSAGE( "%10.6f, %10.6f, %10.6f, %10.6f\n",m[0][1],m[1][1],m[2][1],m[3][1]);\
+MESSAGE( "%10.6f, %10.6f, %10.6f, %10.6f\n",m[0][2],m[1][2],m[2][2],m[3][2]);\
+MESSAGE( "%10.6f, %10.6f, %10.6f, %10.6f\n",m[0][3],m[1][3],m[2][3],m[3][3]);}
 
 
 

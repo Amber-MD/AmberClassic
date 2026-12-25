@@ -2,22 +2,6 @@
  *      File:   octree.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *
  *  octree.c by Bill Ross
  *
@@ -70,7 +54,7 @@ float	fVolume;
 int	*PiDensities;
 double	*PdHalfEdges, *PdHalfDiagonals;
 
-int	iDistanceCharge;
+bool    bDistanceCharge;
 int	iChargeAtoms;
 double	dCutRadius;
 float	*PfCharges;
@@ -88,39 +72,6 @@ ATOM	aClosestAtom;
 double	dClosestDistance;
 
 FILE	*fChargeFile;
-
-double
-dDistanceSq( VECTOR *Pv1, VECTOR *Pv2 )
-{
-double  x, y, z;
-        x = Pv1->dX - Pv2->dX;
-        x = x * x;
- 
-        y = Pv1->dY - Pv2->dY;
-        y = y * y;
- 
-        z = Pv1->dZ - Pv2->dZ;
-        z = z * z;
- 
-        return(x + y + z);
-}
-
-double
-dDistance( VECTOR *Pv1, VECTOR *Pv2 )
-{
-double  x, y, z;
-
-        x = Pv1->dX - Pv2->dX;
-        x = x * x;
- 
-        y = Pv1->dY - Pv2->dY;
-        y = y * y;
- 
-        z = Pv1->dZ - Pv2->dZ;
-        z = z * z;
- 
-        return(sqrt(x + y + z));
-}
 
 static void
 dumpNode( OCTNODEt *PonNode )
@@ -175,7 +126,7 @@ double		dHalfEdge = PdHalfEdges[iDepth-1];
 	 *  Make nodes & set simple stuff by initializing 1st node
 	 *	and copying it.
 	 */
-	MALLOC( PonChildren, OCTNODEt *, 8 * sizeof(OCTNODEt) );
+	PonChildren=(OCTNODEt *) MALLOC( 8 * sizeof(OCTNODEt) );
 	memset(PonChildren, 0, sizeof(OCTNODEt));
 	PonChildren->iStatus = iStatus;
 	PonChildren->iDepth = iDepth;
@@ -216,7 +167,7 @@ double		dHalfEdge = PdHalfEdges[iDepth-1];
 	PonChildren[7].vCorner = PonChildren[6].vCorner;
 	PonChildren[7].vCorner.dZ += dHalfEdge;		/*  0 + X + Y + Z  */
 
-	return( PonChildren );
+	return  PonChildren ;
 }
 
 static int
@@ -235,7 +186,7 @@ ATOM	*PaAtom;
 	PaAtom = PaAtomList;
 	for (i=0; i<iAtoms; i++, PaAtom++) {
 		double	d;
-		d = dDistance( &PonNode->vCorner, &vAtomPosition( *PaAtom ) );
+		d = dVectorDistance( &PonNode->vCorner, &vAtomPosition( *PaAtom ) );
 		if ( d < dShellRadius )
 			PonNode->iStatus = OCT_INCLUDED;
 		if ( d < dAtomTemp( *PaAtom ) ) {
@@ -252,7 +203,7 @@ ATOM	*PaAtom;
 	else
 		outside[oct->depth]++;
 #endif
-	return(PonNode->iStatus);
+	return PonNode->iStatus;
 }
 
 /*
@@ -335,7 +286,7 @@ OCTNODEt	*PonChildren;
 	 *	is necessarily <= size of parent's.
 	 */
 
-	MALLOC( PaNewAtoms, ATOM *, iAtoms * sizeof(ATOM) );
+	PaNewAtoms =( ATOM *)MALLOC( iAtoms * sizeof(ATOM) );
 	memset( PaNewAtoms, 0, iAtoms * sizeof(ATOM) );
 	PonNode->PaAtomList = PaNewAtoms;
 	iNewAtoms = 0;
@@ -352,7 +303,7 @@ OCTNODEt	*PonChildren;
 	PaAtom = PaAtomList;
 	for (i=0; i<iAtoms; i++, PaAtom++) {
 
-		d = dDistance( &vCenter, &vAtomPosition( *PaAtom ) );
+		d = dVectorDistance( &vCenter, &vAtomPosition( *PaAtom ) );
 
 		/*
 		 *  Consider inner radius first, since complete
@@ -376,7 +327,7 @@ OCTNODEt	*PonChildren;
 			FREE( PaNewAtoms );
 			PonNode->PaAtomList = NULL;
 			PonNode->iStatus = OCT_EXCLUDED;
-			return(OCT_EXCLUDED);
+			return OCT_EXCLUDED;
 		} 
 
 		/*
@@ -426,7 +377,7 @@ OCTNODEt	*PonChildren;
 #endif
 			PonNode->iStatus = OCT_INCLUDED;
 			PonNode->iAtoms = iNewAtoms;
-			return(OCT_INCLUDED);
+			return OCT_INCLUDED;
 		} 
 		if ( !iPartialOut ) {
 			/*
@@ -443,7 +394,7 @@ OCTNODEt	*PonChildren;
 			PonNode->iStatus = OCT_EXCLUDED;
 			FREE( PaNewAtoms );
 			PonNode->PaAtomList = NULL;
-			return(OCT_EXCLUDED);
+			return OCT_EXCLUDED;
 		}
 	}
 	PonNode->iAtoms = iNewAtoms;
@@ -474,7 +425,7 @@ OCTNODEt	*PonChildren;
 		    case OCT_PARTIAL:
 			break;
 		    default: 
-			assert( (VP0(( "bad type\n" )), 0) );
+			assert( (VP0( "bad type\n" ), 0) );
 		}
 	}
 
@@ -493,7 +444,7 @@ OCTNODEt	*PonChildren;
 		multex[oct->depth]++;
 #endif
 		DestroyOctant( PonNode, OCT_EXCLUDED );
-		return( OCT_EXCLUDED );
+		return  OCT_EXCLUDED ;
 	} 
 	if ( iIncluded == 8 ) {
 
@@ -516,7 +467,7 @@ OCTNODEt	*PonChildren;
 		FREE( PonChildren );
 		PonNode->PonChildren = NULL;
 		PonNode->iStatus = OCT_INCLUDED;
-		return(OCT_INCLUDED);
+		return OCT_INCLUDED;
 	}
 
 	/*
@@ -525,142 +476,12 @@ OCTNODEt	*PonChildren;
 	fVolume += iIncluded * dHalfEdge * dHalfEdge * dHalfEdge;
 	iTreeGridPoints += iIncluded * PiDensities[PonNode->iDepth+1]; 
 	PonNode->iStatus = OCT_PARTIAL;
-	return(OCT_PARTIAL);
+	return OCT_PARTIAL;
 }
 
-/*
- *  For an interior octant, the point is to keep atom lists at
- *	the bottom nodes of the tree.
- */
-static int
-iBuildInteriorOctant( OCTNODEt *PonNode, int iAtoms, ATOM *PaAtomList )
-{
-int		i, iIncluded, iExcluded; 
-ATOM		*PaAtom;
-ATOM		*PaNewAtoms;
-int		iNewAtoms;
-double		d, dCenterRadiusSq, dHalfEdge;
-VECTOR		vCenter;
-OCTNODEt	*PonChildren;
-
-
-#ifdef OCTDEBUG
-		depth[PonNode->iDepth]++;
-#endif
-
-	/*
-	 *  Evaluate whole box with respect to atoms by considering
-	 *	overlaps with single atoms' inner and outer radii.
-	 *	Use center of box + half length of diagonal for test.
-	 */
-
-	dHalfEdge = PdHalfEdges[PonNode->iDepth];
-	vCenter = PonNode->vCorner;
-	vCenter.dX += dHalfEdge;
-	vCenter.dY += dHalfEdge;
-	vCenter.dZ += dHalfEdge;
-	dCenterRadiusSq = PdHalfDiagonals[PonNode->iDepth];
-	dCenterRadiusSq += 3; /* TODO - arbitrary.. */
-	/* dCenterRadiusSq *= dCenterRadiusSq; */
-
-	/*
-	 *  Get memory for list of atoms inside sphere enclosing this cube, which 
-	 *	must be <= size of parent's.
-	 */
-	MALLOC( PaNewAtoms, ATOM *, iAtoms * sizeof(ATOM) );
-	memset( PaNewAtoms, 0, iAtoms * sizeof(ATOM) );
-	PonNode->PaAtomList = PaNewAtoms;
-#ifdef DBG2
-	fprintf(stderr, "@@@ inode 0x%x atoms 0x%x\n", PonNode, PonNode->PaAtomList);
-#endif
-	iNewAtoms = 0;
-
-	/*
-	 *  Consider all parent's atoms in relation to this box.
-	 */
-	iIncluded = 0;
-	PaAtom = PaAtomList;
-	for (i=0; i<iAtoms; i++, PaAtom++) {
-		d = dDistance( &vCenter, &vAtomPosition( *PaAtom ) );
-		if ( d < dCenterRadiusSq ) {
-			/* 
-			 *  It's w/in larger sphere
-			 */
-			PaNewAtoms[iNewAtoms++] = *PaAtom;
-		}
-	}
-	if (!iNewAtoms) {
-		/*
-		 *  No atoms w/in box-enclosing sphere
-		 */
-#ifdef OCTDEBUG
-		outside[oct->depth]++;
-		depth[oct->depth]++;
-#endif
-		FREE( PonNode->PaAtomList );
-		PonNode->PaAtomList = NULL;
-		PonNode->iStatus = OCT_EXCLUDED;
-		return(OCT_EXCLUDED);
-	}
-
-	PonNode->iAtoms = iNewAtoms;
-
-	/*
-	 *  End recursion if the limit of resolution (octree max depth)
-	 *	has been reached or if the density is adequate for 
-	 *	linear search.
-	 */
-	if ( PonNode->iDepth == iMaxDepth || ( iNewAtoms && iNewAtoms < 10 )) {
-		iTreeGridPoints += PiDensities[PonNode->iDepth]; 
-		return(OCT_INCLUDED);
-	}
-
-	/*
-	 *  Create sub-boxes for recursion.
-	 */
-	PonChildren = PonMakeChildren( &PonNode->vCorner, 
-					PonNode->iDepth + 1, OCT_UNKNOWN );
-	PonNode->PonChildren = PonChildren;
-
-	/*
-	 *  recurse on sub-boxes
-	 */
-	iIncluded = 0;
-	iExcluded = 0;
-	for (i=0; i<8; i++) {
-		switch (iBuildInteriorOctant( &PonChildren[i], 
-					  iNewAtoms, PaNewAtoms ) ) {
-		  case OCT_INCLUDED:
-			iIncluded++;	/* for debug tracking */
-			break;
-		  case OCT_EXCLUDED:
-			iExcluded++;
-			break;
-		  default: 
-			assert( (VP0(( "bad type\n" )), 0) );
-		}
-	}
-
-	/*
-	 *  
-	 */
-	if ( iExcluded == 8 ) {
-		FREE( PonNode->PonChildren );
-		PonNode->PonChildren = NULL;
-	} else {
-		FREE( PonNode->PaAtomList );
-#ifdef DBG2
-		fprintf(stderr, "@@@ node 0x%x free atoms 0x%x\n", PonNode, PonNode->PaAtomList);
-#endif
-		PonNode->PaAtomList = NULL;
-	}
-
-	PonNode->iStatus = OCT_INCLUDED;
-	return(OCT_INCLUDED);
-}
 OCTREE
 octOctTreeCreate( UNIT uUnit, int iType, double dGridSpace, double dAddExtent, double dShellExtent,
-			int iIncludeSolvent )
+			bool bIncludeSolvent )
 {
 OCTREE		octTree;
 VECTOR		vMinCorner, vMaxCorner, vAtom;
@@ -673,7 +494,7 @@ double		dMaxRadius, dCharge;
 double		dTx, dTy, dTz, dTmax, dTmp;
 
 	if ( !uUnit )
-		return(NULL);
+		return NULL;
 
 	/*
 	 *  Set globals.
@@ -684,7 +505,7 @@ double		dTx, dTy, dTz, dTmax, dTmp;
 	/*
 	 *  Create the octree "object" and initialize
 	 */
-	MALLOC( octTree, OCTREE, sizeof(OCTREEt) );
+	octTree = ( OCTREE) MALLOC( sizeof(OCTREEt) );
 	octTree->iType = iType;
 	octTree->dGridSize = dGridSpace;
 	octTree->PfCharges = NULL;
@@ -703,46 +524,16 @@ double		dTx, dTy, dTz, dTmax, dTmp;
 
 	iDefaultedRadius = 0;
 	lRes = lLoop( (OBJEKT)uUnit, RESIDUES );
-	switch ( iType ) {
-	    case OCT_SHELL:
-	    case OCT_INTERIOR_SOLUTE:
-		while ((rRes = (RESIDUE) oNext(&lRes))) {
-			if ( iIncludeSolvent  ||  
-			     cResidueType( rRes ) != RESTYPESOLVENT ) {
-    	    			lAtoms = lLoop( (OBJEKT)rRes, ATOMS );
-    	    			while ((aAtom = (ATOM) oNext(&lAtoms))) {
-					VarArrayAdd( vaAtoms, (GENP)&aAtom );
-					iDefaultedRadius +=
-						iAtomSetTmpRadius( aAtom );
-				}
-	    		}
+	while ((rRes = (RESIDUE) oNext(&lRes))) {
+		if ( bIncludeSolvent  ||  
+				cResidueType( rRes ) != RESTYPESOLVENT ) {
+			lAtoms = lLoop( (OBJEKT)rRes, ATOMS );
+			while ((aAtom = (ATOM) oNext(&lAtoms))) {
+				VarArrayAdd( vaAtoms, (GENP)&aAtom );
+				if (bAtomSetTmpRadius( aAtom ))
+					iDefaultedRadius ++;
+			}
 		}
-		break;
-
-	    case OCT_INTERIOR_SOLVENT: {
-		int nowarning = 1;
-		while ((rRes = (RESIDUE) oNext(&lRes))) {
-			if ( cResidueType( rRes ) == RESTYPESOLVENT ) {
-				i = 0;
-    	    			lAtoms = lLoop( (OBJEKT)rRes, ATOMS );
-    	    			while ((aAtom = (ATOM) oNext(&lAtoms))) {
-					if (!i)
-						VarArrayAdd( vaAtoms, (GENP)&aAtom );
-					iDefaultedRadius +=
-						iAtomSetTmpRadius( aAtom );
-					i++;
-				}
-				if ( i > 3  &&  nowarning ) {
-					VPWARN(( "Non-water solvent may "
-						"lead to steric problems\n" ));
-					nowarning = 0;
-				}
-	    		}
-		}
-		}
-		break;
-	    default:
-		assert( (VP0(( "Octree type not implemented\n" )), 0) );
 	}
 
 	/*
@@ -750,7 +541,7 @@ double		dTx, dTy, dTz, dTmax, dTmp;
 	 */
 	iAtoms = iVarArrayElementCount( vaAtoms );
 /*
-VP0(("atoms: %d\n", iAtoms));
+VP0("atoms: %d\n", iAtoms);
 dTmax = 20.0;
 for (dTmp=dTmax, iMaxDepth=0; dTmp>dGridSize; iMaxDepth++, dTmp/=2.0);
 octTree->iMaxDepth = iMaxDepth;
@@ -759,19 +550,19 @@ MALLOC( PdHalfEdges, double *, (iMaxDepth+1) * sizeof(double) );
 octTree->PdHalfEdges = PdHalfEdges;
 MALLOC( PdHalfDiagonals, double *, (iMaxDepth+1) * sizeof(double) );
 octTree->PdHalfDiagonals = PdHalfDiagonals;
-return(octTree);
+return octTree;
 */
 
 	if ( !iAtoms ) {
 		VarArrayDestroy( &vaAtoms );
 		FREE( octTree );
-		return(NULL);
+		return NULL;
 	}
 	octTree->vaAtoms = vaAtoms;
 
 	if ( iDefaultedRadius )
-		VP0(( "Used default radius %5.2f for %d atoms\n", 
-				ATOM_DEFAULT_RADIUS, iDefaultedRadius ));
+		VP0( "Used default radius %5.2f for %d atoms\n", 
+				ATOM_DEFAULT_RADIUS, iDefaultedRadius );
 
 	/*
 	 *  Find bounding box of atom centers and max radius, while
@@ -806,12 +597,10 @@ return(octTree);
 	/*
 	 *  Expand bounding box if neccessary.
 	 */
-	switch ( iType ) {
-	    case OCT_SHELL:
 		/*
 		 *  Offset shell by max solute atom radius
 		 */
-		dShellRadius += dMaxRadius + dAddExtent;
+		dShellRadius += dMaxRadius + dAddExtent; // BUG?? dAddExtent already added
 
 		/*
 		 *  Enclose atom centers with shell
@@ -822,32 +611,16 @@ return(octTree);
 		vMaxCorner.dX += dShellRadius;
 		vMaxCorner.dY += dShellRadius;
 		vMaxCorner.dZ += dShellRadius;
-		break;
 
-	    case OCT_INTERIOR_SOLUTE:
-	    case OCT_INTERIOR_SOLVENT:
-		/*
-		 *  Enclose atom centers with radius of largest atom
-		 */
-		vMinCorner.dX -= dMaxRadius;
-		vMinCorner.dY -= dMaxRadius;
-		vMinCorner.dZ -= dMaxRadius;
-		vMaxCorner.dX += dMaxRadius;
-		vMaxCorner.dY += dMaxRadius;
-		vMaxCorner.dZ += dMaxRadius;
-		break;
-	    default:
-		assert( (VP0(( "Octree type not implemented\n" )), 0) );
-	}
-	VP1(( "Total solute charge:  %5.2f  Max atom radius:  %5.2f\n", 
-					dCharge, dMaxRadius ));
+	VP1( "Total solute charge:  %5.2f  Max atom radius:  %5.2f\n", 
+					dCharge, dMaxRadius );
 	if ( iType == OCT_SHELL )
-		VP0(( "Grid extends from solute vdw + %.2f  to  %.2f\n",
-				dAddExtent, dShellRadius ));
-	VP1(( "Box:\n" ));
-	VP1(( "   enclosing:  %5.2f %5.2f %5.2f   %5.2f %5.2f %5.2f\n",
+		VP0( "Grid extends from solute vdw + %.2f  to  %.2f\n",
+				dAddExtent, dShellRadius );
+	VP1( "Box:\n" );
+	VP1( "   enclosing:  %5.2f %5.2f %5.2f   %5.2f %5.2f %5.2f\n",
 				vMinCorner.dX, vMinCorner.dY, vMinCorner.dZ,
-				vMaxCorner.dX, vMaxCorner.dY, vMaxCorner.dZ));
+				vMaxCorner.dX, vMaxCorner.dY, vMaxCorner.dZ);
 
 	/*  
 	 *  Find longest edge of box
@@ -883,9 +656,9 @@ return(octTree);
 	 *  Set up arrays (indexed by depth) of edge size & half-diagonals 
 	 *	to save recalculation
 	 */
-	MALLOC( PdHalfEdges, double *, (iMaxDepth+1) * sizeof(double) );
+	PdHalfEdges=(double *)MALLOC( (iMaxDepth+1) * sizeof(double) );
 	octTree->PdHalfEdges = PdHalfEdges;
-	MALLOC( PdHalfDiagonals, double *, (iMaxDepth+1) * sizeof(double) );
+	PdHalfDiagonals=(double *)MALLOC( (iMaxDepth+1) * sizeof(double) );
 	octTree->PdHalfDiagonals = PdHalfDiagonals;
 
 	for (dTmp=dTmax/2.0, i=0; i<=iMaxDepth; dTmp/=2.0, i++) {
@@ -898,16 +671,16 @@ return(octTree);
 	 *  Set up array (indexed by depth) of points per box, used
 	 *	for rejuggling charge array when splitting boxes.
 	 */
-	MALLOC( PiDensities, int *, (iMaxDepth+1) * sizeof(int) );
+	PiDensities = ( int *) MALLOC( (iMaxDepth+1) * sizeof(int) );
 	octTree->PiDensities = PiDensities;
 	for (i=iMaxDepth, j=1; i>-1; i--, j*=8)
 		PiDensities[i] = j;
 
-	VP1(( "   sized:\t\t\t      %5.2f %5.2f %5.2f\n",
-			vMaxCorner.dX, vMaxCorner.dY, vMaxCorner.dZ));
-	VP1(( "   edge:        %5.2f\n", dTmax ));
-	VP0(( "Resolution:     %5.2f Angstrom.\n", dGridSize ));
-	VP1(( "Tree depth: %d\n", iMaxDepth));
+	VP1( "   sized:\t\t\t      %5.2f %5.2f %5.2f\n",
+			vMaxCorner.dX, vMaxCorner.dY, vMaxCorner.dZ);
+	VP1( "   edge:        %5.2f\n", dTmax );
+	VP0( "Resolution:     %5.2f Angstrom.\n", dGridSize );
+	VP1( "Tree depth: %d\n", iMaxDepth);
 
 	/*
 	 *  Build head node w/ all atoms in list.
@@ -931,24 +704,13 @@ return(octTree);
 	fVolume = 0.0;
 	iNodeCount = 0;
         time_start = time((time_t *) 0);
-
-	switch ( iType ) {
-	  case OCT_SHELL:
 		iBuildShellOctant( &octTree->onHead, iAtoms, PaAtoms );
-		break;
-	  case OCT_INTERIOR_SOLUTE:
-	  case OCT_INTERIOR_SOLVENT:
-		iBuildInteriorOctant( &octTree->onHead, iAtoms, PaAtoms );
-		break;
-	  default:
-		assert( (VP0(( "bad switch\n" )), 0) );
-	}
 	octTree->iTreePoints = iTreeGridPoints;	/* global */
 
-	MESSAGE(( "grid build: %ld sec\n", time((time_t *)0) - time_start ));
-	VP1(( "Volume = %5.2f%% of box, grid points %d\n", 
+	MESSAGE( "grid build: %ld sec\n", time((time_t *)0) - time_start );
+	VP1( "Volume = %5.2f%% of box, grid points %d\n", 
 			100 * fVolume / ( dTmax * dTmax * dTmax ),
-			iTreeGridPoints ));
+			iTreeGridPoints );
 #ifdef OCTDEBUG
 	fprintf(stderr, "depth  r_inc   r_inex  r_out  multin  multout \n");
 	for (i=0;i<=iMaxDepth; i++) {
@@ -968,7 +730,7 @@ return(octTree);
 	PaAtoms = PVAI( vaAtoms, ATOM, 0 );
 	for (i=0; i<iAtoms; i++, PaAtoms++)
 		AtomTempDoubleIncrement( *PaAtoms, -dAddExtent );
-	return(octTree);
+	return octTree;
 }
 
 /*************************************************************************
@@ -1065,7 +827,6 @@ double	d;
 			iCompCharge = 1;
 			for (l=0; l<iChargeAtoms; l++, PaAtom++) {
 				double 	dX, dY, dZ;
-
 				dX = vPoint.dX - vAtomPosition(*PaAtom).dX;
 				dX = dX * dX;
 				dY = vPoint.dY - vAtomPosition(*PaAtom).dY;
@@ -1073,7 +834,7 @@ double	d;
 				dZ = vPoint.dZ - vAtomPosition(*PaAtom).dZ;
 				dZ = dZ * dZ;
 				d = dX + dY + dZ;
-				if ( iDistanceCharge )
+				if ( bDistanceCharge )
 					d = sqrt(d);
 				*PfCharges += dAtomCharge( *PaAtom ) / d;
 				if ( d < dAtomTemp( *PaAtom ) )
@@ -1099,44 +860,39 @@ double	d;
 	return;
 }
 void
-OctTreeInitCharges( OCTREE octTree, int iAtomOption, int iDielectric, double dCutDist,
+OctTreeInitCharges( OCTREE octTree, int iDielectric, double dCutDist,
 							VECTOR *PvMin, VECTOR *PvMax )
 {
 int	i;
 ATOM	*PaAtom;
 
 	if ( octTree->iType != OCT_SHELL ) {
-		assert( (VP0(( "InitCharges: wrong tree type\n" )), 0) );
+		assert( (VP0( "InitCharges: wrong tree type\n" ), 0) );
 	}
 	if ( !octTree->iTreePoints ) {
-		assert( (VP0(( "InitCharges: no grid (?)\n" )), 0) );
+		assert( (VP0( "InitCharges: no grid (?)\n" ), 0) );
 	}
-	VP0(( "Calculating grid charges\n" ));
+	VP0( "Calculating grid charges\n" );
         time_start = time((time_t *) 0);
 
 	/*
 	 *  Get the memory for the charges and note the dielectric.
 	 */
 
-	MALLOC( PfCharges, float *, octTree->iTreePoints * sizeof(float) );
+	PfCharges = (float *) MALLOC(octTree->iTreePoints * sizeof(float) );
 	octTree->PfCharges = PfCharges;
 	octTree->iDielectric = iDielectric;
 
 	/*
 	 *  Set up globals for node descent.
 	 */
-	assert( iAtomOption == AT_OCTREE );
 	iChargeAtoms = iVarArrayElementCount( octTree->vaAtoms );
 	PaChargeAtoms = PVAI( octTree->vaAtoms, ATOM, 0 );
 	fMaxCharge = -FLT_MAX;
 	fMinCharge = FLT_MAX;
 	iMaxDepth = octTree->iMaxDepth;
 	dGridSize = octTree->dGridSize;
-
-	if ( iDielectric == DIEL_R2 ) {
-		iDistanceCharge = 0;
-	} else
-		iDistanceCharge = 1;
+	bDistanceCharge = ( iDielectric =! DIEL_R2 );
 
 	/*
 	 *  Add new radius to atoms.
@@ -1174,7 +930,7 @@ ATOM	*PaAtom;
 		for (i=0; i<iChargeAtoms; i++, PaAtom++)
 			AtomTempDoubleIncrement( *PaAtom, -dCutDist );
 	}
-	MESSAGE(( "charges: %ld sec\n", time((time_t *) 0) - time_start));
+	MESSAGE( "charges: %ld sec\n", time((time_t *) 0) - time_start);
 	return;
 }
 
@@ -1256,7 +1012,7 @@ void
 OctTreePrintGrid( OCTREE octTree, char *sFileName, int iColor )
 {
 	if ( iColor != COLOR_DEPTH  &&  !octTree->PfCharges ) {
-		VP0(( "charge coloring but no charges\n" ));
+		VP0( "charge coloring but no charges\n" );
 		return;
 	}
 	fChargeFile = FOPENCOMPLAIN(sFileName, "w");
@@ -1279,7 +1035,7 @@ OctTreePrintGrid( OCTREE octTree, char *sFileName, int iColor )
 
 	OctNodePrintGrid( &octTree->onHead );
 
-	VP1(( "total nodes in octree %d\n", iNodeCount ));
+	VP1( "total nodes in octree %d\n", iNodeCount );
 	fclose( fChargeFile );
 	return;
 }
@@ -1300,7 +1056,7 @@ float		*PfTmpCharges, *PfCharge;
 OCTNODEt	*PonChildren;
 
 	if ( PonNode->PonChildren != NULL )
-		DFATAL(( "Programming error\n" ));
+		DFATAL( "Programming error\n" );
 
 	/*
 	 *  Subdivide this node: set up children array
@@ -1312,7 +1068,7 @@ OCTNODEt	*PonChildren;
 	/*
 	 *  copy the parent's charges to a temp array
 	 */
-	MALLOC( PfTmpCharges, float *, 
+	 PfTmpCharges = ( float *) MALLOC( 
 			sizeof(float) * PiDensities[PonNode->iDepth]);
 	memcpy( PfTmpCharges, PonNode->PfCharges, 
 			sizeof(float) * PiDensities[PonNode->iDepth]);
@@ -1405,13 +1161,13 @@ VECTOR		vCenter;
 	 *  If already excluded, quit. 
 	 */
 	if ( PonNode->iStatus == OCT_EXCLUDED )
-		return(OCT_EXCLUDED);
+		return OCT_EXCLUDED;
 
 	/*
 	 *  If resolution reached, check corner only.
 	 */
 	if ( PonNode->iDepth == iMaxDepth ) {
-		d = dDistance( &PonNode->vCorner, &vNewPoint );
+		d = dVectorDistance( &PonNode->vCorner, &vNewPoint );
 		if ( d < dDeleteRadius ) {
 #ifdef OCTDEBUG
 			fprintf(subtractions, ".dot %f %f %f\n", 
@@ -1421,7 +1177,7 @@ VECTOR		vCenter;
 #endif
 			PonNode->iStatus = OCT_EXCLUDED;
 		}
-		return(PonNode->iStatus);
+		return PonNode->iStatus;
 	}
 
 	/*
@@ -1432,14 +1188,14 @@ VECTOR		vCenter;
 	vCenter.dX += dHalfEdge;
 	vCenter.dY += dHalfEdge;
 	vCenter.dZ += dHalfEdge;
-	d = dDistance( &vCenter, &vNewPoint );
+	d = dVectorDistance( &vCenter, &vNewPoint );
 	dHalfDiagonal = PdHalfDiagonals[PonNode->iDepth];
 
 	/*
 	 *  if box completely outside sphere, leave it alone.
 	 */
 	if ( d - dHalfDiagonal > dDeleteRadius )
-		return(OCT_INCLUDED);
+		return OCT_INCLUDED;
 
 	/*
 	 *  if box completely inside sphere, clean up its contents.
@@ -1465,7 +1221,7 @@ VECTOR		vCenter;
 		}
 #endif
 		DestroyOctant( PonNode, OCT_EXCLUDED );
-		return(OCT_EXCLUDED);
+		return OCT_EXCLUDED;
 	}
 
 	/*
@@ -1494,7 +1250,7 @@ VECTOR		vCenter;
 		    case OCT_PARTIAL:
 			break;
 		    default: 
-			assert( (VP0(( "bad type\n" )), 0) );
+			assert( (VP0( "bad type\n" ), 0) );
 		}
 	}
 	if ( iExcluded == 8 ) {
@@ -1503,15 +1259,16 @@ VECTOR		vCenter;
 		 *  Whole box is within vdw of multiple atoms.
 		 */
 		DestroyOctant( PonNode, OCT_EXCLUDED );
-		return(OCT_EXCLUDED);
-	} 
+		return OCT_EXCLUDED;
+	}
+        UNUSED(iIncluded);
 	/*
 	 * (don't fold into 1 node if iIncluded == 8 to avoid complications 
 	 *	in regrouping charges from subnodes - so even if technically 
 	 *	OCT_INCLUDED, it is evaluated as an OCT_PARTIAL)
 	 */
 	PonNode->iStatus = OCT_PARTIAL;
-	return(OCT_PARTIAL);
+	return OCT_PARTIAL;
 }
 void
 OctTreeDeleteSphere( OCTREE octTree, VECTOR *PvPoint, double dRadius )
@@ -1596,7 +1353,7 @@ int	iAtoms;
 			dZ = vNewPoint.dZ - vPoint.dZ;
 			dZ = dZ * dZ;
 			d = dX + dY + dZ;
-			if ( iDistanceCharge )
+			if ( bDistanceCharge )
 				d = sqrt(d);
 			*PfCharge += fNewCharge / d;
 			/*
@@ -1643,10 +1400,10 @@ ATOM	*PaAtom;
 int	i;
 
 	if ( octTree->iType != OCT_SHELL ) {
-		assert( (VP0(( "UpdateCharge: wrong tree type\n" )), 0) );
+		assert( (VP0( "UpdateCharge: wrong tree type\n" ), 0) );
 	}
 	if ( !octTree->PfCharges ) {
-		assert( (VP0(( "UpdateCharge: charges not initted\n" )), 0) );
+		assert( (VP0( "UpdateCharge: charges not initted\n" ), 0) );
 	}
 
 	/*
@@ -1658,10 +1415,7 @@ int	i;
 	fMinCharge = FLT_MAX;
 	iMaxDepth = octTree->iMaxDepth;
 	dGridSize = octTree->dGridSize;
-	if ( octTree->iDielectric == DIEL_R2 )
-		iDistanceCharge = 0;
-	else
-		iDistanceCharge = 1;
+	bDistanceCharge = ( octTree->iDielectric =! DIEL_R2 );
 
 	/*
 	 *  Add new radius to atoms.
@@ -1688,131 +1442,5 @@ int	i;
 		AtomTempDoubleIncrement( *PaAtom, -dCutDist );
 	}
 	return;
-}
-
-
-/*************************************************************************
- *************************************************************************/
-/*
- *  Solvent check: see if a solvent overlaps a new ion. 
- *	Descend tree nodes which contain the new point inside their
- *	box-including sphere till a final node is reached, then
- *	check the atom list for that node.
- *
- *  NOTE - this code assumes that atom lists are updated as solvent
- *	is deleted. In fact, this is not done, so this code is left
- *	for adaptation in finding vdw pairs.
- */
-
-static int
-OctNodeCheckSolvent( OCTNODEt *PonNode )
-{
-int	i;
-ATOM	*PaAtom;
-VECTOR	vCenter;
-double	d, dHalfEdge, dHalfDiagonal;
-
-	if ( PonNode->iStatus != OCT_INCLUDED )
-		return(0);
-
-	/*
-	 *  See if newpoint is in minimally box-enclosing sphere
-	 */
-
-	dHalfEdge = PdHalfEdges[PonNode->iDepth];
-	vCenter = PonNode->vCorner;
-	vCenter.dX += dHalfEdge;
-	vCenter.dY += dHalfEdge;
-	vCenter.dZ += dHalfEdge;
-	d = dDistance( &vCenter, &vNewPoint );
-	dHalfDiagonal = PdHalfDiagonals[PonNode->iDepth];
-
-	if ( d > dHalfDiagonal ) {
-		return(0);
-	}
-/*
-VP0(("lev %d within %f %f %f  %f %f %f\n", 
-PonNode->iDepth,
-PonNode->vCorner.dX,
-PonNode->vCorner.dY,
-PonNode->vCorner.dZ,
-PonNode->vCorner.dX + 2 * PdHalfEdges[PonNode->iDepth],
-PonNode->vCorner.dY + 2 * PdHalfEdges[PonNode->iDepth],
-PonNode->vCorner.dZ + 2 * PdHalfEdges[PonNode->iDepth]));
-*/
-	/*
-	 *  If at last depth w/ atomlist, check them.
-	 */
-	if ( PonNode->PonChildren == NULL ) {
-/*
-VP0(("final? \n"));
-*/
-		PaAtom = PonNode->PaAtomList;
-		for (i=0; i<PonNode->iAtoms; i++, PaAtom++) {
-			d = dDistanceSq( &vNewPoint,
-					&vAtomPosition( *PaAtom ) );
-/*
-VP0(("d= %f \n", d));
-*/
-			if ( d < dClosestDistance ) {
-				aClosestAtom = *PaAtom;
-				dClosestDistance = d;
-			}
-		}
-		return(1);
-	}
-
-	/*
-	 *  partial: subdivide
-	 */
-	for (i=0; i<8; i++) 
-		if( OctNodeCheckSolvent( &PonNode->PonChildren[i] ) )
-			return(1);
-
-	return(0);
-}
-
-
-
-RESIDUE
-rOctTreeCheckSolvent( OCTREE octTree, VECTOR *PvPoint )
-{
-ATOM	*PaAtom;
-	if ( octTree->iType != OCT_INTERIOR_SOLVENT ) {
-		assert( (VP0(( "CheckSolvent: wrong octree type\n" )), 0) );
-	}
-	/*
-	 *  Set up globals for octree.
-	 */
-	vNewPoint = *PvPoint;
-	iMaxDepth = octTree->iMaxDepth;
-	dGridSize = octTree->dGridSize;
-
-	/*
-	 *  Initialize closest atom for comparison.
-	 */
-
-	PaAtom = PVAI( octTree->vaAtoms, ATOM, 0 ); 
-	aClosestAtom = *PaAtom;
-	dClosestDistance = dDistanceSq( &vNewPoint,
-					&vAtomPosition( aClosestAtom ) );
-
-	/*
-	 *  Descend octree.
-	 */
-	if (!OctNodeCheckSolvent( &octTree->onHead ) ) {
-		VP0(("Completely out of solvent bounding area\n"));
-		return(NULL);
-	}
-
-	/*
-	 *  Check if closest atom overlaps at all.
-	 */
-	if ( dClosestDistance < 9.0 ) {	/* HACK - approx ion+wat */
-		*PvPoint = vNewPoint;
-		return( (RESIDUE) cContainerWithin( aClosestAtom ) );
-	}
-	VP0(("No overlap w/ solvent\n"));
-	return(NULL);
 }
 

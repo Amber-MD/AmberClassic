@@ -2,22 +2,6 @@
  *      File:   variables.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -57,7 +41,7 @@ DICTIONARY      GdVariables;
  *      Define the Variables dictionary.
  */
 void
-VariablesInit()
+VariablesInit(void)
 {
     GdVariables = dDictionaryCreate();
 }
@@ -75,17 +59,34 @@ VariablesInit()
  *      List the variables to stdout
  */
 void
-VariablesList()
+VariablesList(void)
 {
 DICTLOOP        dlLoop;
 int             i = 1;
-int             iColumns;
+int             iColumns, iWidth;
+size_t          iMaxLen = 5;
+#ifdef TIOCGWINSZ
+struct winsize  ws;
+#endif
+
+    dlLoop = ydlDictionaryLoop(GdVariables);
+    while ( yPDictionaryNext( GdVariables, &dlLoop ) ) {
+        size_t iLen = strlen(sDictLoopKey(dlLoop));
+        if (iLen > iMaxLen) iMaxLen = iLen;
+    }
 
     /* TODO: figure columns for actual window size & max string size */
-    if ( GbGraphicalEnvironment == TRUE )
-        iColumns = 8;
+    if ( GbGraphicalEnvironment )
+        iWidth = 80;
+#ifdef TIOCGWINSZ
+    else if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0)
+        iWidth = ws.ws_col;
+#endif
     else
-        iColumns = 8;
+        iWidth = 80;
+    iMaxLen++;
+    iColumns = iWidth / iMaxLen;
+    if (iColumns < 1) iColumns = 1;
 
     BasicsResetInterrupt();
     dlLoop = ydlDictionaryLoop(GdVariables);
@@ -93,19 +94,19 @@ int             iColumns;
 	if ( bBasicsInterrupt() ) goto CANCEL;
         if ( i % iColumns ) { 
 	    /* columns 0-(end-1) */
-            VP0(( "%-10s", sDictLoopKey(dlLoop) ));
+            VP0("%-*s", iMaxLen, sDictLoopKey(dlLoop) );
         } else {
 	   /* last column in line */
-            VP0(( "%-10s\n", sDictLoopKey(dlLoop) ));
+            VP0("%-*s\n", iMaxLen, sDictLoopKey(dlLoop) );
         }
         i++;
     }
     if ( (i-1) % iColumns )
-        VP0(( "\n" ));	/* close final part line */
+        VP0("\n" );	/* close final part line */
     return;
 
 CANCEL:
-    VP0(( "Interrupt.\n" ));
+    VP0("Interrupt.\n" );
     BasicsResetInterrupt();
     return;
 }
@@ -120,7 +121,7 @@ CANCEL:
  *      Define a variable, making sure to REF and DEREF OBJEKTs.
  *
  */
-void    VariableSet( char *sName, OBJEKT oObj )
+void    VariableSet(const char *sName, OBJEKT oObj )
 {
 OBJEKT  oOld;
 
@@ -142,7 +143,7 @@ OBJEKT  oOld;
  *      Remove a variable, DEREF'ing the obj.
  */
 void
-VariableRemove( char *sName )
+VariableRemove(const char *sName )
 {
 OBJEKT  oOld;
 
@@ -161,12 +162,12 @@ OBJEKT  oOld;
  *      Return the value of a variable, NULL if it does not exist.
  */
 OBJEKT
-oVariable( char *sName )
+oVariable(const char *sName )
 {
 OBJEKT  oVar;
 
     oVar = (OBJEKT)yPDictionaryFind( GdVariables, sName );
-    return(oVar);
+    return oVar;
 }
 
 
@@ -182,7 +183,7 @@ OBJEKT  oVar;
  *      Destroy all of the variables.
  */
 void
-VariablesDestroy()
+VariablesDestroy(void)
 {
 DICTLOOP        dlLoop;
 
@@ -208,7 +209,7 @@ DICTLOOP        dlLoop;
  *      Return the dictionary containing ALL variables.
  */
 DICTIONARY
-dVariablesDictionary()
+dVariablesDictionary(void)
 {
-    return(GdVariables);
+    return GdVariables;
 }

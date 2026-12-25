@@ -2,22 +2,6 @@
  *      File: dictionary.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -100,7 +84,7 @@ zDictionarySortCleanup(DICTIONARY dDict)
  *	for the key.
  */
 static void
-zDictionaryDestroyKey( DICTIONARY dDict, char *cPKey, GENP PData )
+zDictionaryDestroyKey( /*DICTIONARY*/ GENP dDict, char *cPKey, GENP PData )
 {
     FREE(cPKey);
 }
@@ -120,8 +104,9 @@ zDictionaryDestroyKey( DICTIONARY dDict, char *cPKey, GENP PData )
  *	dDict->dlLastSort.
  */
 static void
-zDictionaryFillSortVarArray( DICTIONARY dDict, char *cPKey, GENP PData )
+zDictionaryFillSortVarArray( /*DICTIONARY*/ GENP PDict, char *cPKey, GENP PData )
 {
+    DICTIONARY dDict = (DICTIONARY)PDict;
     (dDict->dlLastSort)->cPKey = cPKey;
     (dDict->dlLastSort)->PData = PData;
     dDict->dlLastSort++;
@@ -163,11 +148,11 @@ ziDictionaryCompareDictLoopEntries( DICTLOOP dlA, DICTLOOP dlB )
  *	Create a DICTIONARY.
  */
 DICTIONARY
-dDictionaryCreate()
+dDictionaryCreate(void)
 {
 DICTIONARY	dNew;
 
-    MALLOC( dNew, DICTIONARY, sizeof(DICTIONARYt) );
+    dNew = (DICTIONARY)MALLOC(sizeof(DICTIONARYt) );
 		/* Create a HASH_TABLE */
 
 		/* Define the class */
@@ -180,7 +165,7 @@ DICTIONARY	dNew;
     dNew->vaSort = NULL;
     dNew->dlLastSort = NULL;
 
-    return(dNew);
+    return dNew;
 }
 
 
@@ -212,6 +197,28 @@ DictionaryDestroy( DICTIONARY *dPDict )
 
 }
 
+/*
+ *	DictionaryDestroyDict
+ *
+ *	Author:	Juno Krahn (2026)
+ *
+ *	Destroy the DICTIONARY but not the data!.
+ */
+void
+DictionaryDestroyDict( DICTIONARY *dPDict )
+{
+
+    zDictionarySortCleanup(*dPDict);
+
+                /* Destroy the HASH_TABLE */
+    HTDestroy( &((*dPDict)->htEntries) );
+
+    (*dPDict)->PKlass = NULL;
+    FREE((*dPDict));
+    *dPDict = NULL;
+
+}
+
 
 
 /*
@@ -222,17 +229,17 @@ DictionaryDestroy( DICTIONARY *dPDict )
  *	Add an entry to the DICTIONARY.
  */
 void
-DictionaryAdd( DICTIONARY dDict, char *sKey, GENP PData )
+DictionaryAdd( DICTIONARY dDict, const char *sKey, GENP PData )
 {
 int		iLen;
 char		*cPKey;
 
     zDictionarySortCleanup(dDict);
 
-		/* Allocate memory for the key */
+		/* Allocate memory for the key  -- strdup() */
 
     iLen = strlen(sKey);
-    MALLOC( cPKey, char*, iLen+1 );
+    cPKey = (char*)MALLOC(iLen+1 );
     strcpy( cPKey, sKey );
 
     HTAdd( dDict->htEntries, cPKey, PData );
@@ -248,13 +255,14 @@ char		*cPKey;
  *	Return the data associated with the key.
  */
 GENP
-yPDictionaryFind( DICTIONARY dDict, char *sKey )
+yPDictionaryFind( DICTIONARY dDict, const char *sKey )
 {
 		/* Dont try to clean up the sort arrays */
 		/* because we need SPEED!!! */
 
     return( PHTFind( dDict->htEntries, sKey ) );
 }
+
 
 
 /*
@@ -266,11 +274,11 @@ yPDictionaryFind( DICTIONARY dDict, char *sKey )
  *	the data that was associated with the entry.
  */
 GENP
-yPDictionaryDelete( DICTIONARY dDict, char *sKey )
+yPDictionaryDelete( DICTIONARY dDict, const char *sKey )
 {
 char		*cPKey;
 GENP		PData;
-BOOL		bFound;
+bool		bFound;
 
 
     bFound = bHTDelete( dDict->htEntries, sKey, &cPKey, &PData );
@@ -278,9 +286,9 @@ BOOL		bFound;
     if ( bFound ) {
 		/* Free the memory for the Key */
 	FREE(cPKey);
-	return(PData);
+	return PData;
     }
-    return(NULL);
+    return NULL;
 }
 
 
@@ -303,7 +311,7 @@ ydlDictionaryLoop( DICTIONARY dDict )
 		/* Cleanup an old sorted array */
 
     zDictionarySortCleanup(dDict);
-    if ( iHTElementCount(dDict->htEntries) == 0 ) return(NULL);
+    if ( iHTElementCount(dDict->htEntries) == 0 ) return NULL;
 
 		/* Setup a static variable for the */
 		/* sort VARARRAY and walk through the */
@@ -327,7 +335,7 @@ ydlDictionaryLoop( DICTIONARY dDict )
 		/* used by PDictionaryNext to get successive */
 		/* sorted elements */
 
-    return(NULL);
+    return NULL;
 }
 
 
@@ -346,13 +354,13 @@ GENP
 yPDictionaryNext( DICTIONARY dDict, DICTLOOP *dlPLoop )
 {
     if ( *dlPLoop == NULL ) {
-	if ( dDict->vaSort == NULL ) return(NULL);
+	if ( dDict->vaSort == NULL ) return NULL;
 	*dlPLoop = PVAI( dDict->vaSort, DICTLOOPt, 0 );
     } else {
 	(*dlPLoop)++;
 	if ( *dlPLoop >= dDict->dlLastSort ) {
 	    *dlPLoop = NULL;
-	    return(NULL);
+	    return NULL;
 	} 
     }
     return((*dlPLoop)->PData);
@@ -373,13 +381,13 @@ DictionaryDescribe( DICTIONARY dDict )
 {
 DICTLOOP	dlLoop;
 
-    VP0(( "Dictionary with %d elements.\n", 
-		iDictionaryElementCount(dDict) ));
+    VP0("Dictionary with %d elements.\n", 
+		iDictionaryElementCount(dDict) );
     dlLoop = ydlDictionaryLoop(dDict);
     while ( yPDictionaryNext( dDict, &dlLoop ) ) {
-	VP0(( "%40s = %p\n", 
+	VP0("%40s = %p\n", 
 		sDictLoopKey(dlLoop), 
-		PDictLoopData(dlLoop) ));
+		PDictLoopData(dlLoop) );
     }
 }
 

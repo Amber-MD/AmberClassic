@@ -2,22 +2,6 @@
  *      File:   fortran.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -49,20 +33,22 @@
 extern void	FortranFile(FILE *fOut);
 extern void	FortranFormat(int iPerLine, char *sFormat);
 
+extern void     FortranSection(const char * sName);
+extern void     FortranIntFormat(int maxval);
 extern void	FortranWriteInt(int iVal);
 extern void	FortranWriteDouble(double dVal);
 extern void	FortranWriteString(char *sVal);
 
-extern void	FortranEndLine();
+extern void	FortranEndLine(void);
 
 extern char	*sFortranReadString( char *sString );
 extern char	*sFortranReadLabel( char *sString );
 
-extern int	iFortranReadInt();
-extern double	dFortranReadDouble();
-extern void	FortranSkipLine();
+extern int	iFortranReadInt(void);
+extern double	dFortranReadDouble(void);
+extern void	FortranSkipLine(void);
 
-extern void	FortranDebugOn();
+extern void	FortranDebugOn(void);
 extern void	FortranDebug(char *sStr);	
 
 extern STRING	GsFortranDebug;

@@ -2,22 +2,6 @@
  *      File:   stringExtra.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -50,7 +34,7 @@
  *
  */
 char *
-sRemoveSpaces( char *sIn, char *sOut )
+sRemoveSpaces( const char *sIn, char *sOut )
 {
 char	*sWrite;
 
@@ -62,7 +46,7 @@ char	*sWrite;
         sIn++;
     }
     (*sWrite) = '\0';
-    return(sOut);
+    return sOut;
 }
 
 
@@ -79,9 +63,10 @@ char	*sWrite;
  *TODO This might not be machine independant
  */
 char *
-sRemoveControlAndPadding( char *sRaw, char *sResult )
+sRemoveControlAndPadding( const char *sRaw, char *sResult )
 {
-char	*sCur, *sResultCur;
+const char	*sCur;
+char            *sResultCur;
 
                 /* First skip over the initial spaces and control characters */
 
@@ -112,7 +97,7 @@ char	*sCur, *sResultCur;
     }
     
 DONE:
-    return(sResult);
+    return sResult;
 }
 
 
@@ -137,7 +122,7 @@ size_t      mylength;
     //strcpy( sLine, sTemp );
     memmove(sLine, sTemp, mylength);
     sLine[mylength]='\0';
-    return(sLine);
+    return sLine;
 }
 
 
@@ -151,7 +136,7 @@ size_t      mylength;
  *      Copy everything in the string up until the first space into sHead.
  *      Remove everything (including the space) from the string sLine.
  */
-void
+char *
 sRemoveFirstString( char *sLine, char *sHead )
 {
 char	*sTemp;
@@ -162,7 +147,7 @@ size_t      mylength;
     if ( *sTemp == '\0' ) {
         strcpy( sHead, sLine );
         *sLine = '\0';
-        return;
+        return sLine;
     }
     *sTemp = '\0';
     strcpy( sHead, sLine );
@@ -171,7 +156,7 @@ size_t      mylength;
     //strcpy( sLine, sTemp );
     memmove(sLine, sTemp, mylength);
     sLine[mylength]='\0';
-    
+    return sLine;
 }
 
 
@@ -189,11 +174,11 @@ size_t      mylength;
  *	Author:	Christian Schafmeister (1991)
  *
  *      Perform a string copy, but if the source string is longer
- *      than iMax then only copy iMax-2 characters, and place a '\0' 
+ *      than iMax then only copy iMax-1 characters, and place a '\0' 
  *      at the iMax-1'th position in sDest.
  */
 void
-StringCopyMax( char *sDest, char *sSource, int iMax )
+StringCopyMax( char *sDest, const char *sSource, int iMax )
 {
     strncpy( sDest, sSource, iMax );
     sDest[iMax-1] = '\0';
@@ -220,7 +205,7 @@ StringCopyMax( char *sDest, char *sSource, int iMax )
  *
  *	Author:	Christian Schafmeister (1991)
  *
- *      Return TRUE if the string matches the pattern in
+ *      Return true if the string matches the pattern in
  *      sPattern.  The string sPattern can contain wildcards
  *      like '*' and '?' along with regular text.
  *      The wildcard '*' matches to anything, while '?'
@@ -233,13 +218,13 @@ StringCopyMax( char *sDest, char *sSource, int iMax )
  *
  *
  */
-BOOL
-bStringMatchPattern( char *sString, char *sPattern )
+bool
+bStringMatchPattern(const char *sString, const char *sPattern )
 {
 
     while ( 1 ) {
-        if ( *sPattern == '\0' && *sString == '\0' ) return(TRUE);
-        if ( *sString == '\0' || *sPattern == '\0' ) return(FALSE);
+        if ( *sPattern == '\0' && *sString == '\0' ) return true;
+        if ( *sString == '\0' || *sPattern == '\0' ) return false;
         if ( *sString == *sPattern ) {
             sPattern++;
             sString++;
@@ -253,14 +238,14 @@ bStringMatchPattern( char *sString, char *sPattern )
         if ( *sPattern == '*' ) {
             while ( 1 ) {
                 if ( bStringMatchPattern( sString, sPattern+1 ) ) {
-		    return(TRUE);
+		    return true;
 		} else {
                     sString++;
                     if ( *sString == '\0' ) {
                         if ( *(sPattern+1)=='\0' ) {
-			    return(TRUE);
+			    return true;
 			} else {
-			    return(FALSE);
+			    return false;
 			}
                     }
                 }
@@ -268,5 +253,5 @@ bStringMatchPattern( char *sString, char *sPattern )
         }
 	break;
     }
-    return(FALSE);
+    return false;
 }

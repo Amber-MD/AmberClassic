@@ -2,22 +2,6 @@
  *      File: internal.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -87,11 +71,11 @@
  *      It is better to use iInternalBond, iInternalAngle etc.
  */
 INTERNAL
-iInternalCreate()
+iInternalCreate(void)
 {
 INTERNAL        iNew;
 
-    MALLOC( iNew, INTERNAL, sizeof(INTERNALt) );
+    iNew = (INTERNAL)MALLOC(sizeof(INTERNALt) );
     
     iNew->cInternalType = INTERNALUNDEFINED;
     iNew->iType.niNormal.aAtom1 = NULL;
@@ -99,7 +83,7 @@ INTERNAL        iNew;
     iNew->iType.niNormal.aAtom3 = NULL;
     iNew->iType.niNormal.aAtom4 = NULL;
     
-    return(iNew);
+    return iNew;
 }
 
 
@@ -129,11 +113,11 @@ STRING		s1, s2, s3, s4;
     switch ( iInternalType(*iPInt) ) {
         case INTERNALIMPROPER:
         case INTERNALTORSION:
-	    MESSAGE(( "Removing torsion INTERNAL: %s-%s-%s-%s\n",
+	    MESSAGE("Removing torsion INTERNAL: %s-%s-%s-%s\n",
 		sContainerFullDescriptor((CONTAINER)(*iPInt)->iType.niNormal.aAtom1,s1),
 		sContainerFullDescriptor((CONTAINER)(*iPInt)->iType.niNormal.aAtom2,s2),
 		sContainerFullDescriptor((CONTAINER)(*iPInt)->iType.niNormal.aAtom3,s3),
-		sContainerFullDescriptor((CONTAINER)(*iPInt)->iType.niNormal.aAtom4,s4) ));
+		sContainerFullDescriptor((CONTAINER)(*iPInt)->iType.niNormal.aAtom4,s4) );
             bContainerRemove( (CONTAINER)(*iPInt)->iType.niNormal.aAtom4, (OBJEKT)*iPInt );
 	    bContainerRemove( (CONTAINER)(*iPInt)->iType.niNormal.aAtom3, (OBJEKT)*iPInt );
 	    bContainerRemove( (CONTAINER)(*iPInt)->iType.niNormal.aAtom2, (OBJEKT)*iPInt );
@@ -144,8 +128,10 @@ STRING		s1, s2, s3, s4;
 	    break;
         case INTERNALANGLE:
             bContainerRemove( (CONTAINER)(*iPInt)->iType.niNormal.aAtom3, (OBJEKT)*iPInt );
+            /* fallthrough */
         case INTERNALBOND:
             bContainerRemove( (CONTAINER)(*iPInt)->iType.niNormal.aAtom2, (OBJEKT)*iPInt );
+            /* fallthrough */
         case INTERNALCHIRALITY:
             bContainerRemove( (CONTAINER)(*iPInt)->iType.niNormal.aAtom1, (OBJEKT)*iPInt );
             break;
@@ -157,7 +143,7 @@ STRING		s1, s2, s3, s4;
 	    RingDestroy( &((*iPInt)->iType.riRing.rAtoms) );
 	    break;
         default:
-	    DFATAL(( "Illegal type of INTERNAL" ));
+	    DFATAL("Invalid type of INTERNAL" );
             break;
     }
 
@@ -186,45 +172,45 @@ InternalDescribe( INTERNAL iInt )
 {
     switch ( iInternalType(iInt) ) {
         case INTERNALCHIRALITY:
-            VP0(( "Internal chirality.\n" ));
-            VP0(( "Atom1=%s\n", sContainerName(iInt->iType.niNormal.aAtom1) ));
+            VP0("Internal chirality.\n" );
+            VP0("Atom1=%s\n", sContainerName(iInt->iType.niNormal.aAtom1) );
             break;
         case INTERNALBOND:
-            VP0(( "Internal bond length.\n" ));
-            VP0(( "Atom1=%s\n", sContainerName(iInt->iType.niNormal.aAtom1) ));
-            VP0(( "Atom2=%s\n", sContainerName(iInt->iType.niNormal.aAtom2) ));
+            VP0("Internal bond length.\n" );
+            VP0("Atom1=%s\n", sContainerName(iInt->iType.niNormal.aAtom1) );
+            VP0("Atom2=%s\n", sContainerName(iInt->iType.niNormal.aAtom2) );
             break;
         case INTERNALANGLE:
-            VP0(( "Internal bond angle.\n" ));
-            VP0(( "Atom1=%s\n", sContainerName(iInt->iType.niNormal.aAtom1) ));
-            VP0(( "Atom2=%s\n", sContainerName(iInt->iType.niNormal.aAtom2) ));
-            VP0(( "Atom3=%s\n", sContainerName(iInt->iType.niNormal.aAtom3) ));
+            VP0("Internal bond angle.\n" );
+            VP0("Atom1=%s\n", sContainerName(iInt->iType.niNormal.aAtom1) );
+            VP0("Atom2=%s\n", sContainerName(iInt->iType.niNormal.aAtom2) );
+            VP0("Atom3=%s\n", sContainerName(iInt->iType.niNormal.aAtom3) );
             break;
         case INTERNALTORSION:
-            VP0(( "Internal torsion angle.\n" ));
-            VP0(( "Atom1=%s\n", sContainerName(iInt->iType.niNormal.aAtom1) ));
-            VP0(( "Atom2=%s\n", sContainerName(iInt->iType.niNormal.aAtom2) ));
-            VP0(( "Atom3=%s\n", sContainerName(iInt->iType.niNormal.aAtom3) ));
-            VP0(( "Atom4=%s\n", sContainerName(iInt->iType.niNormal.aAtom4) ));
+            VP0("Internal torsion angle.\n" );
+            VP0("Atom1=%s\n", sContainerName(iInt->iType.niNormal.aAtom1) );
+            VP0("Atom2=%s\n", sContainerName(iInt->iType.niNormal.aAtom2) );
+            VP0("Atom3=%s\n", sContainerName(iInt->iType.niNormal.aAtom3) );
+            VP0("Atom4=%s\n", sContainerName(iInt->iType.niNormal.aAtom4) );
             break;
         case INTERNALIMPROPER:
-            VP0(( "Internal improper angle.\n" ));
-            VP0(( "Atom1=%s\n", sContainerName(iInt->iType.niNormal.aAtom1) ));
-            VP0(( "Atom2=%s\n", sContainerName(iInt->iType.niNormal.aAtom2) ));
-            VP0(( "Atom3=%s\n", sContainerName(iInt->iType.niNormal.aAtom3) ));
-            VP0(( "Atom4=%s\n", sContainerName(iInt->iType.niNormal.aAtom4) ));
+            VP0("Internal improper angle.\n" );
+            VP0("Atom1=%s\n", sContainerName(iInt->iType.niNormal.aAtom1) );
+            VP0("Atom2=%s\n", sContainerName(iInt->iType.niNormal.aAtom2) );
+            VP0("Atom3=%s\n", sContainerName(iInt->iType.niNormal.aAtom3) );
+            VP0("Atom4=%s\n", sContainerName(iInt->iType.niNormal.aAtom4) );
             break;
         case INTERNALUNDEFINED:
-            VP0(( "Internal undefined coordinate.\n" ));
+            VP0("Internal undefined coordinate.\n" );
             break;
 	case INTERNALRING:
-	    VP0(( "Ring with %d atoms\n", iInternalRingSize(iInt) ));
+	    VP0("Ring with %d atoms\n", iInternalRingSize(iInt) );
 	    break;
         default:
-            DFATAL(( "Unknown INTERNAL" ));
+            DFATAL("Unknown INTERNAL" );
             break;
     }
-    VP0(( "Internal value=%lf\n\n", iInt->iType.niNormal.dValue ));
+    VP0("Internal value=%lf\n\n", iInt->iType.niNormal.dValue );
 }
 
 
@@ -243,16 +229,13 @@ iInternalChirality( ATOM aAtom1, double dValue )
 {
 INTERNAL        iInt;
 
-    TESTMEMORY();
     iInt = (INTERNAL)oCreate(INTERNALid);
     iInt->cInternalType = INTERNALCHIRALITY;
     iInt->iType.niNormal.aAtom1 = aAtom1;
     iInt->iType.niNormal.dValue = dValue;
   
-    TESTMEMORY(); 
     ContainerAdd( (CONTAINER)aAtom1, (OBJEKT)iInt );
-    TESTMEMORY();
-    return(iInt);
+    return iInt;
 }
 
 
@@ -281,7 +264,7 @@ INTERNAL        iInt;
     
     ContainerAdd( (CONTAINER)aAtom1, (OBJEKT)iInt );
     ContainerAdd( (CONTAINER)aAtom2, (OBJEKT)iInt );
-    return(iInt);
+    return iInt;
 }
 
 
@@ -311,7 +294,7 @@ INTERNAL        iInt;
     ContainerAdd( (CONTAINER)aAtom1, (OBJEKT)iInt );
     ContainerAdd( (CONTAINER)aAtom2, (OBJEKT)iInt );
     ContainerAdd( (CONTAINER)aAtom3, (OBJEKT)iInt );
-    return(iInt);
+    return iInt;
 }
 
 
@@ -350,7 +333,7 @@ INTERNAL        iInt;
     if ( aAtom4 != aAtom1 ) {
     	ContainerAdd( (CONTAINER)aAtom4, (OBJEKT)iInt );
     }
-    return(iInt);
+    return iInt;
 }
 
 
@@ -372,9 +355,9 @@ INTERNAL        iInt;
 
     lInternals = lLoop( (OBJEKT)aAtom1, INTERNALS );
     while ( ( iInt = (INTERNAL)oNext(&lInternals) ) != NULL ) {
-        if ( iInternalType(iInt) == INTERNALCHIRALITY ) return(iInt);
+        if ( iInternalType(iInt) == INTERNALCHIRALITY ) return iInt;
     }
-    return(NULL);
+    return NULL;
 }
 
 
@@ -397,33 +380,33 @@ LOOP            lInternals;
 INTERNAL        iInt;
 
 
-    MESSAGE(( "Looking for torsion %s-%s-%s-%s\n",
+    MESSAGE("Looking for torsion %s-%s-%s-%s\n",
 		sContainerName(aAtom1),
 		sContainerName(aAtom2),
 		sContainerName(aAtom3),
-		sContainerName(aAtom4) ));
+		sContainerName(aAtom4) );
 
     lInternals = lLoop( (OBJEKT)aAtom1, INTERNALS );
     while ( ( iInt = (INTERNAL)oNext(&lInternals) ) != NULL ) {
         if ( iInternalType(iInt) != INTERNALTORSION ) continue;
-	MESSAGE(( "Looking at: %s-%s-%s-%s\n",
+	MESSAGE("Looking at: %s-%s-%s-%s\n",
 		sContainerName(aInternalAtom1(iInt)),
 		sContainerName(aInternalAtom2(iInt)),
 		sContainerName(aInternalAtom3(iInt)),
-		sContainerName(aInternalAtom4(iInt)) ));
+		sContainerName(aInternalAtom4(iInt)) );
         if ( aAtom1 == aInternalAtom1(iInt) ) {
             if ( (aAtom2 == aInternalAtom2(iInt)) &&
                  (aAtom3 == aInternalAtom3(iInt)) &&
-                 (aAtom4 == aInternalAtom4(iInt)) ) return(iInt);
+                 (aAtom4 == aInternalAtom4(iInt)) ) return iInt;
         } else if ( aAtom1 == aInternalAtom4(iInt) ) {
             if ( (aAtom2 == aInternalAtom3(iInt)) &&
                  (aAtom3 == aInternalAtom2(iInt)) &&
-                 (aAtom4 == aInternalAtom1(iInt)) ) return(iInt);
+                 (aAtom4 == aInternalAtom1(iInt)) ) return iInt;
 	}	    
     }
-    MESSAGE(( "Found nothing\n" ));
+    MESSAGE("Found nothing\n" );
 
-    return(NULL);
+    return NULL;
 }
 
 
@@ -449,12 +432,12 @@ INTERNAL        iInt;
         if ( iInternalType(iInt) != INTERNALANGLE ) continue;
         if ( aAtom2 == aInternalAtom2(iInt) ) {
             if ( (aAtom1 == aInternalAtom1(iInt)) &&
-                 (aAtom3 == aInternalAtom3(iInt)) ) return(iInt);
+                 (aAtom3 == aInternalAtom3(iInt)) ) return iInt;
             if ( (aAtom1 == aInternalAtom3(iInt)) &&
-                 (aAtom3 == aInternalAtom1(iInt)) ) return(iInt);
+                 (aAtom3 == aInternalAtom1(iInt)) ) return iInt;
         }
     }
-    return(NULL);
+    return NULL;
 }
 
 
@@ -479,10 +462,10 @@ INTERNAL        iInt;
     lInternals = lLoop( (OBJEKT)aAtom1, INTERNALS );
     while ( ( iInt = (INTERNAL)oNext(&lInternals) ) != NULL ) {
         if ( iInternalType(iInt) != INTERNALBOND ) continue;
-        if ( aAtom2 == aInternalAtom2(iInt) ) return(iInt);
-        if ( aAtom2 == aInternalAtom1(iInt) ) return(iInt);
+        if ( aAtom2 == aInternalAtom2(iInt) ) return iInt;
+        if ( aAtom2 == aInternalAtom1(iInt) ) return iInt;
     }
-    return(NULL);
+    return NULL;
 }
 
 
@@ -496,7 +479,7 @@ INTERNAL        iInt;
  *
  *	Author:	Christian Schafmeister (1991)
  *
- *      Return TRUE if the INTERNAL specified can be considered
+ *      Return true if the INTERNAL specified can be considered
  *      to be a good torsion.
  *      Goodness is measured in terms of whether or not the
  *      torsion can be used to construct the external coordinates
@@ -511,13 +494,13 @@ INTERNAL        iInt;
  *      If the torsion is good then return the bond, angle and torsion
  *      in iPBond, iPAngle, and iPTorsion.
  */
-BOOL
+bool
 bInternalGoodTorsion( INTERNAL iInt, ATOM aAtom, INTERNAL *iPTorsion, 
 			INTERNAL *iPAngle, INTERNAL *iPBond )
 {
-BOOL		bFound;
+bool		bFound;
 
-    bFound = FALSE;
+    bFound = false;
     if ( aAtom == aInternalAtom1(iInt) ) {
         if ( bAtomFlagsSet( aInternalAtom2(iInt), ATOMPOSITIONKNOWN ) &&
              bAtomFlagsSet( aInternalAtom3(iInt), ATOMPOSITIONKNOWN ) &&
@@ -526,7 +509,7 @@ BOOL		bFound;
              *iPAngle = iInternalFindAngle( aAtom, aInternalAtom2(iInt),
                                                 aInternalAtom3(iInt) );
              *iPBond = iInternalFindBond( aAtom, aInternalAtom2(iInt) );
-             bFound = TRUE;
+             bFound = true;
         }
     } else if ( aAtom == aInternalAtom4(iInt) ) {
         if ( bAtomFlagsSet( aInternalAtom1(iInt), ATOMPOSITIONKNOWN ) &&
@@ -536,7 +519,7 @@ BOOL		bFound;
              *iPAngle = iInternalFindAngle( aAtom, aInternalAtom3(iInt),
                                                 aInternalAtom2(iInt) );
              *iPBond = iInternalFindBond( aAtom, aInternalAtom3(iInt) );
-             bFound = TRUE;
+             bFound = true;
         }
     }
 
@@ -556,18 +539,18 @@ BOOL		bFound;
 	}
 	if ( !*iPBond || !*iPAngle || !*iPTorsion ) {
 	    STRING	s1, s2, s3, s4;
-	    VP0(( "From: %s to: %s - %s - %s\n",
+	    VP0("From: %s to: %s - %s - %s\n",
 			sContainerFullDescriptor((CONTAINER) a1, s1 ),
 			sContainerFullDescriptor((CONTAINER) a2, s2 ),
 			sContainerFullDescriptor((CONTAINER) a3, s3 ),
-			sContainerFullDescriptor((CONTAINER) a4, s4 ) ));
-	    DFATAL(( "Bad internal coordinate: iBond = %p, iAngle = %p\n",
-			*iPBond, *iPAngle ));
+			sContainerFullDescriptor((CONTAINER) a4, s4 ) );
+	    DFATAL("Bad internal coordinate: iBond = %p, iAngle = %p\n",
+			(void*)*iPBond, (void*)*iPAngle );
 	}
     }
 #endif
 
-    return(bFound);
+    return bFound;
 }
 
 
@@ -579,7 +562,7 @@ BOOL		bFound;
  *
  *	Author:	Christian Schafmeister (1991)
  *
- *      Return TRUE if the INTERNAL specified can be considered
+ *      Return true if the INTERNAL specified can be considered
  *      to be a good angle and another angle can be found that shares
  *      the terminal atom and the middle atom, and all atoms have
  *      coordinates specified.
@@ -599,17 +582,17 @@ BOOL		bFound;
  *      If the angle is good then return the angles and bond
  *      in iPAngle1, iPAngle2, and iPBond.
  */
-BOOL
+bool
 bInternalGoodPairOfAngles( INTERNAL iInt, ATOM aAtom, 
 		INTERNAL *iPAngle1, INTERNAL *iPAngle2, INTERNAL *iPBond )
 {
-BOOL            bGotOne;
+bool            bGotOne;
 ATOM            aAtom2, aAtom3;
 LOOP            lInternals;
 INTERNAL        iNew;
 
     aAtom2 = NULL;
-    bGotOne = FALSE;
+    bGotOne = false;
     if ( aAtom == aInternalAtom1(iInt) ) {
         if ( bAtomFlagsSet( aInternalAtom2(iInt), ATOMPOSITIONKNOWN ) &&
              bAtomFlagsSet( aInternalAtom3(iInt), ATOMPOSITIONKNOWN ) ) {
@@ -617,7 +600,7 @@ INTERNAL        iNew;
              *iPBond = iInternalFindBond( aAtom, aInternalAtom2(iInt) );
              aAtom2 = aInternalAtom2(iInt);
              aAtom3 = aInternalAtom3(iInt);
-             bGotOne = TRUE;
+             bGotOne = true;
         }
     }
     if ( aAtom == aInternalAtom3(iInt) ) {
@@ -627,10 +610,11 @@ INTERNAL        iNew;
              *iPBond = iInternalFindBond( aAtom, aInternalAtom2(iInt) );
              aAtom2 = aInternalAtom2(iInt);
              aAtom3 = aInternalAtom1(iInt);
-             bGotOne = TRUE;
+             bGotOne = true;
         }
     }
-    if ( !bGotOne ) return(FALSE);
+    UNUSED(aAtom3);
+    if ( !bGotOne ) return false;
 
                 /* Loop over the internals of the first atom */
     lInternals = lLoop( (OBJEKT)aAtom, INTERNALS );
@@ -645,19 +629,19 @@ INTERNAL        iNew;
                     if ( bAtomFlagsSet( aInternalAtom3(iNew), 
                                         ATOMPOSITIONKNOWN ) ) {
                         *iPAngle2 = iNew;
-                        return(TRUE);
+                        return true;
                     }
                 } else {
                     if ( bAtomFlagsSet( aInternalAtom1(iNew),
                                         ATOMPOSITIONKNOWN ) ) {
                         *iPAngle2 = iNew;
-                        return(TRUE);
+                        return true;
                     }
                 }
             }
         }
     }
-    return(FALSE);
+    return false;
 }
 
 
@@ -668,7 +652,7 @@ INTERNAL        iNew;
  *
  *	Author:	Christian Schafmeister (1991)
  *
- *      Return TRUE if the INTERNAL specified can be considered
+ *      Return true if the INTERNAL specified can be considered
  *      to be a good angle.
  *      Goodness is measured in terms of whether or not the
  *      angle can be used to construct the external coordinates
@@ -683,7 +667,7 @@ INTERNAL        iNew;
  *      If the angle is good then return the bond
  *      in iPAngle, and iPBond.
  */
-BOOL    
+bool    
 bInternalGoodAngle( INTERNAL iInt, ATOM aAtom, INTERNAL *iPAngle, 
 			INTERNAL *iPBond )
 {
@@ -693,7 +677,7 @@ bInternalGoodAngle( INTERNAL iInt, ATOM aAtom, INTERNAL *iPAngle,
              bAtomFlagsSet( aInternalAtom3(iInt), ATOMPOSITIONKNOWN ) ) {
              *iPAngle = iInt;
              *iPBond = iInternalFindBond( aAtom, aInternalAtom2(iInt) );
-             return(TRUE);
+             return true;
         }
     }
     if ( aAtom == aInternalAtom3(iInt) ) {
@@ -701,10 +685,10 @@ bInternalGoodAngle( INTERNAL iInt, ATOM aAtom, INTERNAL *iPAngle,
              bAtomFlagsSet( aInternalAtom2(iInt), ATOMPOSITIONKNOWN )) {
              *iPAngle = iInt;
              *iPBond = iInternalFindBond( aAtom, aInternalAtom2(iInt) );
-             return(TRUE);
+             return true;
         }
     }
-    return(FALSE);
+    return false;
 }
 
 
@@ -717,7 +701,7 @@ bInternalGoodAngle( INTERNAL iInt, ATOM aAtom, INTERNAL *iPAngle,
  *
  *	Author:	Christian Schafmeister (1991)
  *
- *      Return TRUE if the INTERNAL specified can be considered
+ *      Return true if the INTERNAL specified can be considered
  *      to be a good bond.
  *      Goodness is measured in terms of whether or not the
  *      bond can be used to construct the external coordinates
@@ -729,22 +713,22 @@ bInternalGoodAngle( INTERNAL iInt, ATOM aAtom, INTERNAL *iPAngle,
  *
  *      If the bond is good then return the bond in iPBond.
  */
-BOOL
+bool
 bInternalGoodBond( INTERNAL iInt, ATOM aAtom, INTERNAL *iPBond )
 {
     if ( aAtom == aInternalAtom1(iInt) ) {
         if ( bAtomFlagsSet( aInternalAtom2(iInt), ATOMPOSITIONKNOWN )) {
              *iPBond = iInt;
-             return(TRUE);
+             return true;
         }
     }
     if ( aAtom == aInternalAtom2(iInt) ) {
         if ( bAtomFlagsSet( aInternalAtom1(iInt), ATOMPOSITIONKNOWN )) {
              *iPBond = iInt;
-             return(TRUE);
+             return true;
         }
     }
-    return(FALSE);
+    return false;
 }
 
 
@@ -783,7 +767,7 @@ INTERNAL	iInt;
 	    }
 	}
     }
-    return(iTorsions);
+    return iTorsions;
 }
 
 
@@ -798,14 +782,14 @@ INTERNAL	iInt;
  *	Return an INTERNAL that is a ring.
  */
 INTERNAL
-iInternalRing()
+iInternalRing(void)
 {
 INTERNAL	iInt;
 
     iInt = (INTERNAL)oCreate(INTERNALid);
     InternalSetType( iInt, INTERNALRING );
     iInt->iType.riRing.rAtoms = rRingCreate();
-    return(iInt);
+    return iInt;
 }
 
 
@@ -882,21 +866,21 @@ aInternalRingNextAtom( INTERNAL iInt )
  *
  *	Author:	Christian Schafmeister (1991)
  *
- *	Remove the ATOM from the ring INTERNAL, return TRUE if it
- *	was found, otherwise FALSE.
+ *	Remove the ATOM from the ring INTERNAL, return true if it
+ *	was found, otherwise false.
  */
-BOOL
+bool
 bInternalRingRemoveAtom( INTERNAL iInt, ATOM aAtom )
 {
     if ( bRingRemove( iInt->iType.riRing.rAtoms, (GENP)aAtom ) ) {
 	REF( iInt );  /* bContainerRemove() needs this */
 	if ( !bContainerRemove( (CONTAINER)aAtom, (OBJEKT)iInt ) ) {
-	    DFATAL(( "The ATOM did not contain the INTERNAL" ));
+	    DFATAL("The ATOM did not contain the INTERNAL" );
 	}
 	DEREF( iInt );  /* reset after bContainerRemove() */
-	return(TRUE);
+	return true;
     }
-    return(FALSE);
+    return false;
 }
 
 

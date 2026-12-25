@@ -2,22 +2,6 @@
  *      File:   vector.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -65,7 +49,7 @@ VECTOR  vA;
     vA.dY = vPX->dY + vPY->dY;
     vA.dZ = vPX->dZ + vPY->dZ;
 
-    return(vA);
+    return vA;
 }
 
 
@@ -87,7 +71,7 @@ VECTOR  vA;
     vA.dY = vPX->dY - vPY->dY;
     vA.dZ = vPX->dZ - vPY->dZ;
 
-    return(vA);
+    return vA;
 }
 
 
@@ -109,7 +93,7 @@ double  dLen;
     dLen = sqrt(  (vPX->dX)*(vPX->dX) 
                 + (vPX->dY)*(vPX->dY) 
                 + (vPX->dZ)*(vPX->dZ) );
-    return(dLen);
+    return dLen;
 } 
 
 
@@ -166,7 +150,7 @@ double  dLen, dAngle;
     dAngle = myAcos(dVectorDot( &vT1, &vT2 ));
     if ( dVectorDot( &vT, vPRef ) < 0.0 ) dAngle = -dAngle;
 
-    return(dAngle);
+    return dAngle;
 }
 
 /*
@@ -183,7 +167,7 @@ VECTOR  V;
     V.dY = vPX->dY * dS;
     V.dZ = vPX->dZ * dS;
 
-    return(V);
+    return V;
 }
 
 
@@ -197,7 +181,7 @@ VECTOR  V;
 double
 dVectorDot( VECTOR *vPX, VECTOR *vPY )
 {
-    return( vPX->dX*vPY->dX + vPX->dY*vPY->dY + vPX->dZ*vPY->dZ );
+    return  vPX->dX*vPY->dX + vPX->dY*vPY->dY + vPX->dZ*vPY->dZ ;
 }
 
 
@@ -217,7 +201,7 @@ VECTOR  vT;
     vT.dX =  vPX->dY*vPY->dZ - vPX->dZ*vPY->dY;
     vT.dY = -vPX->dX*vPY->dZ + vPX->dZ*vPY->dX;
     vT.dZ =  vPX->dX*vPY->dY - vPX->dY*vPY->dX;
-    return(vT);
+    return vT;
 }
 
 
@@ -255,9 +239,9 @@ double          dDot;
     
     vCross = vVectorCross( &vA, &vB );
     dDot = dVectorDot( &vCross, &vC );
-    if ( dDot == 0.0 ) return(0.0);
-    if ( dDot < 0.0 ) return(-1.0);
-    return(1.0);
+    if ( dDot == 0.0 ) return 0.0;
+    if ( dDot < 0.0 ) return -1.0;
+    return 1.0;
 }
 
 
@@ -286,10 +270,10 @@ double          dDot;
  */
 double
 dVectorAtomNormalizedChirality( VECTOR *vPCenter, int iCenterCoord,
-                                        VECTOR *vPA, BOOL bA,
-                                        VECTOR *vPB, BOOL bB,
-                                        VECTOR *vPC, BOOL bC,
-                                        VECTOR *vPD, BOOL bD )
+                                        VECTOR *vPA, bool bA,
+                                        VECTOR *vPB, bool bB,
+                                        VECTOR *vPC, bool bC,
+                                        VECTOR *vPD, bool bD )
 {
 double          dChi;
 
@@ -331,7 +315,7 @@ double          dChi;
     }
     
 DONE:   
-    return(dChi);
+    return dChi;
 }
 
 
@@ -408,6 +392,39 @@ double          dTorsion, dSign;
     dSign = dVectorDot( &vN, &vY );
     if ( dSign < 0.0 ) 
         dTorsion = -dTorsion;
-    return(dTorsion);
+    return dTorsion;
+}
+
+double
+dVectorDistanceSq( VECTOR *Pv1, VECTOR *Pv2 )
+{
+double  x, y, z;
+        x = Pv1->dX - Pv2->dX;
+        x = x * x;
+ 
+        y = Pv1->dY - Pv2->dY;
+        y = y * y;
+ 
+        z = Pv1->dZ - Pv2->dZ;
+        z = z * z;
+ 
+        return x + y + z;
+}
+
+double
+dVectorDistance( VECTOR *Pv1, VECTOR *Pv2 )
+{
+double  x, y, z;
+
+        x = Pv1->dX - Pv2->dX;
+        x = x * x;
+ 
+        y = Pv1->dY - Pv2->dY;
+        y = y * y;
+ 
+        z = Pv1->dZ - Pv2->dZ;
+        z = z * z;
+ 
+        return(sqrt(x + y + z));
 }
 

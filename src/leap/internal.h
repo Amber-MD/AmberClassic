@@ -4,22 +4,6 @@
  *      File: internal.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -95,7 +79,7 @@ typedef	struct	{
 	int		iRingTempInt;	/* Used to separate rings */
 } RINGINTERNALt;
 
-typedef struct  {
+typedef struct INTERNALSTRUCT {
 	OBJEKTt         oSuper;
 	char            cInternalType;
 	union	{
@@ -110,7 +94,18 @@ typedef INTERNALt	*INTERNAL;
 #define         MAXTORSIONSAROUNDBOND   12      /* Actually never more than 9 */
 
 
-
+#ifdef DEBUG
+static inline OBJEKT objekt_from_internal(INTERNAL i) { return &(i->oSuper); }
+static inline INTERNAL internal_from_internal(INTERNAL i) { return i; }
+static inline INTERNAL internal_from_objekt(OBJEKT o)
+  { return o ? (assert(iObjectType(o)==INTERNALid),(INTERNAL)o) : NULL; }
+#define INTERNAL_from(x) _Generic((x), \
+    OBJEKT: internal_from_objekt, \
+    INTERNAL: internal_from_internal \
+)(x)
+#else
+#define INTERNAL_from(x) ((INTERNAL)(x))
+#endif
 
 /*
 ======================================================================
@@ -126,7 +121,7 @@ typedef INTERNALt	*INTERNAL;
 
 /*      Define Create, Destroy, Describe methods */
 
-extern INTERNAL		iInternalCreate();
+extern INTERNAL		iInternalCreate(void);
 extern void		InternalDestroy(INTERNAL *iPInt);
 extern void		InternalDescribe(INTERNAL iInt);
 
@@ -136,19 +131,19 @@ extern INTERNAL		iInternalAngle(ATOM aAtom1, ATOM aAtom2, ATOM aAtom3,
 				double dValue);
 extern INTERNAL		iInternalTorsion(ATOM aAtom1, ATOM aAtom2, 
 				ATOM aAtom3, ATOM aAtom4, double dValue);
-extern INTERNAL		iInternalRing();
+extern INTERNAL		iInternalRing(void);
 
 extern void		InternalRingAddAtomAfter(INTERNAL iRing, ATOM aAtom, 
 				ATOM aPrev);
 extern void		InternalRingAddAtomBefore(INTERNAL iInt, ATOM aAtom, 
 				ATOM aBefore);
-#define	iInternalRingSize(II) iRingSize(((INTERNAL)(II))->iType.riRing.rAtoms)
+#define	iInternalRingSize(II) iRingSize((INTERNAL_from(II))->iType.riRing.rAtoms)
 extern void		InternalRingLoopAtoms(INTERNAL iInt);
 extern ATOM		aInternalRingNextAtom(INTERNAL iInt);
-extern BOOL		bInternalRingRemoveAtom(INTERNAL iInt, ATOM aAtom);
+extern bool		bInternalRingRemoveAtom(INTERNAL iInt, ATOM aAtom);
 #define	InternalRingSetTempInt(i,in)	\
-		((INTERNAL)(i)->iType.riRing.iTempInt = in )
-#define	iInternalRingTempInt(i)	((INTERNAL)(i)->iType.riRing.iTempInt)
+		(INTERNAL_from(i)->iType.riRing.iTempInt = in )
+#define	iInternalRingTempInt(i)	(INTERNAL_from(i)->iType.riRing.iTempInt)
 
 
 extern INTERNAL		iInternalFindChirality(ATOM aAtom1);
@@ -158,26 +153,26 @@ extern INTERNAL		iInternalFindAngle(ATOM aAtom1, ATOM aAtom2,
 				ATOM aAtom3);
 extern INTERNAL		iInternalFindBond(ATOM aAtom1, ATOM aAtom2);
 
-extern BOOL		bInternalGoodTorsion(INTERNAL iInt, ATOM aAtom, 
+extern bool		bInternalGoodTorsion(INTERNAL iInt, ATOM aAtom, 
 				INTERNAL *iPTorsion, INTERNAL *iPAngle, 
 				INTERNAL *iPBond);
-extern BOOL		bInternalGoodAngle(INTERNAL iInt, ATOM aAtom, 
+extern bool		bInternalGoodAngle(INTERNAL iInt, ATOM aAtom, 
 				INTERNAL *iPAngle, INTERNAL *iPBond);
-extern BOOL		bInternalGoodPairOfAngles( INTERNAL iInt, ATOM aAtom,
+extern bool		bInternalGoodPairOfAngles( INTERNAL iInt, ATOM aAtom,
 				INTERNAL *iPAngle1, INTERNAL *iPAngle2, 
 				INTERNAL *iPBond); 
-extern BOOL		bInternalGoodBond(INTERNAL iInt, ATOM aAtom, 
+extern bool		bInternalGoodBond(INTERNAL iInt, ATOM aAtom, 
 				INTERNAL *iPBond);
 
 
-#define InternalSetType(II,TT)  (((INTERNAL)II)->cInternalType=TT)
-#define iInternalType(II)       ((int)(((INTERNAL)II)->cInternalType))
-#define aInternalAtom1(II)      (((INTERNAL)(II))->iType.niNormal.aAtom1)
-#define aInternalAtom2(II)      (((INTERNAL)(II))->iType.niNormal.aAtom2)
-#define aInternalAtom3(II)      (((INTERNAL)(II))->iType.niNormal.aAtom3)
-#define aInternalAtom4(II)      (((INTERNAL)(II))->iType.niNormal.aAtom4)
-#define dInternalValue(II)      (((INTERNAL)(II))->iType.niNormal.dValue)
-#define InternalSetValue(II,VV) (((INTERNAL)(II))->iType.niNormal.dValue=VV)
+#define InternalSetType(II,TT)  (INTERNAL_from(II)->cInternalType=TT)
+#define iInternalType(II)       ((int)(INTERNAL_from(II)->cInternalType))
+#define aInternalAtom1(II)      (INTERNAL_from(II)->iType.niNormal.aAtom1)
+#define aInternalAtom2(II)      (INTERNAL_from(II)->iType.niNormal.aAtom2)
+#define aInternalAtom3(II)      (INTERNAL_from(II)->iType.niNormal.aAtom3)
+#define aInternalAtom4(II)      (INTERNAL_from(II)->iType.niNormal.aAtom4)
+#define dInternalValue(II)      (INTERNAL_from(II)->iType.niNormal.dValue)
+#define InternalSetValue(II,VV) (INTERNAL_from(II)->iType.niNormal.dValue=VV)
 
 
 extern int	iInternalFindAllTorsionInternalsAround(ATOM aAtom2, 

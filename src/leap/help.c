@@ -2,22 +2,6 @@
  *      File:   help.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -68,7 +52,6 @@ static  DICTLOOP        SdlLoop;        /* Used to loop through help keywords*/
 
 
 
-
 /*
  *      HelpInitialize
  *
@@ -77,7 +60,7 @@ static  DICTLOOP        SdlLoop;        /* Used to loop through help keywords*/
  *      Initialize the HELP database.
  */
 void
-HelpInitialize()
+HelpInitialize(void)
 {
 
     SdHelp = dDictionaryCreate();
@@ -97,7 +80,7 @@ HelpInitialize()
  *	Free all memory taken up by the help database.
  */
 void
-HelpShutdown()
+HelpShutdown(void)
 {
 DICTLOOP	dlEntries;
 HELP		hCur;
@@ -127,10 +110,10 @@ HelpAdd( char *sUpSubject, char *sText )
 {
 HELP    hNew;
 
-    MALLOC( hNew, HELP, sizeof(HELPt) );
+    hNew = (HELP)MALLOC(sizeof(HELPt) );
     sHelpUpSubject( hNew ) = sUpSubject;
 
-    MALLOC( sHelpSubject( hNew ), char *, strlen(sUpSubject) + 1 );
+    sHelpSubject( hNew ) = (char *)MALLOC(strlen(sUpSubject) + 1 );
     strcpy( sHelpSubject( hNew ), sUpSubject );
 
     StringLower( sHelpSubject( hNew ) );
@@ -160,7 +143,7 @@ STRING	sTmp;
     strcpy( sTmp, sSubject );
     StringLower( sTmp );
     hTemp = (HELP)yPDictionaryFind( SdHelp, sTmp );
-    return(hTemp);
+    return hTemp;
 }
 
 
@@ -179,7 +162,7 @@ STRING	sTmp;
  *      entry in the database.
  */
 void
-HelpLoop()
+HelpLoop(void)
 {
     SdlLoop = ydlDictionaryLoop(SdHelp);
 }
@@ -195,11 +178,11 @@ HelpLoop()
  *      Return subsequent help entries.
  */
 HELP
-hHelpNext()
+hHelpNext(void)
 {
 HELP    hNext;
 
     hNext = (HELP)yPDictionaryNext( SdHelp, &SdlLoop );
-    return(hNext);
+    return hNext;
 }
 

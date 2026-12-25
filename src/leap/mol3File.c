@@ -9,6 +9,7 @@
 |       Tutorial available at                                                  |
 |       http://q4md-forcefieldtools.org/Tutorial/leap-mol3.php                 |
 |_____________________________________________________________________________*/
+//Tagging HEADTAIL, RESIDUECONNECT with <TRIPOS> is a botch, it should be <AMBER>
 
 #include        <limits.h>
 
@@ -27,11 +28,16 @@
 #include        "defaults.h"
 #include        "atom.h"
 #include        "tripos.h"
-#include        <stdio.h>
 #include        "parmLib.h"
 #include        "unitio.h"
-
 #include	"mol2File.h"
+
+/* Missing data:
+ *  unit,residue,atom FLAGS
+ *  Child seq --> child count
+ *  residue: atom start index? imaging atom
+ *  atom: polar, screen
+ */
 
 
 /* Main function, write the Mol3 file */
@@ -44,17 +50,17 @@ Mol3Write( FILE *fOut, UNIT uUnit, int choice ){
 
     Mol2Write( fOut, uUnit, choice );
 
-    fprintf(fOut, "@<TRIPOS>HEADTAIL\n") ;
+    fprintf(fOut, "@<TRIPOS>HEADTAIL\n") ; // @<AMBER>HEADTAIL
 
     /* Write the HEAD in the file */
     if ( aUnitHead(uUnit) != NULL ){
         iResNumber=(((CONTAINER)aUnitHead(uUnit))->cContainedBy)->iSequence;
 
         cPTemp = ((CONTAINER)aUnitHead(uUnit))->sName;
-        strncpy( sName, cPTemp, 4 );
+        memcpy( sName, cPTemp, 4 );
       
         if ( strlen(cPTemp) > 4 ) {
-            VP0(( " Truncating residue name for PDB format: %s -> %s\n", ((CONTAINER)aUnitHead(uUnit))->sName, sName ));
+            VP0(" Truncating residue name for PDB format: %s -> %s\n", ((CONTAINER)aUnitHead(uUnit))->sName, sName );
             fprintf(fOut,"%s %d\n",sName,iResNumber);
         }
         else {
@@ -70,10 +76,10 @@ Mol3Write( FILE *fOut, UNIT uUnit, int choice ){
         iResNumber=(((CONTAINER)aUnitTail(uUnit))->cContainedBy)->iSequence;
 
         cPTemp = ((CONTAINER)aUnitTail(uUnit))->sName;
-        strncpy( sName, cPTemp, 4 );
+        memcpy( sName, cPTemp, 4 );
 
         if ( strlen(cPTemp) > 4 ) {
-            VP0(( " Truncating residue name for PDB format: %s -> %s\n", ((CONTAINER)aUnitTail(uUnit))->sName, sName ));
+            VP0(" Truncating residue name for PDB format: %s -> %s\n", ((CONTAINER)aUnitTail(uUnit))->sName, sName );
             fprintf(fOut,"%s %d\n",sName,iResNumber);
         }
         else{
@@ -83,7 +89,7 @@ Mol3Write( FILE *fOut, UNIT uUnit, int choice ){
         fprintf(fOut,"0 0\n");
     }
 
-    fprintf(fOut,"@<TRIPOS>RESIDUECONNECT\n");
+    fprintf(fOut,"@<TRIPOS>RESIDUECONNECT\n"); // @<AMBER>RESIDUECONNECT
 
     /* Write Atoms Connect for every Residue */
     vaRes=uUnit->vaResidues;
@@ -93,9 +99,9 @@ Mol3Write( FILE *fOut, UNIT uUnit, int choice ){
         for (j = 0; j <= 5; j++) {
             if ( prRes.rResidue->aaConnect[j] != NULL ){
                 cPTemp = sContainerName(prRes.rResidue->aaConnect[j]);
-                strncpy( sName, cPTemp, 4 );
+                memcpy( sName, cPTemp, 4 );
                 if ( strlen(cPTemp) > 4 ) {
-                    VP0(( " Truncating residue name for PDB format: %s -> %s\n", sContainerName(prRes.rResidue->aaConnect[j]), sName ));
+                    VP0(" Truncating residue name for PDB format: %s -> %s\n", sContainerName(prRes.rResidue->aaConnect[j]), sName );
                     fprintf(fOut," %s",sName);
                 }else{
                     fprintf(fOut," %s",sContainerName(prRes.rResidue->aaConnect[j]) );

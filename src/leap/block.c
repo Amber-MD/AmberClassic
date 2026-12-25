@@ -2,22 +2,6 @@
  *	File:	block.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -94,8 +78,8 @@ cBlockLastChar( BLOCK bBlock )
 {
 
     if ( bBlock->iTextNext <= 0 ) 
-	return('\0');
-    return(bBlock->cPText[bBlock->iTextNext-1]);
+	return '\0';
+    return bBlock->cPText[bBlock->iTextNext-1];
 }
 
 
@@ -122,11 +106,11 @@ int	iSize;
 
     if ( (bBlock->iTextSize-1) <= bBlock->iTextNext ) {
 	if ( bBlock->cPText == NULL ) {
-	    MALLOC( cPText, char*, iSize );
-	    MESSAGE(( "MALLOCed the BLOCK text\n" ));
+	    cPText = (char*)MALLOC(iSize );
+	    MESSAGE("MALLOCed the BLOCK text\n" );
         } else {
-	    REALLOC( cPText, char*, bBlock->cPText, iSize );
-	    MESSAGE(( "REALLOCed the BLOCK text\n" ));
+	    cPText = (char*)REALLOC(bBlock->cPText,iSize );
+	    MESSAGE("REALLOCed the BLOCK text\n" );
 	}
 	bBlock->cPText = cPText;
         bBlock->iTextSize = iSize;
@@ -160,18 +144,18 @@ int	iSize;
  *	Create an empty BLOCK and return it.
  */
 BLOCK	
-bBlockCreate()
+bBlockCreate(void)
 {
 BLOCK	bNew;
 
-    MALLOC( bNew, BLOCK, sizeof(BLOCKt) );
+    bNew = (BLOCK)MALLOC(sizeof(BLOCKt) );
 
     bNew->cPText = NULL;
     bNew->iTextSize = 0;
     bNew->iTextNext = 0;
     bNew->iReadPos = 0;
     bNew->iUnclosedLists = 0;
-    return(bNew);
+    return bNew;
 }
 
 
@@ -186,17 +170,17 @@ BLOCK	bNew;
  *	Author:	Christian Schafmeister (1991)
  *
  *	Add characters to the command buffer.
- *	If the character to add ends the block then return TRUE.
+ *	If the character to add ends the block then return true.
  */
-BOOL
+bool
 bBlockAddChar( BLOCK bBlock, char c )
 {
-BOOL	bEndOfBlock;
+bool	bEndOfBlock;
 
 
-    bEndOfBlock = FALSE;
+    bEndOfBlock = false;
     if ( c == '\\' ) {
-        MESSAGE(( "Got continuation\n" ));
+        MESSAGE("Got continuation\n" );
     } else if ( c == '{' ) {
 	bBlock->iUnclosedLists++;
     } else if ( c == '}' ) {
@@ -204,18 +188,18 @@ BOOL	bEndOfBlock;
  	if ( bBlock->iUnclosedLists < 0 ) bBlock->iUnclosedLists = 0;
     } else if ( c == '\n' ) {
 	if ( cBlockLastChar(bBlock) != '\\' )
-	    if ( bBlock->iUnclosedLists == 0 ) bEndOfBlock = TRUE;
+	    if ( bBlock->iUnclosedLists == 0 ) bEndOfBlock = true;
     }
 
     zBlockAddOneCharacter( bBlock, c );
 
 #ifdef	DEBUG
 if ( bEndOfBlock ) {
-    MESSAGE(( "Ending block.  Text=%s\n", sBlockText(bBlock) ));
+    MESSAGE("Ending block.  Text=%s\n", sBlockText(bBlock) );
 }
 #endif
 
-    return(bEndOfBlock);
+    return bEndOfBlock;
 }
 
 
@@ -227,19 +211,19 @@ if ( bEndOfBlock ) {
  *	Author:	Christian Schafmeister (1991)
  *
  *	Remove the last character from the BLOCK.
- *	If there are no characters to remove then return FALSE.
+ *	If there are no characters to remove then return false.
  */
-BOOL
+bool
 bBlockRemoveChar( BLOCK bBlock )
 {
     if ( bBlock->iTextNext == 0 ) 
-	return(FALSE);
+	return false;
     if ( cBlockLastChar(bBlock) == '{' ) 
 	bBlock->iUnclosedLists--;
     else if ( cBlockLastChar(bBlock) == '}' ) 
 	bBlock->iUnclosedLists++;
     bBlock->iTextNext--;
-    return(TRUE);
+    return true;
 }
 
 
@@ -298,31 +282,31 @@ BlockDestroy( BLOCK *bPBlock )
  *			(Bug Fix)
  *
  *	Read a line from the block into the line buffer.
- *	Return TRUE if the next character in the BLOCK is a '\0'
+ *	Return true if the next character in the BLOCK is a '\0'
  *	meaning that the line is the last line in the block.
  */
-BOOL
+bool
 bBlockReadLine( BLOCK bBlock, char *sLine )
 {
 int		i;
-BOOL		bQuote = FALSE;
+bool		bQuote = false;
 
     for ( i=0; cBlockPeek( bBlock ) != '\n'; i++) {
 	if (((sLine[i] = cBlockRead( bBlock ))) == '"' ) {
-	    if ( bQuote == TRUE )
-	    	bQuote = FALSE;
+	    if ( bQuote )
+	    	bQuote = false;
 	    else 
-	    	bQuote = TRUE;
+	    	bQuote = true;
 	}
     }
     sLine[i] = cBlockRead(bBlock);
-    if ( bQuote == TRUE ) {
-	VP0(( "A close quote was missing.\n" ));
-	VP0(( "I have added quotes to the end of the line and will try it.\n" ));
+    if ( bQuote ) {
+	VP0("A close quote was missing.\n" );
+	VP0("I have added quotes to the end of the line and will try it.\n" );
 	sLine[i++] = '"';
 	sLine[i] = '\n';
 	sLine[i+1] = '\0';
-	VP0((sLine));
+	VP0(sLine);
     }
     sLine[++i] = '\0';
     return(( cBlockPeek(bBlock) == '\0' ));

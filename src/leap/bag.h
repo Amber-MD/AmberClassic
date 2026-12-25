@@ -2,22 +2,6 @@
  *      File: bag.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -68,13 +52,13 @@ typedef BAGt	*BAG;
 
 /*  bag.c  */
 
-extern BAG		bBagCreate();
+extern BAG		bBagCreate(void);
 extern void 		BagDestroy( BAG *bPBag );
 extern void		BagAdd( BAG bBag, GENP PObj );
 extern void		BagAddToEnd( BAG bBag, GENP PObj );
 extern void		BagDescribe( BAG bBag );
-extern BOOL		bBagRemove( BAG bBag, GENP PPtr );
-extern BOOL		bBagContains( BAG bBag, GENP PPtr );
+extern bool		bBagRemove( BAG bBag, GENP PPtr );
+extern bool		bBagContains( BAG bBag, GENP PPtr );
 extern void		BagUniqueAdd( BAG bBag, GENP PObj );
 extern BAGLOOP		blBagLoop( BAG bBag );
 extern GENP		PBagNext( BAGLOOP *blPBagLoop );

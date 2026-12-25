@@ -2,22 +2,6 @@
  *      File: molecule.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -30,6 +14,13 @@
  *     Principal Investigator: Peter A. Kollman                         *
  *                                                                      *
  ************************************************************************
+ *
+ *
+ *      NOTE: MOLECULE class is only unused for finding molecule groups
+ *            for SOLVENT_POINTERS and ATOMS_PER_MOLECULE. There was a
+ *            concept of UNIT -> MOLECULE -> RESIDUE -> ATOM (see
+ *            build.c:BuildHierarcy() which is unused) Normally, the
+ *            molecule level is not used.
  *
  *      Class:
  *              MOLECULE
@@ -68,12 +59,12 @@
  *              Return a pointer to the MOLECULE created.
  */
 MOLECULE
-mMoleculeCreate()
+mMoleculeCreate(void)
 {
 MOLECULE        m;
 
-    MALLOC( m, MOLECULE, sizeof(MOLECULEt) );
-    return(m);
+    m = (MOLECULE)MALLOC(sizeof(MOLECULEt) );
+    return m;
 }
 
 
@@ -125,18 +116,18 @@ LOOP    lContents;
 OBJEKT  oObj;
 STRING  sTemp;
 
-    VP0(( "MOLECULE name: %s\n", mMolecule->cHeader.sName ));
-    VP0(( "MOLECULE sequence number: %d\n", 
-                        iContainerSequence(mMolecule) ));
-    VP0(( "Contents: \n" ));
+    VP0("MOLECULE name: %s\n", mMolecule->cHeader.sName );
+    VP0("MOLECULE sequence number: %d\n", 
+                        iContainerSequence(mMolecule) );
+    VP0("Contents: \n" );
 
     BasicsResetInterrupt();
     lContents = lLoop( (OBJEKT)mMolecule, DIRECTCONTENTS );
     while ( (oObj = oNext(&lContents )) ) {
-        VP0(( "%s\n", sContainerDescriptor( (CONTAINER)oObj, sTemp ) ));
+        VP0("%s\n", sContainerDescriptor( (CONTAINER)oObj, sTemp ) );
 	if ( bBasicsInterrupt() ) {
 	    BasicsResetInterrupt();
-	    VP0(( "Interrupted\n" ));
+	    VP0("Interrupted\n" );
 	    break;
 	}
     }   
@@ -159,9 +150,9 @@ mMoleculeDuplicate( MOLECULE mOld )
 {
 MOLECULE	mNew;
 
-    MALLOC( mNew, MOLECULE, sizeof(MOLECULEt) );
+    mNew = (MOLECULE)MALLOC(sizeof(MOLECULEt) );
     memcpy( mNew, mOld, sizeof(MOLECULEt) );
-    return(mNew);
+    return mNew;
 }
 
 
@@ -286,8 +277,8 @@ MoleculeSetAttribute( MOLECULE mMol, STRING sAttr, OBJEKT oAttr )
 	ContainerSetName( mMol, sOString(oAttr) );
 	return;
     }
-    VP0(( "%s: non-existent attribute for a molecule.\n", sAttr ));
-    VP0(( "\tMolecule attributes: name\n" ));
+    VP0("%s: non-existent attribute for a molecule.\n", sAttr );
+    VP0("\tMolecule attributes: name\n" );
     
 }
 

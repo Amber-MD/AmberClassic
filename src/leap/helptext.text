@@ -91,6 +91,7 @@ Same as addIons, except solvent and solute are treated the same.
 
 
     addIonsRand unit ion1 #ion1 [ion2 #ion2] [separation]
+    addIonsRand unit ion1 ion2 [molarity [separation] ]
 
 
         UNIT      _unit_
@@ -98,20 +99,25 @@ Same as addIons, except solvent and solute are treated the same.
         NUMBER    _#ion1_
         UNIT      _ion2_
         NUMBER    _#ion2_
+        NUMBER    _molarity_
         NUMBER    _separation_
 
 
 Adds counterions in a shell around _unit_ by replacing random solvent
-molecules. If _#ion1_ is 0, the _unit_ is neutralized (_ion1_ must be
-opposite in charge to _unit_, and _ion2_ cannot be specified). Otherwise,
-the specified numbers of _ion1_ [_ion2_] are added [in alternating order].
-If _separation_ is specified, ions will be guaranteed to be more than that
-distance apart in Angstroms.
+molecules. If _#ion1_ is 0, or only _unit_ and two ions given, the _unit_
+is neutralized (_ion1_ must be opposite in charge to _unit_, and _#ion2_
+cannot be specified). Otherwise, the specified numbers of _ion1_ [_ion2_]
+are added. If _molarity_ is specified, solvent count * _molarity_ / 55.51
+in pairs are added. If _separation_ is specified, ions will be guaranteed
+to be more than that distance apart in Angstroms.
 
 Ions must be monoatomic. This procedure is much faster than addIons, as
 it does not calculate charges. Solvent must be present. It must be possible
 to position the requested number of ions with the given separation in the
 solvent.
+
+if default keep_input_solvent is true, then only solvent added by bulk
+solvation will be considered for ion substitution.
 
 The randomness depends on the innvocation of the LEaP executable.
 In particular, if one creates three copies of a unit and performs
@@ -714,6 +720,40 @@ List all of the variables currently defined.
 
 @@endHelp
 
+@@beginHelp:  listParmSets
+
+    listparmSets
+
+List all currently loaded ParmSets
+
+@@endHelp
+
+@@beginHelp:  listResidues
+
+    listResidues
+
+List all currently defined RESIDUE Templates
+
+RESIDUE Template is a variable defined as a UNIT containing a single RESIDUE.
+For each template, print:
+   Variable name
+   UNIT name, HEAD and TAIL atom names and element
+   RESIDUE name, Residue Type, and CONNECT atoms
+   Flags: idendtifies deficiencies in the template:
+     * ATOMs with undefined elements (These are corrected)
+     * RESIDUE name longer than 3 letters (or 4 with N,C prefix)
+     * Residue Type undefined with polymeric RESIDUE (U.HEAD or U.TAIL)
+     * UNIT HEAD or TAIL does not match RESIDUE HEAD or TAIL
+     * RESIDUE lists CONNECT atoms to hydrogen
+
+HEAD and TAIL members of RESIDUE are generally not used as the active links
+are copied to UNIT HEAD and TAIL, so CONNECT 0 or 1 errors are irrelevant
+
+Ideally all residues sould have a defined type, so that type mismatch can
+be excluded in TAIL-to-HEAD bonds.
+
+@@endHelp
+
 @@beginHelp:  loadOff
 
     loadOff filename
@@ -803,7 +843,26 @@ http://q4md-forcefieldtools.org/Tutorial/leap-mol3.php
 
       STRING                       _filename_
 
+Load an mmCIF coordinate file. Standard atom records are read and
+processed as with _loadPdb_. (See loadPdb)
+Atom records are in the "atom_site" category.
+alt_id, ins_code, and formal_charge are optional.
+"struct_conn" is processed as LINK, SSBOND
+"struct_ncs_oper" is processed as MTRIXn records
+"pdbx_struct_oper_list" is processed as REMARK 350 BIOMT records
 
+CIF Processing options:
+CIFReadAuth=TRUE: prefer _auth_ columns over _label_
+
+@@endHelp
+
+
+@@beginHelp:  loadPdb
+
+
+    variable = loadPdb filename
+
+      STRING                       _filename_
 
 Load a Protein Data Bank format file with the file name _filename_.
 The sequence numbers of the RESIDUEs will be determined from the order
@@ -811,25 +870,75 @@ of residues within the PDB file ATOM records.  For each residue in the
 PDB file, LEaP searches the variables currently defined for variable
 names that match the residue name.  If a match is found then the
 contents of the variable are copied into the UNIT created for the PDB
-structure.  If no PDB `TER' card separates the current residue from the
-previous one, a bond is created between the connect1 ATOM of the
-previous residue and the connect0 atom of the new one.  (A PDB TER
-record is also used to detect a new residue in the case of contiguous
-residues with identical residue sequence numbers.)  As atoms are read
-from the ATOM records, their coordinates are written into the
-correspondingly named ATOMs within the residue being built.  If the
-entire residue is read and it is found that ATOM coordinates are missing
-then external coordinates are built from the internal coordinates that
+structure.
+
+If no PDB `TER' record separates the current residue from the previous
+one, a bond is created between the TAIL ATOM of the previous UNIT and
+the HEAD ATOM of the current UNIT. Note that CONNECT0 and CONNECT1 of
+the contained residue are not considered. (A PDB TER record will also
+force a new residue in the case of sequential residues with identical
+residue sequence numbers.)
+
+ATOMs defined in the RESIDUE template but absent from the file will
+have coordinates will be built using the internal coordinates that
 were defined in the matching UNIT (residue) variable.  This allows LEaP
 to build coordinates for hydrogens and lone pairs which are not
 specified in PDB files.  Note that the standard leaprc files include
 commands to establish automatic N- and C-termination of amino acid
 sequences and 5' and 3' termination of nucleic acid sequences.
 
+PDB Processing options (default settings)
 
+pdb_auto_match=TRUE: Match RESIDUE templates by ResName, Residue Type, HEAD,
+                TAIL, CONNECT*, Atom names, and finally Sequence priority
+pdb_match_exact=TRUE: Always rank by all-atom match (no missing heavy or hydrogens)
+pdb_auto_link=TRUE: apply Bonds to all detected Crosslinks with CONNECT
+               (both residues must have CONNECT atoms)
+pdb_allow_nonconnect: 0 = bonded detection requires both atoms marked CONNECT
+                      1 = allow a single non-CONNECT (patch invoked, forward connections may be false positive)
+                      2 = allow bonds between two non-CONNECT atoms (patch invoked)
+pdb_altloc=character: Retain atoms with this non-blank AltLoc, default="A"
+pdb_convert_resname: "standard" = Use resName from the template RESIDUE (traditional method)
+                         Note: this converts to standard name e.g. HIS,HIE) -> HIS if using auto-match libraries
+                     "keep" = keep all input residue names (i.e. HOH=WAT will not convert names to WAT)
+                     "variant" = Use name from the template UNIT
+                         Note: this converts to AMBER variant e.g. (HIS,HIE) -> HIE if using auto-match libraries
+                         Note: variant names longer than 3 characters excluded; same as standard with old libraries
+pdb_link_cutoff=factor: allow TAIL-HEAD bonds up to factor × sum( covalent_radii )
+pdb_crosslink_cutoff=factor: allow CONNECT bonds up to factor × sum( covalent_radii )
+pdb_link_ions=TRUE: apply LINK,CONECT bonds to ions (old default=TRUE, now FALSE)
+pdb_auto_load=TRUE: Automatically "loadOff <resName>.{lib,mol2,prepc}" for missing resName
+pdb_use_link=TRUE: Add bonds using LINK and SSBOND
+pdb_use_conect=TRUE: Add bonds using CONECT (old default)
+pdb_read_model=number:  which MODEL to read, 0=All (old default), -1 = assign extended chainID
+pdb_expand_ncs=TRUE: process symmetry MTRIXn records 9old default)
+pdb_expand_biomt=TRUE: process REMARK BIOMT in place of MTRIXn records
+pdb_reset_chainids=TRUE: Relabel chainId in order A-Z,0-9,a-z then 2-characters
+pdb_patch_file=FILENAME: generate auto-link patch file (to be sourced after loadPdb)
+pdb_build_rotamers=cutoff: Rebuild rotamers if positive: clash distance < cutoff
+                                               negative: VdW radius overlap > -cutoff
 
 @@endHelp
 
+
+@@beginHelp:  loadCif
+
+
+    variable = loadCif filename
+
+      STRING                       _filename_
+
+Load an mmCIF format file with the file name _filename_.
+Processing is identical to PDB format, with appropriate field
+correspondences. mmCIF files also contain both standardized
+ChainID, ResSeq and resName fields. By default, author (origninal)
+fields are parse. To read standardized fields, use the setting:
+
+    set [default] cif_read_auth=FALSE
+
+For all other options, see "help loadPdb"
+
+@@endHelp
 
 @@beginHelp:  loadPdbUsingSeq
 
@@ -856,16 +965,21 @@ see loadPdb.
 @@beginHelp:  logFile
 
 
-    logFile filename
+    logFile filename [ size ]
 
 
       STRING                       _filename_
 
+      NUMBER                       _size_
 
 
 This command opens the file with the file name _filename_ as a log
 file.  User input and ALL output is written to the log file.  Output
-is written to the log file as if the verbosity level were set to 2.
+is written to the log file unless verbosoty is negative.
+
+If filename is null (bare string 'null') the log file is closed.
+If _size_ is given, an existing log file larger than _size_ MB is truncated
+to half of _size_ before opening for logging.
 
 
 @@endHelp
@@ -1215,8 +1329,15 @@ where each sublist is of the form
 
       { "OddAtomName" "LibAtomName" }
 
+or
+
+      { "resName" "OddAtomName" "LibAtomName" }
+
+
 Many `odd' atom names can map to one `standard' atom name, but any single
 odd atom name maps only to the last standard atom name it was mapped to.
+The second form renames atoms only if resName matches the residue name.
+
 
 @@endHelp
 
@@ -1383,6 +1504,109 @@ Sets the SELECT flag on all ATOMs within _obj_.  See the deSelect command.
 
 @@endHelp
 
+@@beginHelp:  resequence
+
+
+    resequence unit
+
+      UNIT                       _unit_
+
+    Renumber all of LEAP's Sequence IDs within _unit_
+
+@@endHelp
+
+@@beginHelp:  selectMask
+
+
+    selectMask unit mask
+
+
+      UNIT                       _unit_
+      STRING                     _mask_
+
+
+
+Sets the SELECT flag on all ATOMs selected by _mask_. Also see the deSelectMask command.
+
+Inline usage:
+   _unit_([R:]_mask_)
+
+   applies _mask_ to _unit_ and returns a LIST of atoms, or residues if R: prefix given
+
+Implements all of cpptraj AtomMask plus:
+1. ~ Forced Literal String, for names containing leading zero or letters * or ?
+3. Full fnmatch() Glob processing, adds bracket expressions
+4. Excludes '=' Wildcard Alias -- this will nto be supported
+5. :#<number> for LEAP Seq index, typically same as :<number>
+6. @#<number> for atom LEAP Seq index, atom sequence within a residue
+
+Note that LEAP Seq index and default flat index are typically the same, unless
+you delete a residue. LEAP's sequence ID is persistant, so that residues after
+the deleted residue retain te original index, whereas :<number> will select
+by the current flat 1-based residue index.
+
+(If you delete atoms/residues, see resequence to re-serialize LEAP Seq IDs)
+
+Atom indexing is similar, but due to AMBER atomMask design, the default atom
+index is the global flat index, and LEAP Index is original sequence within
+a residue. There is no selector for curent 1-based index within a residue.
+
+Full Grammar
+expression  := operand
+             | '!' expression
+             | expression '&' expression
+             | expression '|' expression
+             | '(' expression ')'
+
+operand     := selection_spec_list | '*'
+
+selection_spec_list
+            := selection_spec
+             | res_selection  atom_selection       -- implied AND (narrowing)
+             | mol_selection  atom_selection       -- implied AND
+             | mol_selection  res_selection        -- implied AND
+             | mol_res_selection atom_selection    -- implied AND (3-level chain)
+             | selection_spec_list selection_spec  -- implied OR  (same level)
+
+mol_res_selection
+            := mol_selection res_selection         -- AND, intermediate for 3-level
+
+res_selection
+            := ':' value_list                      -- Flat index
+             | ':#' value_list                     -- LEAP sequential index
+             | ':;' value_list                     -- PDB resSeq
+             | '::' value_list                     -- chain ID (int auto-promoted)
+             | ':(' expression ')'                 -- residues containing expr
+
+atom_selection
+            := '@' value_list                      -- atom name or flat global index
+             | '@#' value_list                     -- LEAP sequential index
+             | '@%' value_list                     -- atom type (always literal)
+             | '@/' value_list                     -- element number or name
+
+mol_selection
+            := '^' value_list                      -- molecule number
+             | '^(' expression ')'                 -- molecules containing expr
+
+value_list  := value (',' value)*
+
+value       := integer
+             | integer '-' integer                 -- numeric range
+             | name                                -- string, glob active
+             | '~' name                            -- forced literal, no glob
+
+name        := chars including *, ?, \\<char> escapes, and [range]
+               See "man fnmatch" for full bracket class functionality.
+               cpptraj compatible atomMask should onle use *, ? and \\
+
+distance_op := ('<' | '>') ('@' | ':' | ';' | '^') number
+             -- select within < or beyond >
+             -- select atoms @, residues :, residus by center ;, or molecules ^
+             -- within or beyond radius in Angstroms
+             -- e.g.  :ALA <@5.0
+
+@@endHelp
+
 
 @@beginHelp:  sequence
 
@@ -1415,6 +1639,22 @@ internal coordinates of the component UNITs.
 @@beginHelp:  scaleCharges
 
 
+    scaleCoor container scale_factor
+
+
+      UNIT/RESIDUE/ATOM   _container_
+
+      NUMBER              _scale_factor_
+
+This command scales the coordinates in the object by _scale_factor_,
+which must be > 0.  It can use used e.g. for *silghtly* over-packed
+solvation box, to help reduce shrinkage in constant-pressure equilibration.
+
+@@endHelp
+
+@@beginHelp:  scaleCharges
+
+
     scaleCharges container scale_factor
 
 
@@ -1442,7 +1682,7 @@ with polarizable atoms, e.g.
 @@beginHelp:  set
 
 
-   set default variable value
+   set [default] variable value
 
       STRING                       _variable_
 
@@ -1452,7 +1692,7 @@ OR
 
     set container parameter object
 
-      UNIT/RESIDUE/ATOM/STRING     _container_
+      UNIT/RESIDUE/ATOM/LIST       _container_
 
       STRING                       _parameter_
 
@@ -1461,14 +1701,13 @@ OR
 
 This command sets the values of some global parameters (when the first
 argument is "default") or sets various parameters associated with _container_.
-
+Lists of objects are accepted, including named Groups or selection Masks.
 
 To see the possible variables for "set default", type "help set_default".
 
-
-The box parameter of a UNIT defines the bounding box of the UNIT; this is
-not a UNIT's periodic box.  The setBox and solvate family of commands add a
-periodic box to a UNIT; for a description, type, e.g., "help setBox".
+The box parameter of a UNIT defines the bounding box of the UNIT; this does
+not define a UNIT's periodic box.  The setBox and solvate family of commands
+add a periodic box to a UNIT; for a description, type, e.g., "help setBox".
 
 
 The more useful parameters for each type of _container_ are the following:
@@ -1477,9 +1716,11 @@ The more useful parameters for each type of _container_ are the following:
 
 
   UNIT         name                 STRING
+               description          STRING (defines HETNAM for residue templates)
                head, tail           ATOM [e.g. unit.1.1]
                restype              "protein" "nucleic" "saccharide" "solvent"
-                                    "undefined" [sets all residues in UNIT]
+                                    "undefined" "ion" "ligand" "other"
+                                                  [sets all residues in UNIT]
                box                  LIST [side lengths: {A B C}]
                                     or NUMBER [cube side length] or "null"
                cap                  LIST [center, radius: {X Y Z  R}]
@@ -1501,105 +1742,168 @@ The more useful parameters for each type of _container_ are the following:
 
 @@endHelp
 
+@@beginHelp:  get
+
+
+    variable = get container parameter
+
+      OR
+
+    variable = get LIST parameter [mode]
+
+      object/value                 _variable_
+
+      UNIT/RESIDUE/ATOM/LIST       _container_
+
+      STRING                       _parameter_
+
+      object                       _object/value_
+
+      STRING                       _mode_
+
+
+This command gets various parameters associated with _container_,
+complementary to set. _container_ may be a list, including a
+named Group or Mask selection
+
+The accessible parameters for each type of _container_ are the following:
+
+  container    parameters           values
+
+
+  UNIT         name                 STRING
+               description          STRING
+               head, tail           ATOM [e.g. unit.1.1]
+               box.x, box.y, box.z  side lengths: A, B, C
+               box                  BOOL: box enabled = 1
+               cap.x, cap.y,        Cap Center, radius: {X Y Z  R}]
+                  cap.z, cap.r
+               cap                  BOOL: cap enabled = 1
+
+               (Note that box and cap are actually bit flags)
+
+
+  RESIDUE      name                 STRING
+               restype              Residue link category (see _set_)
+               connect0, connect1   ATOM [e.g. unit.1.1]
+               imagingAtom          ATOM [e.g. unit.1.1]
+
+
+  ATOM         name, pertName       STRING [<= 4 chars]
+               type, pertType       STRING [<= 2 chars]
+               element              STRING
+               pert                 "true" [or pert flag unset]
+               charge, pertCharge   DOUBLE
+               position.x           X coordinate
+               position.y           Y coordinate
+               position.z           Z coordinate
+
+
+If _container_ is a LIST, the contained objects should all be one of the above
+types, and _mode_ is one of:
+  "ave" -- calculate average of all elements.
+  "sum" -- calculate sum of all elements.
+  "elem" -- return the first result encountered
+
+You may also use the string 'count' to query the number of objects in the list:
+
+   get LIST count
+
+@@endHelp
+
 
 @@beginHelp:  set_default
 
 Allowed arguments to "set default variable value" are these:
 
-  variables        values       descriptions
+  variables	   values	descriptions
 
+  PdbWriteCharges  "on"		Write charge to each ATOM record as B-factor
+		   "off"	(default)
+  PDB_Bulk_Q       real         Occupancy value for Bulk Solvent atoms (default=1.0)
 
-  PdbWriteCharges  "on"         Write charge to each ATOM record as B-factor
-                   "off"        (default)
+  (See help loadPdb for pdb_* settings)
 
+  keep_chainid	   "on"		Keep ChainId and ResId number read from PDB.
+				These are written to prmtop arrays
+				RESIDUE_CHAINID and RESIDUE_NUMBER, as with
+				parmed "addPdb". Supports 2-character chainId
+		   "off"	(default)
 
-  keep_chainid     "on"         Keep ChainId and ResId number read from PDB.
-                                These are written to prmtop arrays
-                                RESIDUE_CHAINID and RESIDUE_NUMBER, as with
-                                parmed "addPdb". Supports 2-character chainId
-                   "off"        (default)
+  hybrid36	   "on"		Write PDB files using hybrid36 format for
+				overflow instead of Leap's extra column mode.
+				(Reading PDB will auto-detect either form.)
+				(default)
+		   "off"	Use old LEaP procedure for overflows
 
+  CIF_use_auth	   "on"		read *_auth fields
+		   "off"	read wwPDB-standardized fields
 
-  hybrid36         "on"         Write PDB files using hybrid36 format for
-                                overflow instead of Leap's extra column mode.
-                                (Reading PDB will auto-detect either form.)
-                                (default)
-                   "off"        Use old LEaP procedure for overflows
+  OldPrmtopFormat  "on"		use prmtop format from Amber6 and earlier
+		   "off"	use the new prmtop format (default)
 
+  PrmTop_NetCDF    "on"		Write experimental NetCDF PRMTOP with saveAmberParmNetCDF
 
-  PdbReadBioMT     "on"         Read REMARK 350 BIOMT matrices in place of
-                                MTRIXn matrices to generate a biological unit.
-                                Currently only functional with single defined
-                                biomolecule, an does noe de-duplicate chainId;
-                                If off, MTRIXn expansion is always enabled.
-                                (Reading PDB will auto-detect either form.)
-                   "off"        (default)
-
-
-  OldPrmtopFormat  "on"         use prmtop format from Amber6 and earlier
-                   "off"        use the new prmtop format (default)
-
-
-  Charmm           "on"         include terms for CHARMM22 force fields
-                   "off"        don't include these (default)
-
+  Charmm	   "on"		include terms for CHARMM22 force fields
+		   "off"	don't include these (default)
 
   DeleteExtraPointAngles
-                   "on"         delete angles and torsions relating to
-                                   extra points (default)
-                   "off"        don't delete these (for older codes only)
+		   "on"		delete angles and torsions relating to
+				   extra points (default)
+		   "off"	don't delete these (for older codes only)
 
+  FlexibleWater    "on"		allow for flexible 3-point water models
+		   "off"	assume 3-point water models are rigid (default)
 
-  FlexibleWater    "on"         allow for flexible 3-point water models
-                   "off"        assume 3-point water models are rigid (default)
+  PBRadii	   "bondi"	use Bondi radii for generalized Born
+		   "mbondi"	use H-modified Bondi radii (default)
+		   "mbondi2"	use H(N)-modified Bondi radii
+		   "mbondi3"	ArgH and AspGluO modified Bondi2 radii
+		   "parse"	Radii from the Sitkoff et al. parse parameters
+		   "pbamber"	Huo and Kollman optimized radii (old!)
+		   "amber6"	use radii that were the default in amber6
+				   (only recommended for backwards compat.)
 
+  Dielectric	   "distance"	use distance-dependent dielectric (default)
+		   "constant"	use constant dielectric
 
-  PBRadii          "bondi"      use Bondi radii for generalized Born
-                   "mbondi"     use H-modified Bondi radii (default)
-                   "mbondi2"    use H(N)-modified Bondi radii
-                   "mbondi3"    ArgH and AspGluO modified Bondi2 radii
-                   "parse"      Radii from the Sitkoff et al. parse parameters
-                   "pbamber"    Huo and Kollman optimized radii (old!)
-                   "amber6"     use radii that were the default in amber6
-                                   (only recommended for backwards compat.)
+  dipole_damp_factor	real	sets the default value for "DIPOLE_DAMP_FACTOR"
+				for dipole screening factors in Thole models.
+				Valid value > 0.0
 
+  sceescalefactor  real		sets the default value for "SCEE_SCALE_FACTOR"
+				for 1-4 EEL scaling factors. Valid value > 0.0.
+				Default=1.2.
 
-  Dielectric       "distance"   use distance-dependent dielectric (default)
-                   "constant"   use constant dielectric
+  scnbscalefactor  real		sets the default value for "SCNB_SCALE_FACTOR"
+				for 1-4 NB scaling factors. Valid value > 0.0.
+				Default=2.0.
 
+  CMAP		   "on"		include CMAP corrections for dihedrals
+		   "off"	don't include these (default)
 
-  dipole_damp_factor    real    sets the default value for "DIPOLE_DAMP_FACTOR"
-                                for dipole screening factors in Thole models.
-                                Valid value > 0.0
+  ipol		   integer	Sets the default value for IPOL.
+				Valid values are 0 - 4.
+				Default value is 0, meaning disabled.
 
+  nocenter	   "on"		coordinates will not be centered in the
+				periodic simulation box
+		   "off"	coordinates will be centered (default)
 
-  sceescalefactor  real         sets the default value for "SCEE_SCALE_FACTOR"
-                                for 1-4 EEL scaling factors. Valid value > 0.0.
-                                Default=1.2.
+  reorder_residues "on"		solvent will be moved to the end (default)
+		   "off"	residue order will be maintained as input.
 
+  reorder_molecules "on"	Sort atoms so that all molecules are contiguous
+				so that ATOMS_PER_MOLECULE can partition atoms
 
-  scnbscalefactor  real         sets the default value for "SCNB_SCALE_FACTOR"
-                                for 1-4 NB scaling factors. Valid value > 0.0.
-                                Default=2.0.
+  random_orientation "on"	Randomize the direction of rotatable atoms built.
 
+  Only for compatibility (to be removed):
+  original_cmap_order "on"	Order CMAP on PRMTOP as original code
+  compatible "on"		Keep various compatibilities like inexact PI,
+				reverse list order on copy (prmtop arrays reversed)
 
-  CMAP             "on"         include CMAP corrections for dihedrals
-                   "off"        don't include these (default)
-
-
-  ipol             integer      Sets the default value for IPOL.
-                                Valid values are 0 - 4.
-                                Default value is 0, meaning disabled.
-
-
-  nocenter         "on"         coordinates will not be centered in the
-                                periodic simulation box
-                   "off"        coordinates will be centered (default)
-
-
-  reorder_residues "on"         solvent will be moved to the end (default)
-                   "off"        residue order will be maintained as input.
-
+See also: "help loadPdb" for many additional PDB processing options
 
 @@endHelp
 
@@ -1624,6 +1928,28 @@ use "centers" if the system has been previously equilibrated as a
 periodic box. See the solvateBox command for a description of the
 buffer object, which extends either type of box by an arbitrary amount.
 
+See also: setCell for fixed box or to use CRYST1 dimensions
+
+
+@@endHelp
+
+@@beginHelp:  setCell
+
+
+    setCell solute [ a b c [ alpha beta gamma | beta ]]
+
+      UNIT                         _solute_
+
+      NUMBER                       _a_ ... _beta_
+
+
+The setCell command creates a periodic box around the _solute_ UNIT
+when the exact values are known. Most useful with solvateCell. If invoked
+with no arguments, the values read from PDB CRYST1 are flagged as valid
+for solvateBox and solvateOct, which oherwise derive an optimal centered
+box.
+
+See also: setBox, solvateCell
 
 @@endHelp
 
@@ -1753,6 +2079,36 @@ code imaging.
 
 @@endHelp
 
+
+
+@@beginHelp:  solvateCell
+
+
+    solvateCell solute solvent [ closeness ]
+
+
+      UNIT                         _solute_
+
+      UNIT                         _solvent_
+
+      NUMBER                       _closeness_
+
+
+
+The solvateCell command fills the box with origin at (0,0,0) and supports
+a general triclinic cell with full consideration of solute wrapping.
+The _solute_ UNIT is modified by the addition of _solvent_ RESIDUEs.
+
+The perdiodic box must be set first. If CRYST1 values were present in
+the solute UNIT PDB file, it will be used, unlike solvatebox which will
+replace the CRYST1 values.
+
+The solvent box UNIT is copied and repeated in all three spatial directions
+to fill the bos/cell. An optional solute atom closeness option defines the
+clsoe contact cutoff for solvent exclusion. Periodic wrapping of solute
+atoms accounted for in solvent overlap detection.
+
+@@endHelp
 
 
 @@beginHelp:  solvateCap

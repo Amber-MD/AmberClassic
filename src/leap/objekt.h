@@ -2,22 +2,6 @@
  *      File: object.h
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -43,7 +27,7 @@
 
 #ifndef OBJEKT_H
 #define OBJEKT_H
- 
+#include <stdint.h> 
 /*
 #####################################################################
 
@@ -73,9 +57,6 @@
 #define ASSOCid         'a'
 
 #define	NO_OBJEKTid	'?'
-
-
-
 
 
 /*
@@ -121,12 +102,67 @@
 
 */
 
-typedef struct  {
+typedef struct OBJEKTSTRUCT {
 	char            cObjType;
-	int             iReferences; 
+	uint16_t        iReferences; 
+#ifdef DEBUG
+	GENP            PKlass;
+#endif
 } OBJEKTt;
 
 typedef OBJEKTt *OBJEKT;
+
+extern	KLASSt	GkTObjekt;
+
+#ifdef DEBUG
+#define VERIFYOBJEKT_loc( O, Oid, file, line ) {\
+    if ( iObjectType(O) != Oid ) {\
+        fprintf(stderr, "ERROR, Object of type: %c should be type: %c\n",\
+                iObjectType(O), Oid );\
+        fprintf(stderr, "In file: %s   line: %d\n",file,line );\
+        abort(); \
+    }}
+#define CK_loc(x,c,file,line) ((!(x)||(GENP)((x)->PKlass)!=(GENP)(c))?BasicsKlassMismatchPanic((x),file,line):0)
+#define assert_loc(cond, file, line) \
+    ((cond) ? (void)0 : (fprintf(stderr, "%s:%d: assertion failed: %s\n", (file), (line), #cond), abort()))
+static inline bool bIsObjekt(void *p) {
+    OBJEKT o = (OBJEKT)p;
+    return (o->PKlass == (GENP)&GkTObjekt);
+}
+static inline int iGetObjektType( void *o ) {
+    if (!o) return NULLid;
+    assert(bIsObjekt(o));
+    return (int)((OBJEKT)o)->cObjType;
+}
+static inline OBJEKT objekt_from_objekt(OBJEKT o) { return o; }
+static inline OBJEKT objekt_from_genp(GENP p) { return p ? (assert(bIsObjekt(p)), (OBJEKT)p) : NULL; }
+
+#define OBJEKT_from(x) _Generic((x), \
+    OBJEKT: objekt_from_objekt, \
+    CONTAINER: objekt_from_container, \
+    UNIT: objekt_from_unit, \
+    MOLECULE: objekt_from_molecule, \
+    RESIDUE: objekt_from_residue, \
+    ATOM: objekt_from_atom, \
+    INTERNAL: objekt_from_internal, \
+    GENP: objekt_from_genp, \
+    LIST: objekt_from_list, \
+    ASSOC: objekt_from_assoc, \
+    PARMSET: objekt_from_parmset, \
+    OSTRING: objekt_from_string, \
+    ODOUBLE: objekt_from_double \
+)(x)
+
+#define iObjectType( o ) iGetObjektType((void*)o)
+
+#else
+
+#define OBJEKT_from(x) ((OBJEKT)(x))
+#define iObjectType( o ) \
+        ( (o) ? (int)(OBJEKT_from(o)->cObjType) : NULLid )
+
+#endif
+
 
 /*
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -146,13 +182,10 @@ extern OBJEKT	oCopy(OBJEKT oCur);
 extern void	Destroy(OBJEKT  *oPObject);
 extern void	Describe(OBJEKT oObject);
 
-#define iObjectType( o ) \
-        (o==NULL ? NULLid : (int)(((OBJEKT)(o))->cObjType))
-
-extern BOOL	bObjectInClass(OBJEKT oObject, int iClass);
+extern bool	bObjectInClass(OBJEKT oObject, int iClass);
 extern char	*sObjectIndexType(int iType);
 extern char	*sObjectType(OBJEKT oObj);
-extern BOOL	bObjektWarnType(OBJEKT oObj, int iType);
+extern bool	bObjektWarnType(OBJEKT oObj, int iType);
 
 
 	/* DO NOT USE oObjectDuplicate from applications */
@@ -162,22 +195,19 @@ extern BOOL	bObjektWarnType(OBJEKT oObj, int iType);
 
 extern OBJEKT	oObjectDuplicate(OBJEKT oOld);
 
-#define	INVALIDATE_OBJEKT(o)		(((OBJEKT)(o))->cObjType = NO_OBJEKTid )
+#define	INVALIDATE_OBJEKT(o)		(OBJEKT_from(o)->cObjType = NO_OBJEKTid )
 
 
 
-#define REF( o ) {if ( o!=NULL ) (((OBJEKT)(o))->iReferences++);}
+#define REF( o ) (!(o)?NULL:(OBJEKT_from(o)->iReferences++,(o)))
 
 #define DEREF( o )      {\
 	if ( (OBJEKT)(o)!=NULL ) {\
-        	((OBJEKT)(o))->iReferences--;\
-        	if ( ((OBJEKT)(o))->iReferences<=0 ) \
+        	OBJEKT_from(o)->iReferences--;\
+        	if ( OBJEKT_from(o)->iReferences<=0 ) \
 			Destroy((OBJEKT *)&(o));\
 	}\
 }
-
-
-
 
 
 /*
@@ -189,15 +219,15 @@ extern OBJEKT	oObjectDuplicate(OBJEKT oOld);
 #ifdef  DEBUG
 #define VERIFYOBJEKT( O, Oid ) {\
     if ( iObjectType(O) != Oid ) {\
-        MESSAGE(( "ERROR, Object of type: %c should be type: %c\n",\
-                iObjectType(O), Oid ));\
-        MESSAGE(( "In file: %s   line: %d\n", __FILE__, __LINE__ ));\
+        MESSAGE( "ERROR, Object of type: %c should be type: %c\n",\
+                iObjectType(O), Oid );\
+        MESSAGE( "In file: %s   line: %d\n", __FILE__, __LINE__ );\
     }}
 #define BADOBJEKT( O ) {\
     if ( iObjectType(O) != Oid ) {\
-        MESSAGE(( "ERROR, Bad object of type: %c\n",\
-                iObjectType(O) ));\
-        MESSAGE(( "In file: %s   line: %d\n", __FILE__, __LINE__ ));\
+        MESSAGE( "ERROR, Bad object of type: %c\n",\
+                iObjectType(O) );\
+        MESSAGE( "In file: %s   line: %d\n", __FILE__, __LINE__ );\
     }}
 #else
 #define VERIFYOBJEKT( O, Oid )

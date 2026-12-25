@@ -2,22 +2,6 @@
  *      File:   elements.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -39,10 +23,13 @@
 #include	"basics.h"
 
 #include        "elements.h"
+#include        "parmLib.h"
+#include        "amber.h" // to look up elements from addAtomType
+#include        "parser.h" // for GplAllParmLibs;
 
 /*	1st 7 rows of periodic table	*/
 
-ELEMENTt        GeaElements[] = {
+const ELEMENTt        GeaElements[] = {
 
 	{       "Lp",   LONEPAIR        },
 
@@ -185,17 +172,45 @@ ELEMENTt        GeaElements[] = {
  *      Return the element number for the element name.
  */
 int     
-iElementNumber( char *sName )
+iElementNumber(const char *sName )
 {
 int             i;
 
     for (i=0; GeaElements[i].iNumber != NOELEMENT; i++)
         if ( strcmp( GeaElements[i].sName, sName ) == 0 ) 
-            return(GeaElements[i].iNumber);
+            return GeaElements[i].iNumber;
 
-    return(NOELEMENT);
+    return NOELEMENT;
 }
 
+
+
+
+/*
+ *       iPdbElement
+ *
+ *       Author: Juno Krahn (2025)
+ *
+ *       Version fo the above for fixed-width, right-justified, case-insensitive second letter
+ */
+int
+iPdbElementNumber(const char *sName) {
+int            i;
+    if (sName[0]==0) return 0;
+    if (sName[0]==' ') {
+        for (i=0; GeaElements[i].iNumber != NOELEMENT; i++) {
+            if ( GeaElements[i].sName[1] == 0 && GeaElements[i].sName[0] == sName[1])
+                return GeaElements[i].iNumber;
+        }
+    } else {
+        for (i=0; GeaElements[i].iNumber != NOELEMENT; i++) {
+            if ( GeaElements[i].sName[0] == sName[0] &&
+                 GeaElements[i].sName[1] == (sName[0] | 0x20)) // force 2nd char to lower case
+                return GeaElements[i].iNumber;
+        }
+    }
+    return 0;
+}
 
 
 
@@ -207,27 +222,27 @@ int             i;
  *
  *      Return the element name for the element number.
  */
-char *
+const char *
 sElementName( int iNumber, char *sName )
 {
 int             i;
 
 
     for (i=0; GeaElements[i].iNumber != NOELEMENT; i++) {
-        if ( GeaElements[i].iNumber == iNumber ) {
-            strcpy( sName, GeaElements[i].sName );
-            return(sName);
-        }
+        if ( GeaElements[i].iNumber == iNumber ) break;
     }
-    strcpy( sName, NOELEMENTNAME );
-    return(sName);
+    if (sName) {
+        strcpy( sName, GeaElements[i].sName );
+        return sName;
+    }
+    return GeaElements[i].sName;
 }
 
 
 
 
 /*
- *      iElementNumberFromAmber
+ *      iElementNumberFromName
  *
  *	Author:	Christian Schafmeister (1991)
  *
@@ -239,7 +254,7 @@ int             i;
  *	Only the first characters of sName are compared.
  */
 int
-iElementNumberFromAmber( char *sName )
+iElementNumberFromName(const char *sName )
 {
 int             i;
 STRING		sTemp;
@@ -250,7 +265,7 @@ STRING		sTemp;
      */
 
     while ( *sName == ' ' ) sName++;
-    while ( isdigit( *sName ) ) sName++;
+    while ( isdigit( (unsigned char)*sName ) ) sName++;
 
 		/* Compare the two-character element names */
     for (i=0; GeaElements[i].iNumber != NOELEMENT; i++) {
@@ -258,9 +273,9 @@ STRING		sTemp;
 	if (strlen(GeaElements[i].sName) == 2 ) {
 	    strcpy( sTemp, GeaElements[i].sName );
 	    sTemp[1] = cUpper(sTemp[1]);
-            if ( strncmp( sTemp, sName, 2 ) == 0 ||
-	         strncmp( GeaElements[i].sName, sName, 2 ) == 0 ) 
-	        return(GeaElements[i].iNumber);
+            if ( strncmp( sTemp, sName, 2 ) == 0 ||   // uppercase ***unreliable match*** CA -> Ca
+	         strncmp( GeaElements[i].sName, sName, 2 ) == 0 ) // possibly mixed case
+	        return GeaElements[i].iNumber;
 	}
     }
 		/* Compare the one-character element names */
@@ -268,13 +283,25 @@ STRING		sTemp;
 
 	if (strlen(GeaElements[i].sName) == 1 ) {
 	    if ( GeaElements[i].sName[0] == sName[0] )
-		return(GeaElements[i].iNumber);
+		return GeaElements[i].iNumber;
 	}
     }
 
-    return(NOELEMENT);
+    return NOELEMENT;
 }
 
 
-
-
+int
+iElementNumberFromType(const char *sTypeName )
+{
+int iTemp, iElement;
+PARMSET psTemp;
+    PARMLIB_LOOP(GplAllParameters, psTemp,
+           (iTemp = iParmSetFindAtom(psTemp, sTypeName)));
+    if (iTemp != PARM_NOT_FOUND) {
+        ParmSetAtom(psTemp, iTemp, NULL, NULL, NULL, NULL, NULL,
+                NULL, NULL, NULL, &iElement, NULL, NULL);
+        return iElement;
+    }
+    return iAtomTypeToElement(sTypeName); // Elements defined by addAtomType command
+}

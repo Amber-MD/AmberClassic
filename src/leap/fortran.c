@@ -2,22 +2,6 @@
  *      File:   fortran.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -62,6 +46,7 @@
 
 
 #include	"basics.h"
+#include	"fortran.h"
 
 #include        "stringExtra.h"
 
@@ -81,13 +66,14 @@ static  STRING  SsFormat;
 static  FILE*   SfFile;
 static  int     SiPerLine;
 static  int     SiOnLine = 0;   /* Stores the # of entries already on line */
-static  BOOL    SbWroteNothing;
+static  bool    SbWroteNothing;
+static  int     SiIntWidth;
 
 static  STRING  SsInput;
-static  BOOL    SbNeedInput = TRUE;
+static  bool    SbNeedInput = true;
 
-static	BOOL	SbFortranDebug = FALSE;
-static	STRING	GsFortranDebug;
+static	bool	SbFortranDebug = false;
+STRING	GsFortranDebug;
 
 
 
@@ -104,14 +90,14 @@ static	STRING	GsFortranDebug;
  *	Read the next line into the STATIC variable SsInput.
  */
 static void
-zFortranGetInputLine()
+zFortranGetInputLine(void)
 {
    while ( !feof(SfFile) ) {
 	SsInput[0] = '\0';
 	fgets( SsInput, sizeof(SsInput), SfFile );
 	if ( SsInput[0] == FORTRAN_DEBUG_COMMENT_CHAR ) {
 	    strcpy( GsFortranDebug, &(SsInput[1]) );
-	    MESSAGE(( "FORTRAN DEBUG:%s", GsFortranDebug ));
+	    MESSAGE("FORTRAN DEBUG:%s", GsFortranDebug );
 	    continue;
 	}
 	break;
@@ -138,10 +124,51 @@ zFortranGetInputLine()
 void
 FortranFile( FILE *fOut )
 {
-    SbNeedInput = TRUE;
+    SbNeedInput = true;
     SfFile = fOut;
 }
 
+static const char *ScPSection = NULL;
+
+void FortranSection(const char *label) {
+  char line[80];
+  ScPSection = label;
+  sprintf(line,"%%FLAG %s",label);
+  FortranFormat(1, "%-80s");
+  FortranWriteString(line);
+}
+
+void FortranIntFormat(int maxval) {
+  char fmt[32],line[80];
+  int width, count;
+  static bool bWarned = false, bWarn8 = false;
+  width = snprintf(NULL, 0, "%d", maxval);
+  //if (GDefaults.bCompatible && maxval >= 0) width++; // ensure space between numbers (if signed, there's already room)
+  //if (GDefaults.bCompatible && width < 8) width=8; // ensure minimum width = 8 (original V1 compatibility)
+  if (GDefaults.dPrmtopFormat == 1.0) {
+    if (width < 8) {
+      width = 8;
+    } else if (width == 8) {
+      if (!bWarn8) {
+        VPWARN("PRMTOP: Large integers eliminate spacing: will break fragile parsers\n");
+        bWarn8 = true;
+      }
+    } else if (!bWarned) { // width > 8
+      VPWARN("PRMTOP: Integer format expanded to accomodate large structure\n");
+      bWarned = true;
+    }
+  }
+  snprintf(fmt, sizeof(fmt), "%%%dd", width);  /* e.g. "%4d" */
+  count = 80 / width;                 /* ints per line */
+  if (GDefaults.dPrmtopFormat>1.0) {
+    sprintf(line,"%%COMMENT CFORMAT:%s;", fmt);
+    FortranWriteString(line);
+  }
+  sprintf(line,"%%FORMAT(%dI%d)",count,width);
+  FortranWriteString(line);
+  FortranFormat(count, fmt);
+  SiIntWidth = width;
+}
 
 
 
@@ -158,7 +185,7 @@ FortranFormat( int iPerLine, char *sFormat )
     SiPerLine = iPerLine;
     strcpy( SsFormat, sFormat );
     SiOnLine = 0;
-    SbWroteNothing = TRUE;
+    SbWroteNothing = true;
 }
 
 
@@ -174,9 +201,16 @@ FortranFormat( int iPerLine, char *sFormat )
 void
 FortranWriteInt( int iVal )
 {
-    fprintf( SfFile, SsFormat, iVal );
+    static const char *sWarnSection=NULL;
+    int n = fprintf( SfFile, SsFormat, iVal );
+    if (n > SiIntWidth) {
+        // warn on overflow
+        if (sWarnSection != ScPSection)
+            VPFATAL("Integer overflow in %s, writing value %d with format width %d\n", ScPSection, iVal, SiIntWidth);
+        sWarnSection = ScPSection;
+    }
     SiOnLine++;
-    SbWroteNothing = FALSE;
+    SbWroteNothing = false;
     if ( SiOnLine >= SiPerLine ) {
         fprintf( SfFile, "\n" );
         SiOnLine = 0;
@@ -200,7 +234,7 @@ FortranWriteDouble( double dVal )
 {
     fprintf( SfFile, SsFormat, dVal );
     SiOnLine++;
-    SbWroteNothing = FALSE;
+    SbWroteNothing = false;
     if ( SiOnLine >= SiPerLine ) {
         fprintf( SfFile, "\n" );
         SiOnLine = 0;
@@ -223,7 +257,7 @@ FortranWriteString( char *sVal )
 {
     fprintf( SfFile, SsFormat, sVal );
     SiOnLine++;
-    SbWroteNothing = FALSE;
+    SbWroteNothing = false;
     if ( SiOnLine >= SiPerLine ) {
         fprintf( SfFile, "\n" );
         SiOnLine = 0;
@@ -242,11 +276,11 @@ FortranWriteString( char *sVal )
  *      and end of line.
  */
 void
-FortranEndLine()
+FortranEndLine(void)
 {
     if ( SbWroteNothing || SiOnLine != 0 ) 
 	fprintf( SfFile, "\n" );
-    SbWroteNothing = TRUE;
+    SbWroteNothing = true;
     SiOnLine = 0;
 }
 
@@ -261,25 +295,25 @@ FortranEndLine()
 char *
 sFortranReadString( char *sString )
 {
-BOOL            bGotOne;
+bool            bGotOne;
 int             iLen;
 
-    bGotOne = FALSE;
+    bGotOne = false;
     strcpy( sString, "" );
     while ( !bGotOne ) {
         if ( SbNeedInput ) {
-            if ( feof(SfFile) ) return(NULL);
+            if ( feof(SfFile) ) return NULL;
             strcpy( SsInput, "" );
 	    zFortranGetInputLine();
             if ( (iLen=strlen(SsInput)) > 0 ) SsInput[iLen-1] = '\0';
         }
-        SbNeedInput = FALSE;
+        SbNeedInput = false;
         sRemoveLeadingSpaces( SsInput );
         sRemoveFirstString( SsInput, sString );
-        if ( strlen(sString)!=0 ) bGotOne = TRUE;
+        if ( strlen(sString)!=0 ) bGotOne = true;
         SbNeedInput = ( strlen(SsInput)==0 );
    }
-   return(sString);
+   return sString;
 }
 
 
@@ -295,25 +329,25 @@ int             iLen;
 char *
 sFortranReadLabel( char *sString )
 {
-BOOL            bGotOne;
+bool            bGotOne;
 int             iLen;
 
-    bGotOne = FALSE;
+    bGotOne = false;
     strcpy( sString, "" );
     while ( !bGotOne ) {
         if ( SbNeedInput ) {
-            if ( feof(SfFile) ) return(NULL);
+            if ( feof(SfFile) ) return NULL;
 	    zFortranGetInputLine();
             if ( (iLen=strlen(SsInput)) > 0 ) SsInput[iLen-1] = '\0';
         }
-        SbNeedInput = FALSE;
-        strncpy( sString, SsInput, 4 );
+        SbNeedInput = false;
+        memcpy( sString, SsInput, 4 );
         sString[4] = '\0';
         strcpy( SsInput, SsInput+4 );
-        if ( strlen(sString)!=0 ) bGotOne = TRUE;
+        if ( strlen(sString)!=0 ) bGotOne = true;
         SbNeedInput = ( strlen(SsInput)==0 );
    }
-   return(sString);
+   return sString;
 }
 
 
@@ -326,14 +360,14 @@ int             iLen;
  *      Read the next string and return it as an integer.
  */
 int
-iFortranReadInt( )
+iFortranReadInt(void)
 {
 STRING          sInt;
 int             iVal;
 
     sFortranReadString( sInt );
     sscanf( sInt, "%d", &iVal );
-    return(iVal);
+    return iVal;
 }
 
 
@@ -347,14 +381,14 @@ int             iVal;
  *      Read the next string and return it as a double.
  */
 double  
-dFortranReadDouble( )
+dFortranReadDouble(void)
 {
 STRING          sDouble;
 double          dVal;
 
     sFortranReadString( sDouble );
     sscanf( sDouble, "%lf", &dVal );
-    return(dVal); 
+    return dVal; 
 }
 
 
@@ -367,7 +401,7 @@ double          dVal;
  *	Skip a line of input
  */
 void
-FortranSkipLine()
+FortranSkipLine(void)
 {
     if ( feof(SfFile) ) 
 	return;
@@ -389,15 +423,15 @@ FortranSkipLine()
  *	the nasty looking files.
  */
 void
-FortranDebugOn()
+FortranDebugOn(void)
 {
-    SbFortranDebug = TRUE;
+    SbFortranDebug = true;
 }
 
 /*
  *	FortranDebug
  *
- *	If SbFortranDebug is TRUE then write the
+ *	If SbFortranDebug is true then write the
  *	string to the output file with a comment character
  *	prefixed to it.
  */

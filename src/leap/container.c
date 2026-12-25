@@ -2,22 +2,6 @@
  *      File: container.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -25,7 +9,7 @@
  *     VERSION: 1.0                                                     *
  *     Programmers:                                                     *
  *             Christian Schafmeister                                   *
- *             David A. Rivkin                                             *
+ *             David A. Rivkin                                          *
  *                                                                      *
  *     Principal Investigator: Peter A. Kollman                         *
  *                                                                      *
@@ -103,7 +87,7 @@ CONTAINER       c;
     c = NULL;
     switch ( iType ) {
         case CONTAINERid:
-            DFATAL( ("Illegal to create raw CONTAINERs") );
+            DFATAL("Invalid to create raw CONTAINERs");
             break;
         case UNITid:
             c = (CONTAINER)uUnitCreate();
@@ -118,15 +102,17 @@ CONTAINER       c;
             c = (CONTAINER)aAtomCreate();
             break;
         default:
-            DFATAL( ("ERROR, can't create unknown CONTAINER id:%d", iType) );
+            DFATAL("ERROR, can't create unknown CONTAINER id:%d", iType);
             break;
     }
 
         /* Initialize the CONTAINER itself */
-    c->lContents = oCreate(LISTid);
+    c->lContents = LIST_from(oCreate(LISTid));
     strcpy( c->sName, "" );
     c->cContainedBy = NULL;
+#ifdef ENABLE_GUI
     c->dDisp = dDisplayerCreate((GENP)c);
+#endif
     ContainerSetSequence(c,NOSEQUENCE);
 
                 /* Set the next sequence number given to a Child */
@@ -134,7 +120,7 @@ CONTAINER       c;
     c->iNextChildsSequence = 1;
                                         
     
-    return(c);
+    return c;
 }
 
 
@@ -158,24 +144,23 @@ CONTAINER       c;
 void    
 ContainerDestroy( CONTAINER *cPContainer )
 {
-LISTLOOP        llLoop;
-OBJEKT          oObj;
 
     if ( *cPContainer == NULL ) 
         return;
  
+#ifdef ENABLE_GUI
     if ((*cPContainer)->dDisp != NULL)  
         DisplayerDestroy(&((*cPContainer)->dDisp));
+#endif
  
-                /* DEREF the contents of the CONTAINER */
+    /* DEREF the contents of the CONTAINER and destroy the List */
                 
-    llLoop = llListLoop((LIST)(*cPContainer)->lContents);
-    while ( (oObj=oListNext(&llLoop))!= NULL ) DEREF(oObj);
+    LIST_from((*cPContainer)->lContents)->bFreeChildren = true;
     ListDestroy((LIST *)&((*cPContainer)->lContents));
     
     switch ( iObjectType(*cPContainer) ) {
         case CONTAINERid:
-            DFATAL( ("Illegal to destroy raw CONTAINERs") );
+            DFATAL("Invalid to destroy raw CONTAINERs" );
             break;
         case UNITid:
             UnitDestroy((UNIT *)cPContainer);
@@ -190,8 +175,8 @@ OBJEKT          oObj;
             AtomDestroy((ATOM *)cPContainer);
             break;
         default:
-            DFATAL( ("Attempting to destroy CONTAINER with id:%c", 
-                        iObjectType(*cPContainer)) );
+            DFATAL("Attempting to destroy CONTAINER with id:%c", 
+                        iObjectType(*cPContainer));
             break;
     }
 }
@@ -220,7 +205,7 @@ ContainerDescribe( CONTAINER cContainer  )
 {
     switch ( iObjectType(cContainer) ) {
         case CONTAINERid:
-            DFATAL( ("Attempt to describe a raw CONTAINER") );
+            DFATAL("Attempt to describe a raw CONTAINER");
             break;
         case UNITid:
             UnitDescribe( (UNIT)cContainer );
@@ -235,8 +220,8 @@ ContainerDescribe( CONTAINER cContainer  )
             AtomDescribe( (ATOM)cContainer );
             break;
         default:
-            DFATAL( ("Attempting to describe CONTAINER with id:%d", 
-                        iObjectType(cContainer)) );
+            DFATAL("Attempting to describe CONTAINER with id:%d", 
+                        iObjectType(cContainer));
             break;
     }
 }
@@ -257,13 +242,11 @@ ContainerDescribe( CONTAINER cContainer  )
 void    
 ContainerAdd( CONTAINER cContainer, OBJEKT oObject )
 {
-    TESTMEMORY();
 
                 /* Add the OBJEKT to the end of the list to perserve */
                 /* the NATURAL ORDER OF THINGS */
     ListAddToEnd( (LIST)cContainer->lContents, oObject );
         
-    TESTMEMORY();
                 /* If the object being placed within this container */
                 /* is itself a container then record within the object */
                 /* which container it is being placed within. */
@@ -271,10 +254,10 @@ ContainerAdd( CONTAINER cContainer, OBJEKT oObject )
         ContainerSetSequence( oObject, 
                 iContainerNextChildsSequenceInc(cContainer) );
         ContainerSetWithin( oObject, cContainer );
+        // And track which node points this object
+        CONTAINER_from(oObject)->nPListNode =  ((LIST)cContainer->lContents)->nPLastNode;
     }
     
-    TESTMEMORY();
-
     CDU(cContainer);
 }
 
@@ -290,7 +273,7 @@ ContainerAdd( CONTAINER cContainer, OBJEKT oObject )
  *      Author: Christian Schafmeister (1991)
  *
  *      Remove an object from this container or it's subcontainers.
- *      Return FALSE if the OBJEKT could not be found
+ *      Return false if the OBJEKT could not be found
  *      within the CONTAINER. 
  *
  *      UNTIL A BETTER FIX IS DEVISED: for safety, always REF() the
@@ -299,12 +282,12 @@ ContainerAdd( CONTAINER cContainer, OBJEKT oObject )
  *      may not be the case, which leads to accessing of freed space
  *      and memory corruption.
  */
-BOOL    
+bool    
 bContainerRemove( CONTAINER cContainer, OBJEKT oObject )
 {
 LISTLOOP        llList;
 CONTAINER       cSub;
-BOOL            bResult;
+bool            bResult;
 
         /* First try and remove it directly from this container */
         
@@ -316,23 +299,23 @@ BOOL            bResult;
             ContainerYouAreBeingRemoved( (CONTAINER)oObject );
             ContainerSetWithin( oObject, NULL );
         }
-        bResult = TRUE;
+        bResult = true;
     } else {
         /* Now try and remove it from a sub-container */
     
         llList = llListLoop( (LIST)cContainer->lContents );
         while ( (cSub = (CONTAINER)oListNext(&llList)) != NULL ) {
-            if ( bContainerRemove( cSub, oObject ) ) return(TRUE);
+            if ( bContainerRemove( cSub, oObject ) ) return true;
         }
     
         /* None of the sub-containers contained the object */
-        /* so return FALSE                                 */
+        /* so return false                                 */
 
-        bResult = FALSE;
+        bResult = false;
     }
 
     CDU(cContainer);
-    return(bResult);
+    return bResult;
 }
 
 
@@ -381,8 +364,8 @@ OBJEKT          oContents;
         /* the entire object                                            */
     
         /* Duplicate the contents */
-    oContents = oObjectDuplicate( cContainerContents(cOld) );
-    cNew->lContents = oContents;
+    oContents = oObjectDuplicate( OBJEKT_from(cContainerContents(cOld)) );
+    cNew->lContents = LIST_from(oContents);
     
         /* Set redirection pointer for fixing up internal pointers */
         /* later */
@@ -390,12 +373,14 @@ OBJEKT          oContents;
     ContainerSetCopyPointer( cNew, NULL );
     ContainerSetCopyPointer( cOld, cNew );
     
+#ifdef ENABLE_GUI
         /* Create a new displayer for the new container. */
         /* The displayer is not to be copied */
 
     cNew->dDisp = dDisplayerCreate((GENP)cNew);
+#endif
  
-    return(cNew);
+    return cNew;
 }
 
 
@@ -420,6 +405,7 @@ ContainerResetPointers( CONTAINER cContainer )
 {
     cContainer->cContainedBy = 
         cContainerCopyPointer(cContainer->cContainedBy);
+    //cContainer->nPListNode = NULL;
 
     switch ( iObjectType(cContainer) ) {
         case UNITid:
@@ -435,8 +421,8 @@ ContainerResetPointers( CONTAINER cContainer )
             AtomResetPointers((ATOM)cContainer);
             break;
         default:
-            DFATAL( ("Can not ResetPointers for unknown class id: %d",
-                        iObjectType(cContainer) ) );
+            DFATAL("Can not ResetPointers for unknown class id: %d",
+                        iObjectType(cContainer) );
             break;
     }
 }
@@ -458,14 +444,12 @@ ContainerResetPointers( CONTAINER cContainer )
 CONTAINER       
 cContainerFindSequence( CONTAINER cCont, int iContainerType, int iSeq )
 {
-LOOP    lContainers;
 OBJEKT  oObj;
 
     if ( iSeq > iContainerNextChildsSequence(cCont) ) {
-        return(NULL);
+        return NULL;
     }
-    lContainers = lLoop( (OBJEKT)cCont, iContainerType );
-    while ( (oObj = oNext(&lContainers) ) != NULL ) {
+    LOOPOVERALL(cCont,iContainerType,oObj,lContainers) {
         if ( iContainerSequence(oObj) == iSeq ) break;
     }
     return((CONTAINER)oObj);
@@ -484,13 +468,11 @@ OBJEKT  oObj;
  *      If it is found, return it, otherwise return NULL.
  */
 CONTAINER       
-cContainerFindName( CONTAINER cCont, int iContainerType, char *sName )
+cContainerFindName( CONTAINER cCont, int iContainerType, const char *sName )
 {
-LOOP    lContainers;
 OBJEKT  oObj;
 
-    lContainers = lLoop( (OBJEKT)cCont, iContainerType );
-    while ( (oObj = oNext(&lContainers) ) != NULL ) {
+    LOOPOVERALL(cCont,iContainerType,oObj,lContainers) {
         if ( strcmp( sContainerName(oObj), sName) == 0 ) break;
     }
     return((CONTAINER)oObj);
@@ -513,7 +495,6 @@ vContainerGeometricCenter( CONTAINER cCont )
 {
 VECTOR  vSum;
 int     iVectorCount;
-LOOP    lAtoms;
 OBJEKT  aAtom;
 
     iVectorCount = 0;
@@ -521,8 +502,7 @@ OBJEKT  aAtom;
     if ( iObjectType(cCont) == ATOMid ) {
         vSum = vAtomPosition(cCont);
     } else {
-        lAtoms = lLoop( (OBJEKT)cCont, ATOMS );
-        while ( (aAtom = oNext(&lAtoms)) != NULL ) {
+        LOOPOVERALL(cCont,ATOMS,aAtom,lAtoms) {
             if ( bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) ) {
                 vSum = vVectorAdd( &vSum, &vAtomPosition(aAtom) );
                 iVectorCount++;
@@ -533,7 +513,7 @@ OBJEKT  aAtom;
                                 (double)(1.0/(double)iVectorCount) );
         }
     }
-    return(vSum);
+    return vSum;
 }
 
 
@@ -555,39 +535,37 @@ ContainerBoundingBox( CONTAINER cCont, VECTOR *vPMin, VECTOR *vPMax )
 {
 double          dXMin, dYMin, dZMin;
 double          dXMax, dYMax, dZMax;
-LOOP            lAtoms;
 ATOM            aAtom;
 
     dXMin = dYMin = dZMin =  9.0E99;
     dXMax = dYMax = dZMax = -9.0E99;
 
-    lAtoms = lLoop( (OBJEKT)cCont, ATOMS );
-            while ( (aAtom = (ATOM)oNext( &lAtoms )) ) {
-                if ( dXMin > dVX( &(vAtomPosition( aAtom )))) {
-                    dXMin = dVX( &(vAtomPosition( aAtom )));
-                    MESSAGE(( "Min X Value:  %4.2lf\n", dXMin ));
-                }
-                if ( dYMin > dVY( &(vAtomPosition( aAtom )))) {
-                    dYMin = dVY( &(vAtomPosition( aAtom )));
-                    MESSAGE(( "Min Y Value:  %4.2lf\n", dYMin ));
-                }
-                if ( dZMin > dVZ( &(vAtomPosition( aAtom )))) {
-                    dZMin = dVZ( &(vAtomPosition( aAtom )));
-                    MESSAGE(( "Min Z Value:  %4.2lf\n", dZMin ));
-                }
-                if ( dXMax < dVX( &(vAtomPosition( aAtom )))) {
-                    dXMax = dVX( &(vAtomPosition( aAtom )));
-                    MESSAGE(( "Max X Value:  %4.2lf\n", dXMax ));
-                }
-                if ( dYMax < dVY( &(vAtomPosition( aAtom )))) {
-                    dYMax = dVY( &(vAtomPosition( aAtom )));
-                    MESSAGE(( "Max Y Value:  %4.2lf\n", dYMax ));
-                }
-                if ( dZMax < dVZ( &(vAtomPosition( aAtom )))) {
-                    dZMax = dVZ( &(vAtomPosition( aAtom )));
-                    MESSAGE(( "Max Z Value:  %4.2lf\n", dZMax ));
-                }
-            }
+    LOOPOVERALL(cCont,ATOMS,aAtom,lAtoms) {
+        if ( dXMin > dVX( &(vAtomPosition( aAtom )))) {
+            dXMin = dVX( &(vAtomPosition( aAtom )));
+            MESSAGE("Min X Value:  %4.2lf\n", dXMin );
+        }
+        if ( dYMin > dVY( &(vAtomPosition( aAtom )))) {
+            dYMin = dVY( &(vAtomPosition( aAtom )));
+            MESSAGE("Min Y Value:  %4.2lf\n", dYMin );
+        }
+        if ( dZMin > dVZ( &(vAtomPosition( aAtom )))) {
+            dZMin = dVZ( &(vAtomPosition( aAtom )));
+            MESSAGE("Min Z Value:  %4.2lf\n", dZMin );
+        }
+        if ( dXMax < dVX( &(vAtomPosition( aAtom )))) {
+            dXMax = dVX( &(vAtomPosition( aAtom )));
+            MESSAGE("Max X Value:  %4.2lf\n", dXMax );
+        }
+        if ( dYMax < dVY( &(vAtomPosition( aAtom )))) {
+            dYMax = dVY( &(vAtomPosition( aAtom )));
+            MESSAGE("Max Y Value:  %4.2lf\n", dYMax );
+        }
+        if ( dZMax < dVZ( &(vAtomPosition( aAtom )))) {
+            dZMax = dVZ( &(vAtomPosition( aAtom )));
+            MESSAGE("Max Z Value:  %4.2lf\n", dZMax );
+        }
+    }
     VectorDef( vPMin, dXMin, dYMin, dZMin );
     VectorDef( vPMax, dXMax, dYMax, dZMax );
 
@@ -610,29 +588,27 @@ ContainerCenterAt( CONTAINER cCont, VECTOR vCenter )
 {
 VECTOR  vOffset, vPos;
 VECTOR  vCur;
-LOOP    lAtoms;
 OBJEKT  aAtom;
 
     vCur = vContainerGeometricCenter( cCont ) ;
     vOffset = vVectorSub( &vCenter, &vCur );
-    MESSAGE(( "Containers' Geometric Center: (%4.2lf, %4.2lf, %4.2lf)\n",
-        dVX(&vCur), dVY(&vCur), dVZ(&vCur)));
+    MESSAGE("Containers' Geometric Center: (%4.2lf, %4.2lf, %4.2lf)\n",
+        dVX(&vCur), dVY(&vCur), dVZ(&vCur));
         
     if ( iObjectType(cCont) == ATOMid ) {
         AtomSetPosition( cCont, vVectorAdd( &vOffset, &vAtomPosition(cCont) ));
     } else {
-        lAtoms = lLoop( (OBJEKT)cCont, ATOMS );
-        while ( (aAtom = oNext(&lAtoms)) != NULL ) {
+        LOOPOVERALL(cCont,ATOMS,aAtom,lAtoms) {
             if ( bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN )) {
                 vPos = vVectorAdd( &vOffset, &vAtomPosition(aAtom));
-                MESSAGE(( "Atoms old Z:  %4.2lf\n", dVX(&vAtomPosition(aAtom)) ));
-                MESSAGE(( "Vectors' Z:  %4.2lf\n", dVX(&vPos) ));
+                MESSAGE("Atoms old Z:  %4.2lf\n", dVX(&vAtomPosition(aAtom)) );
+                MESSAGE("Vectors' Z:  %4.2lf\n", dVX(&vPos) );
                 AtomSetPosition( aAtom, vPos);
-                MESSAGE(( "Atoms new Z:  %4.2lf\n", dVX(&vAtomPosition(aAtom)) ));
+                MESSAGE("Atoms new Z:  %4.2lf\n", dVX(&vAtomPosition(aAtom)) );
             } else
-                VP0(( "ContainerCenterAt(): %s: %s:%s\n",
+                VP0("ContainerCenterAt(): %s: %s:%s\n",
                         "Skipping atom w/ unknown position",
-                        sContainerName(aAtom), sAtomName(aAtom) ));
+                        sContainerName(aAtom), sAtomName(aAtom) );
         }
     }
 }
@@ -654,15 +630,13 @@ void
 ContainerTransformBy( CONTAINER cCont, MATRIX mTransform )
 {
 VECTOR          vPos;
-LOOP            lAtoms;
 OBJEKT          aAtom;
 
     if ( iObjectType(cCont) == ATOMid ) {
         MatrixTimesVector( vPos, mTransform, vAtomPosition(cCont) );
         AtomSetPosition( cCont, vPos );
     } else {
-        lAtoms = lLoop( (OBJEKT)cCont, ATOMS );
-        while ( (aAtom = oNext(&lAtoms)) != NULL ) {
+        LOOPOVERALL(cCont,ATOMS,aAtom,lAtoms) {
             MatrixTimesVector( vPos, mTransform, vAtomPosition(aAtom) );
             AtomSetPosition( aAtom, vPos );
         }
@@ -683,14 +657,12 @@ void
 ContainerTranslateBy( CONTAINER cCont, VECTOR vOffset )
 {
 VECTOR          vPos;
-LOOP            lAtoms;
 OBJEKT          aAtom;
 
     if ( iObjectType(cCont) == ATOMid ) {
         AtomSetPosition( cCont, vVectorAdd( &vOffset, &vAtomPosition(cCont) ));
     } else {
-        lAtoms = lLoop( (OBJEKT)cCont, ATOMS );
-        while ( (aAtom = oNext(&lAtoms)) != NULL ) {
+        LOOPOVERALL(cCont,ATOMS,aAtom,lAtoms) {
             if ( bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) ) {
                 vPos = vVectorAdd( &vOffset, &vAtomPosition(aAtom) );
                 AtomSetPosition( aAtom, vPos );
@@ -714,11 +686,9 @@ OBJEKT          aAtom;
 void    
 ContainerSetAllAtomsFlags( CONTAINER cCont, FLAGS fFlags )
 {
-LOOP            lAtoms;
 ATOM            aAtom;
 
-    lAtoms = lLoop( (OBJEKT)cCont, ATOMS );
-    while ( (aAtom = (ATOM)oNext(&lAtoms)) != NULL ) 
+    LOOPOVERALL(cCont,ATOMS,aAtom,lAtoms) 
                 AtomSetFlags( aAtom, fFlags );
 }
 
@@ -738,17 +708,11 @@ ATOM            aAtom;
 void    
 ContainerResetAllAtomsFlags( CONTAINER cCont, FLAGS fFlags )
 {
-LOOP            lAtoms;
 ATOM            aAtom;
 
-    lAtoms = lLoop( (OBJEKT)cCont, ATOMS );
-    while ( (aAtom = (ATOM)oNext(&lAtoms)) ) 
+    LOOPOVERALL(cCont,ATOMS,aAtom,lAtoms) 
         AtomResetFlags( aAtom, fFlags );
 }
-
-
-
-
 
 
 
@@ -763,11 +727,9 @@ ATOM            aAtom;
 void    
 ContainerWithFlagsSetAtomFlags( CONTAINER cCont, FLAGS fNeed, FLAGS fFlags )
 {
-LOOP            lAtoms;
 ATOM            aAtom;
 
-    lAtoms = lLoop( (OBJEKT)cCont, ATOMS );
-    while ( (aAtom = (ATOM)oNext(&lAtoms)) != NULL ) {
+    LOOPOVERALL(cCont,ATOMS,aAtom,lAtoms) {
         if ( !bAtomFlagsSet( aAtom, fNeed ) ) continue;
         AtomSetFlags( aAtom, fFlags );
     }
@@ -787,11 +749,9 @@ ATOM            aAtom;
 void    
 ContainerWithFlagsResetAtomFlags( CONTAINER cCont, FLAGS fNeed, FLAGS fFlags )
 {
-LOOP            lAtoms;
 ATOM            aAtom;
 
-    lAtoms = lLoop( (OBJEKT)cCont, ATOMS );
-    while ( (aAtom = (ATOM)oNext(&lAtoms)) != NULL ) {
+    LOOPOVERALL(cCont,ATOMS,aAtom,lAtoms) {
         if ( bAtomFlagsSet( aAtom, fNeed ) ) 
                 AtomResetFlags( aAtom, fFlags );
     }
@@ -811,11 +771,9 @@ ATOM            aAtom;
 void    
 ContainerWithoutFlagsSetAtomFlags( CONTAINER cCont, FLAGS fNeed, FLAGS fFlags )
 {
-LOOP            lAtoms;
 ATOM            aAtom;
 
-    lAtoms = lLoop( (OBJEKT)cCont, ATOMS );
-    while ( (aAtom = (ATOM)oNext(&lAtoms)) != NULL ) {
+    LOOPOVERALL(cCont,ATOMS,aAtom,lAtoms) {
         if ( bAtomFlagsSet( aAtom, fNeed ) ) continue;
         AtomSetFlags( aAtom, fFlags );
     }
@@ -836,11 +794,9 @@ void
 ContainerWithoutFlagsResetAtomFlags( CONTAINER cCont, 
                 FLAGS fNeed, FLAGS fFlags )
 {
-LOOP            lAtoms;
 ATOM            aAtom;
 
-    lAtoms = lLoop( (OBJEKT)cCont, ATOMS );
-    while ( (aAtom = (ATOM)oNext(&lAtoms)) != NULL ) {
+    LOOPOVERALL(cCont,ATOMS,aAtom,lAtoms) {
         if ( bAtomFlagsSet( aAtom, fNeed ) ) continue;
         AtomResetFlags( aAtom, fFlags );
     }
@@ -867,14 +823,22 @@ ATOM            aAtom;
 char *
 sContainerDescriptor( CONTAINER cCont, char *sDesc )
 {
-    if ( iObjectType(cCont) == UNITid ) {
-        strcpy( sDesc, "" );
+    if ( iObjectType(cCont) == UNITid) {
+        if ( iVerbosity() < 4 ) strcpy( sDesc, "" );
+        else sprintf(sDesc, "%c<%s>", iObjectType(cCont), sContainerName(cCont));
     } else {
-        sprintf( sDesc, "%c<%s %d>", iObjectType(cCont), 
-                sContainerName(cCont), 
-                iContainerSequence(cCont) );
+        if (iVerbosity() > 1 && iObjectType(cCont)==RESIDUEid) {
+            char sICode[2] = { ((RESIDUE)cCont)->cICode, 0 };
+            sprintf( sDesc, "%c<%s | %s:%d%s | %d>", iObjectType(cCont), 
+                    sContainerName(cCont),
+                    sResidueChainId(cCont), iResiduePdbSequence(cCont),
+                    sICode, iContainerSequence(cCont) );
+        } else
+            sprintf( sDesc, "%c<%s %d>", iObjectType(cCont), 
+                    sContainerName(cCont), 
+                    iContainerSequence(cCont) );
     }
-    return(sDesc);
+    return sDesc;
 }
 
 
@@ -906,7 +870,7 @@ CONTAINER       cTemp;
 
     if ( cCont == NULL ) {
         strcpy( sFullDesc, "!NULL!" );
-        return(sFullDesc);
+        return sFullDesc;
     }
     cTemp = cCont;
     strcpy( sFullDesc, "" );
@@ -918,7 +882,7 @@ CONTAINER       cTemp;
         cTemp = cContainerWithin( cTemp );
     } while ( cTemp != NULL );
     sFullDesc[strlen(sFullDesc)-1] = '\0';
-    return(sFullDesc);
+    return sFullDesc;
 }
 
 
@@ -947,7 +911,7 @@ ContainerCheck( CONTAINER cCont, int *iPErrors, int *iPWarnings )
 {
     switch ( iObjectType(cCont) ) {
         case CONTAINERid:
-            DFATAL( ("Attempt to test a raw CONTAINER") );
+            DFATAL("Attempt to test a raw CONTAINER");
             break;
         case UNITid:
             UnitCheck( (UNIT)cCont, iPErrors, iPWarnings );
@@ -962,8 +926,8 @@ ContainerCheck( CONTAINER cCont, int *iPErrors, int *iPWarnings )
             AtomCheck( (ATOM)cCont, iPErrors, iPWarnings );
             break;
         default:
-            DFATAL( ("Attempting to check CONTAINER with id:%c", 
-                        iObjectType(cCont)) );
+            DFATAL("Attempting to check CONTAINER with id:%c", 
+                        iObjectType(cCont));
             break;
     }
 }
@@ -976,11 +940,11 @@ ContainerCheck( CONTAINER cCont, int *iPErrors, int *iPWarnings )
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      Return TRUE if the first CONTAINER ( cIn ) is contained by
+ *      Return true if the first CONTAINER ( cIn ) is contained by
  *      ( cOut ).  Check this by following up the linked list of
  *      CONTAINERs that contain cIn.
  */
-BOOL    
+bool    
 bContainerContainedBy( CONTAINER cIn, CONTAINER cOut )
 {
 CONTAINER       cTemp;
@@ -988,9 +952,9 @@ CONTAINER       cTemp;
     cTemp = cIn;
     while ( cTemp != NULL ) {
         cTemp = cContainerWithin( cTemp );
-        if ( cTemp == cOut ) return(TRUE);
+        if ( cTemp == cOut ) return true;
     }
-    return(FALSE);
+    return false;
 }
 
 
@@ -1013,7 +977,7 @@ ContainerYouAreBeingRemoved( CONTAINER cCont )
 {
     switch ( iObjectType(cCont) ) {
         case CONTAINERid:
-            DFATAL( ("Attempt to inform a raw CONTAINER") );
+            DFATAL("Attempt to inform a raw CONTAINER");
             break;
         case UNITid:
             UnitYouAreBeingRemoved( (UNIT)cCont );
@@ -1030,8 +994,8 @@ ContainerYouAreBeingRemoved( CONTAINER cCont )
         case INTERNALid:
             break;
         default:
-            DFATAL( ("Attempting to inform CONTAINER with id:%c", 
-                        iObjectType(cCont)) );
+            DFATAL("Attempting to inform CONTAINER with id:%c", 
+                        iObjectType(cCont));
             break;
     }
 }
@@ -1063,23 +1027,23 @@ ContainerIAmBeingRemoved( CONTAINER cCont, CONTAINER cRemoved )
 
     switch ( iObjectType(cCont) ) {
         case CONTAINERid:
-            DFATAL( ("Attempt to inform a raw CONTAINER") );
+            DFATAL("Attempt to inform a raw CONTAINER");
             break;
         case UNITid:
-            UnitIAmBeingRemoved( (UNIT)cCont, (CONTAINER)cRemoved );
+            UnitIAmBeingRemoved( (UNIT)cCont, cRemoved );
             break;
         case MOLECULEid:
-            MoleculeIAmBeingRemoved( (MOLECULE)cCont, (CONTAINER)cRemoved );
+            MoleculeIAmBeingRemoved( (MOLECULE)cCont, cRemoved );
             break;
         case RESIDUEid:
-            ResidueIAmBeingRemoved( (RESIDUE)cCont, (CONTAINER)cRemoved );
+            ResidueIAmBeingRemoved( (RESIDUE)cCont, cRemoved );
             break;
         case ATOMid:
-            AtomIAmBeingRemoved( (ATOM)cCont, (CONTAINER)cRemoved );
+            AtomIAmBeingRemoved( (ATOM)cCont, cRemoved );
             break;
         default:
-            DFATAL( ("Attempting to inform CONTAINER with id:%c", 
-                        iObjectType(cCont)) );
+            DFATAL("Attempting to inform CONTAINER with id:%c", 
+                        iObjectType(cCont));
             break;
     }
 }
@@ -1106,7 +1070,7 @@ ContainerSetAttribute( CONTAINER cCont, STRINGref sAttribute, OBJEKT oValue )
 
     switch ( iObjectType(cCont) ) {
         case CONTAINERid:
-            DFATAL( ("Attempt to set an attribute of a raw CONTAINER") );
+            DFATAL("Attempt to set an attribute of a raw CONTAINER");
             break;
         case UNITid:
             UnitSetAttribute( (UNIT)cCont, sAttribute, oValue );
@@ -1121,10 +1085,54 @@ ContainerSetAttribute( CONTAINER cCont, STRINGref sAttribute, OBJEKT oValue )
             AtomSetAttribute( (ATOM)cCont, sAttribute, oValue );
             break;
         default:
-            DFATAL( ("Attempting to change attribute of unknown OBJEKT ID:%c", 
-                        iObjectType(cCont)) );
+            DFATAL("Attempting to change attribute of unknown OBJEKT ID:%c", 
+                        iObjectType(cCont));
             break;
     }
+}
+
+
+
+
+/*
+ *      ContainerGetAttribute
+ *
+ *      Author: Juno Krahn (2026)
+ *
+ *      This routine gets an attribute of the CONTAINER.
+ */
+OBJEKT
+oContainerGetAttribute( CONTAINER cCont, STRINGref sAttribute )
+{
+OBJEKT   oResult;
+        /* If the CONTAINER being informed is NULL then we are */
+        /* at the top of the hierarchy, just return */
+
+    if ( cCont == NULL ) return NULL;
+
+    switch ( iObjectType(cCont) ) {
+        case CONTAINERid:
+            DFATAL("Attempt to get an attribute of a raw CONTAINER");
+            break;
+        case UNITid:
+            oResult = oUnitGetAttribute( (UNIT)cCont, sAttribute );
+            break;
+//      case MOLECULEid:
+//          MoleculeGetAttribute( (MOLECULE)cCont, sAttribute );
+//          break;
+        case RESIDUEid:
+            oResult = oResidueGetAttribute( (RESIDUE)cCont, sAttribute );
+            break;
+        case ATOMid:
+            oResult = oAtomGetAttribute( (ATOM)cCont, sAttribute );
+            break;
+        default:
+            DFATAL("Attempting to get attribute of unknown OBJEKT ID:%c", 
+                        iObjectType(cCont));
+            oResult = NULL;
+            break;
+    }
+    return oResult;
 }
 
 
@@ -1141,15 +1149,15 @@ ContainerSetAttribute( CONTAINER cCont, STRINGref sAttribute, OBJEKT oValue )
 void    
 ContainerTotalCharge( CONTAINER cCont, double *dPCharge, double *dPPertCharge )
 {
-LOOP            lAtoms;
 ATOM            aAtom;
 
     *dPCharge = 0.0;
     *dPPertCharge = 0.0;
-    lAtoms = lLoop( (OBJEKT)cCont, ATOMS );
-    while ( (aAtom = (ATOM)oNext(&lAtoms)) ) {
+    LOOPOVERALL(cCont,ATOMS,aAtom,lAtoms) {
         (*dPCharge) += dAtomCharge(aAtom);
+#ifdef ENABLE_PERT
         (*dPPertCharge) += dAtomPertCharge(aAtom);
+#endif
     }
 }
 
@@ -1180,6 +1188,7 @@ ATOM            aAtom;
  *
  */
 
+#ifdef ENABLE_GUI
 /*
  *      ContainerDisplayerUpdate
  *
@@ -1211,7 +1220,6 @@ ContainerDisplayerUpdate( CONTAINER cCont )
 }
 
 
-
 /*
  *      ContainerTreeMakeInsensitive
  *
@@ -1228,12 +1236,10 @@ ContainerDisplayerUpdate( CONTAINER cCont )
 void    
 ContainerTreeMakeInsensitive( CONTAINER cCont )
 {
-LOOP            lContainer;
 CONTAINER       cCur;
 
-    lContainer = lLoop( (OBJEKT)cCont, CONTAINERS );
-    while ( (cCur = (CONTAINER)oNext(&lContainer)) ) {
-        DisplayerSetSensitive(dContainerDisplayer(cCur),FALSE);
+    LOOPOVERALL(cCont,CONTAINERS,cCur,lContainer) {
+        DisplayerSetSensitive(dContainerDisplayer(cCur),false);
     }
 }
 
@@ -1257,28 +1263,25 @@ CONTAINER       cCur;
 void    
 ContainerTreeMakeSensitive( CONTAINER cCont )
 {
-LOOP            lContents;
 CONTAINER       cCur;
 
         /* If the OBJEKT is an ATOM then it will have no  */
         /* CONTAINERs within it */
 
     if ( iObjectType(cCont) != ATOMid ) {
-        lContents = lLoop( (OBJEKT)cCont, DIRECTCONTENTS );
-        while ( (cCur = (CONTAINER)oNext(&lContents)) ) {
+        LOOPOVERALL(cCont,DIRECTCONTENTS,cCur,lContents) {
             ContainerTreeMakeSensitive(cCur);
         }
     }
 
                 /* Make this CONTAINER sensitive and */
                 /* if it has been modified then update it */
-
-    DisplayerSetSensitive(dContainerDisplayer(cCont),TRUE);
+    DisplayerSetSensitive(dContainerDisplayer(cCont),true);
     if ( bDisplayerModified(dContainerDisplayer(cCont)) ) {
         DisplayerUpdate(dContainerDisplayer(cCont));
     }
 }
-
+#endif
 
 
 /*
@@ -1293,11 +1296,9 @@ CONTAINER       cCur;
 void    
 ContainerResetAllCopyPointers( CONTAINER cTop )
 {
-LOOP            lContainerLoop;
 CONTAINER       cCont;
 
-    lContainerLoop = lLoop( (OBJEKT)cTop, CONTAINERS );
-    while ( ( cCont = (CONTAINER)oNext( &lContainerLoop ) ) != NULL ) {
+    LOOPOVERALL(cTop,CONTAINERS,cCont,lContainerLoop) {
         ContainerResetPointers(cCont);
     }
 
@@ -1306,6 +1307,7 @@ CONTAINER       cCont;
     ContainerResetPointers( cTop );
 }
 
+#if 0
 /*
  *      bContainerSpaceConflict
  *      
@@ -1315,7 +1317,7 @@ CONTAINER       cCont;
  *      their resective Van der Waals radii of each other.
  *
  */
-BOOL 
+bool 
 bContainerSpaceConflict( CONTAINER cCont1, CONTAINER cCont2 )
 {
 LOOP    lAtoms1, lAtoms2;
@@ -1326,12 +1328,12 @@ ATOM    aAtom1, aAtom2;
         lAtoms2 = lLoop( (OBJEKT)cCont2, ATOMS );
         while (( aAtom2 = (ATOM)oNext( &lAtoms2 ))) {
             if ( bAtomSpaceConflict( aAtom1, aAtom2 )) {
-                return( TRUE );
+                return  true ;
             }
         }
     }
-    return(FALSE);
+    return false;
 }
 
-
+#endif
 

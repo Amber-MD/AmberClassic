@@ -1,22 +1,8 @@
+#ifndef FUNCTION_H
+#define FUNCTION_H
 /*
  *	File:	function.h
  *
- ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
  ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
@@ -50,7 +36,7 @@ typedef	struct	{
 	int		iStart;
 	int		iStop;
 	STRING		sFunction;
-	BOOL		bPrint;
+	bool		bPrint;
 } FUNCTIONt;
 
 #define	NO_FUNCTION	-1
@@ -75,7 +61,7 @@ extern int	iFunctionFilenameFind(char *sFilename);
 #define	sFunctionFunction(i)	(i==NO_FUNCTION \
 	? "(?)" : PVAI(GvaFunctions,FUNCTIONt,i)->sFunction)
 #define	bFunctionPrint(i)	(i==NO_FUNCTION \
-	? TRUE:PVAI(GvaFunctions,FUNCTIONt,i)->bPrint)
+	? true : PVAI(GvaFunctions,FUNCTIONt,i)->bPrint)
 
 #define	FunctionSetPrint(i,b)	(PVAI(GvaFunctions,FUNCTIONt,i)->bPrint=(b))
 
@@ -85,7 +71,4 @@ extern int	iFunctionFilenameFind(char *sFilename);
 #define	sFunctionFileFilename(i)	(PVAI(GvaFiles,STRING,i))
 
 
-
-
-
-
+#endif

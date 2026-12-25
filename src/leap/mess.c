@@ -2,22 +2,6 @@
  *	File:	message.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -82,7 +66,7 @@ mMessAdd( char *sText )
 {
 STRING		sFile;
 int		iLine;
-BOOL		bPrint, bTrace;
+bool		bPrint, bTrace;
 MESS		mMess;
 char		*cPText;
 char		cType;
@@ -96,8 +80,8 @@ int		iScanned, iFunction;
 	case PRINT_TRACE:
 	    iScanned = sscanf( sText, "%c%s %d", &cType, sFile, &iLine );
 	    if ( iScanned != 3 ) {
-		DFATAL(( "Illegal (file:line number) combination in message: |%s|\n",
-			sText ));
+		DFATAL("Invalid (file:line number) combination in message: |%s|\n",
+			sText );
 	    }
 	    iFunction = iFunctionFindWithFilenameLine( sFile, iLine );
 	    break;
@@ -110,8 +94,8 @@ int		iScanned, iFunction;
 	    break;
     }
 
-    MALLOC( mMess, MESS, sizeof(MESSt) ); 
-    MALLOC( cPText, char*, strlen(sText)+1 );
+    mMess = (MESS)MALLOC(sizeof(MESSt) ); 
+    cPText = (char*)MALLOC(strlen(sText)+1 );
 
     mMess->cType = cType;
     mMess->iFunction = iFunction;
@@ -123,7 +107,7 @@ int		iScanned, iFunction;
 	    break;
 	case PRINT_TRACE:
 	case PRINT_ALWAYS:
-	    mMess->bPrint = TRUE;
+	    mMess->bPrint = true;
 	    break;
     }
 
@@ -136,7 +120,7 @@ int		iScanned, iFunction;
 	GmLastMess = mMess;
     }
 
-    return(mMess);
+    return mMess;
 }
 
 
@@ -173,7 +157,7 @@ mMessNext( MESS *mPMess )
 	*mPMess = (*mPMess)->mNext;
     }
 
-    return(*mPMess);
+    return *mPMess;
 }
 
 

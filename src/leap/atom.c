@@ -2,22 +2,6 @@
  *      File: atom.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -51,8 +35,8 @@
  *
  */
  
-//#include        "atom.h" // New
 #include        "basics.h"
+#include        "atom.h"
 #include        "defaults.h"
 #include        "classes.h"
 #include        "elements.h"
@@ -87,11 +71,12 @@ static  ORDERt  SoaOrders[] = {
  *      in which case the graphics routines aren't linked.
  */
 
-VFUNCTION       GfAtomClassGraphicsCreator = NULL;
-VFUNCTION       GfAtomClassGraphicsDestructor = NULL;
+void (*GfAtomClassGraphicsCreator)(ATOM a) = NULL;
+void (*GfAtomClassGraphicsDestructor)(ATOM a) = NULL;
 
+#if 0
 VARARRAY        GvaVDWTypes, GvaVDWValues;
-
+#endif
 /*
 ======================================================================
 
@@ -115,7 +100,7 @@ int     i, j;
     for ( i=0; i<iAtomCoordination(aAtom1); i++ )
         if ( aAtom1->aaBonds[i] == aAtom2 ) break;
     if ( i == iAtomCoordination(aAtom1) ) 
-        DFATAL( ("The atom does not contain that bond") );
+        DFATAL("The atom does not contain that bond");
     for ( j=i; j<iAtomCoordination(aAtom1)-1; j++ ) {
         aAtom1->aaBonds[j] = aAtom1->aaBonds[j+1];
         aAtom1->faBondFlags[j] = aAtom1->faBondFlags[j+1];
@@ -146,42 +131,20 @@ int     i, j;
  *              Return a pointer to the ATOM created.
  */
 ATOM 
-aAtomCreate()
+aAtomCreate(void)
 {
 ATOM    a;
-int     i;
 
-    MALLOC( a, ATOM, sizeof(ATOMt) );
-    a->iCoordination = 0;
-    for ( i=0; i<MAXBONDS; i++ ) 
-        a->aaBonds[i] = NULL;
-    a->iC4Pairwise = 0; //New
-    for (i=0; i<MAXC4Pairwise; i++) { //New
-        a->aaC4Pairwise[i] = NULL;
-        a->daC4Pairwise[i] = 0.0;
-    }
-    strcpy( a->sType, "" );
-    strcpy( a->sPertType, "" );
-    strcpy( a->sPertName, "" );
+    a = (ATOM)CALLOC(sizeof(ATOMt) );
     a->iUniqueId = SiUniqueId++;
-    a->fFlags = 0;
-    a->dCharge = 0.0;
-    a->dPertCharge = 0.0;
-    a->dPolar = 0.0;
-    a->dPertPolar = 0.0;
-    a->dScreenF = 0.0;
-    a->iAtomicNumber = NOELEMENT;
-    a->iPertAtomicNumber = NOELEMENT;
-    a->iSeenId = 0;
-    VectorDef( &(a->vPosition), 0.0, 0.0, 0.0 );
-    VectorDef( &(a->vVelocity), 0.0, 0.0, 0.0 );
-    a->PGraphicsData = NULL;
-
-    if ( GfAtomClassGraphicsCreator != NULL ) {
+    AtomSetElement(a,NOELEMENT);
+#ifdef ENABLE_PERT
+    AtomSetPertElement(a,NOELEMENT);
+#endif
+    if ( GfAtomClassGraphicsCreator != NULL )
         GfAtomClassGraphicsCreator(a);
-    }
 
-    return(a);
+    return a;
 }
 
 
@@ -229,89 +192,94 @@ AtomDescribe( ATOM aAtom )
 {
 int             i;
 STRING          sTemp, sTemp1;
-
-    if ( strlen(sAtomPertType(aAtom)) != 0 ||
-         strlen(sAtomPertName(aAtom)) != 0 ) {
-        VP0(( "ATOM\n" ));
-        VP0(( "             Normal      Perturbed\n" ));
-        VP0(( "Name:         %-5s         %-5s\n",
-                sContainerName(aAtom), sAtomPertName(aAtom) ));
-        VP0(( "Type:         %-5s         %-5s\n",
-                sAtomType(aAtom), sAtomPertType(aAtom) ));
-        VP0(( "Charge:       %6.4f        %5.3f\n",
-                dAtomCharge(aAtom), dAtomPertCharge(aAtom) ));
-        VP0(( "Polarization: %6.4f        %5.3f\n",
-                dAtomPolar(aAtom), dAtomPertPolar(aAtom) ));
-        VP0(( "Element: %-5s         (not affected by pert)\n",
-                sElementName( iAtomElement(aAtom), sTemp1 ) ));
-    } else {    
-        VP0(( "ATOM\n" ));
-        VP0(( "Name:         %-5s\n", sContainerName(aAtom) ));
-        VP0(( "Type:         %-5s\n", sAtomType(aAtom) ));
-        VP0(( "Charge:       %6.4f\n", dAtomCharge(aAtom) ));
-        VP0(( "Polarization: %6.4f\n", dAtomPolar(aAtom) ));
-        VP0(( "Element:      %-5s\n",
-                sElementName( iAtomElement(aAtom), sTemp1 ) ));
+#ifdef ENABLE_PERT
+    if ( *sAtomPertType(aAtom) || *sAtomPertName(aAtom)) {
+        VP0("ATOM\n" );
+        VP0("             Normal      Perturbed\n" );
+        VP0("Name:         %-5s         %-5s\n",
+                sContainerName(aAtom), sAtomPertName(aAtom) );
+        VP0("Type:         %-5s         %-5s\n",
+                sAtomType(aAtom), sAtomPertType(aAtom) );
+        VP0("Charge:       %6.4f        %5.3f\n",
+                dAtomCharge(aAtom), dAtomPertCharge(aAtom) );
+        VP0("Polarization: %6.4f        %5.3f\n",
+                dAtomPolar(aAtom), dAtomPertPolar(aAtom) );
+        VP0("Element: %-5s         (not affected by pert)\n",
+                sElementName( iAtomElement(aAtom), sTemp1 ) );
+    } else
+#endif
+    {
+        VP0("ATOM\n" );
+        VP0("Name:         %-5s\n", sContainerName(aAtom) );
+        VP0("Type:         %-5s\n", sAtomType(aAtom) );
+        VP0("Charge:       %6.4f\n", dAtomCharge(aAtom) );
+        VP0("Polarization: %6.4f\n", dAtomPolar(aAtom) );
+        VP0("Element:      %-5s\n",
+                sElementName( iAtomElement(aAtom), sTemp1 ) );
+        VP0("B-factor:     %6.4f\n", aAtom->dBFactor );
+        VP0("Occupancy:    %6.4f\n", aAtom->dOccupancy );
     }
 
-    VP0(( "Atom flags: (decimal %ld hex 0x%lx)\n", 
-                                fAtomFlags(aAtom), fAtomFlags(aAtom) ));
-    VP0(( "\tposfxd %c  posblt %c  posdrwn %c  selected %c\n",
+    VP0("Atom flags: (decimal %ld hex 0x%lx)\n", 
+                                fAtomFlags(aAtom), fAtomFlags(aAtom) );
+    VP0("\tposfxd %c  posblt %c  posdrwn %c  selected %c\n",
         ( bAtomFlagsSet( aAtom, ATOMPOSITIONFIXED ) ? 'Y' : 'n' ),
         ( bAtomFlagsSet( aAtom, ATOMPOSITIONBUILT ) ? 'Y' : 'n' ),
         ( bAtomFlagsSet( aAtom, ATOMPOSITIONDRAWN ) ? 'Y' : 'n' ),
-        ( bAtomFlagsSet( aAtom, ATOMSELECTED ) ? 'Y' : 'n' ) ));
-    VP0(( "\tpert %c  notdisp %c  touched %c  posknwn %c\n",
+        ( bAtomFlagsSet( aAtom, ATOMSELECTED ) ? 'Y' : 'n' ) );
+    VP0("\tpert %c  notdisp %c  touched %c  posknwn %c\n",
         ( bAtomFlagsSet( aAtom, ATOMPERTURB ) ? 'Y' : 'n' ),
         ( bAtomFlagsSet( aAtom, ATOMNOTDISPLAYED ) ? 'Y' : 'n' ),
         ( bAtomFlagsSet( aAtom, ATOMTOUCHED ) ? 'Y' : 'n' ),
-        ( bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) ? 'Y' : 'n' ) ));
-    VP0(( "\tinternal %c  needsmin %c  needsbuild %c\n",
+        ( bAtomFlagsSet( aAtom, ATOMPOSITIONKNOWN ) ? 'Y' : 'n' ) );
+    VP0("\tinternal %c  needsmin %c  needsbuild %c\n",
         ( bAtomFlagsSet( aAtom, ATOMPOSITIONINTERNAL ) ? 'Y' : 'n' ),
         ( bAtomFlagsSet( aAtom, ATOMNEEDSMINIMIZER ) ? 'Y' : 'n' ),
-        ( bAtomFlagsSet( aAtom, ATOMNEEDSBUILD ) ? 'Y' : 'n' ) ));
+        ( bAtomFlagsSet( aAtom, ATOMNEEDSBUILD ) ? 'Y' : 'n' ) );
 
-    VP0(( "Atom position: %lf, %lf, %lf\n", 
+    VP0("Atom position: %lf, %lf, %lf\n", 
                 dVX(&vAtomPosition(aAtom)),
                 dVY(&vAtomPosition(aAtom)),
-                dVZ(&vAtomPosition(aAtom)) ));
-    VP0(( "Atom velocity: %lf, %lf, %lf\n", 
+                dVZ(&vAtomPosition(aAtom)) );
+#ifdef ENABLE_VELOCITY
+    VP0("Atom velocity: %lf, %lf, %lf\n", 
                 dVX(&vAtomVelocity(aAtom)),
                 dVY(&vAtomVelocity(aAtom)),
-                dVZ(&vAtomVelocity(aAtom)) ));
+                dVZ(&vAtomVelocity(aAtom)) );
+#endif
     if ( iAtomCoordination(aAtom) == 0 ) 
-        VP0(( "  NO BONDS\n" ));
+        VP0("  NO BONDS\n" );
     for ( i=0; i<iAtomCoordination(aAtom); i++ ) {
-        VP0(( "  Bonded to %s by a", 
-             sContainerFullDescriptor((CONTAINER)aAtomBondedNeighbor(aAtom,i), sTemp) ));
+        VP0("  Bonded to %s by a", 
+             sContainerFullDescriptor((CONTAINER)aAtomBondedNeighbor(aAtom,i), sTemp) );
         switch ( iAtomBondOrder(aAtom,i) ) {
             case BONDSINGLE:
-                VP0(( " single" ));
+                VP0(" single" );
                 break;
             case BONDDOUBLE:
-                VP0(( " double" ));
+                VP0(" double" );
                 break;
             case BONDTRIPLE:
-                VP0(( " triple" ));
+                VP0(" triple" );
                 break;
             case BONDAROMATIC:
-                VP0(( "n aromatic" ));
+                VP0("n aromatic" );
                 break;
             default:
-                VP0(( " ????" ));
+                VP0(" ????" );
                 break;
         }
-        VP0(( " bond.\n" ));
+        VP0(" bond.\n" );
     }
     if ( iListSize(aAtom->cHeader.lContents) != 0 ) {
-        VP0(( "Number of internals = %d\n",
-                iListSize(aAtom->cHeader.lContents) ));
+        VP0("Number of internals = %d\n",
+                iListSize(aAtom->cHeader.lContents) );
     }
 }
 
 
 void
-AtomDescStr( ATOM aA, BOOL bResNum, char *cPDesc )
+AtomDescStr( ATOM aA, bool bResNum, char *cPDesc )
 {
 CONTAINER       cTemp;
 STRING          sTemp;
@@ -319,7 +287,7 @@ char            *cP;
 
         cTemp = cContainerWithin( aA );
         if ( cTemp == NULL )
-                DFATAL(( " atom container is null\n" ));
+                DFATAL( " atom container is null\n" );
         sContainerDescriptor( cTemp, sTemp );
         cP = strchr( sTemp+2, ' ' );
         if ( bResNum ) {
@@ -343,7 +311,7 @@ char            *cP;
  *      Simple routine to screen out the more egregious over-orders
  */
 
-BOOL
+bool
 bAtomCoordinationSaturated( ATOM aAtom )
 {
         VERIFYOBJEKT( aAtom, ATOMid );
@@ -354,9 +322,9 @@ bAtomCoordinationSaturated( ATOM aAtom )
         
         if ( bAtomFlagsSet( aAtom, ATOMPERTURB ) ) {
                 if ( iAtomCoordination( aAtom ) >= MAXBONDS ) {
-                        return(TRUE);
+                        return true;
                 } else {
-                        return(FALSE);
+                        return false;
                 }
         }
 
@@ -369,25 +337,35 @@ bAtomCoordinationSaturated( ATOM aAtom )
                 if ( iAtomCoordination( aAtom ) ) {
                         if ( !strncmp( aAtom->sType, "HW", ATOMTYPELEN)
                                         && iAtomCoordination( aAtom ) == 1 )
-                                return(FALSE);
-                        return(TRUE);
+                                return false;
+                        return true;
                 }
-                return(FALSE);
+                return false;
                 break;
             case OXYGEN:
                 if ( iAtomCoordination( aAtom ) >= 4)
-                        return(TRUE);
-                return(FALSE);
+                        return true;
+                return false;
                 break;
             default:
                 if ( iAtomCoordination( aAtom ) >= MAXBONDS )
-                        return(TRUE);
-                return(FALSE);
+                        return true;
+                return false;
                 break;
         }
 
-        return(FALSE); /* for lint */
+        return false; /* for lint */
 }
+
+bool
+bIsConnectAtom(ATOM aAtom)
+{
+    RESIDUE rParent=RESIDUE_from(cContainerWithin( aAtom ));
+    for ( int i=0; i<MAXCONNECT; i++ )
+        if ( aResidueConnectAtom( rParent, i ) == aAtom ) return true;
+    return false;
+}
+
 
 /*
  *      bBondAtomProblem
@@ -396,27 +374,27 @@ bAtomCoordinationSaturated( ATOM aAtom )
  *
  *      Make sure both atoms are ok to bond
  */
-BOOL
+bool
 bBondAtomProblem( ATOM aAtom1, ATOM aAtom2 )
 {
 int     problem = 0;
 STRING  sTemp;
 
     if ( bAtomCoordinationSaturated( aAtom1 ) ) {
-        VPNOTE(( "Bond: maximum coordination exceeded on %s\n",
-                sContainerFullDescriptor( (CONTAINER)aAtom1, sTemp )) );
+        VPNOTE("Bond: maximum coordination exceeded on %s\n",
+                sContainerFullDescriptor( (CONTAINER)aAtom1, sTemp) );
         problem = 1;
     }
     if ( bAtomCoordinationSaturated( aAtom2 ) ) {
-        VPNOTE(( "Bond: Maximum coordination exceeded on %s\n",
-                sContainerFullDescriptor( (CONTAINER)aAtom2, sTemp )) );
+        VPNOTE( "Bond: Maximum coordination exceeded on %s\n",
+                sContainerFullDescriptor( (CONTAINER)aAtom2, sTemp) );
         problem = 1;
     }
     if ( problem ) {
-        VPNOTE(( "      -- setting atoms pert=true overrides default limits\n" ));
-        return( TRUE );
+        VPNOTE( "      -- setting atoms pert=true overrides default limits\n" );
+        return  true ;
     }
-    return( FALSE );
+    return  false ;
 }
 
 /*
@@ -439,8 +417,8 @@ AtomBondTo( ATOM aAtom1, ATOM aAtom2 )
         STRING  sAtom1, sAtom2;
         sContainerFullDescriptor( (CONTAINER)aAtom1, sAtom1 );
         sContainerFullDescriptor( (CONTAINER)aAtom2, sAtom2 );
-        VP0(( "ATOMS NOT BONDED: %s %s\n", sAtom1, sAtom2 ));
-        DFATAL(("bondAtomProblem found\n"));
+        VP0("ATOMS NOT BONDED: %s %s\n", sAtom1, sAtom2 );
+        DFATAL("bondAtomProblem found\n");
     }
 
     /*
@@ -456,9 +434,9 @@ AtomBondTo( ATOM aAtom1, ATOM aAtom2 )
 
         sContainerDescriptor( rR1, sDesc1 );
         sContainerDescriptor( rR2, sDesc2 );
-        VPWARN(( "Connecting residues %s -- %s\n"
+        VPWARN("Connecting residues %s -- %s\n"
                 "LEaP can have problems with residue order"
-                 "and parm topology when this happens.", sDesc1+1, sDesc2+1 ));
+                 "and parm topology when this happens.", sDesc1+1, sDesc2+1 );
 
 TODO - if leap rewritten so that residue parents are
 molecules, then it will be easy to check if molecules
@@ -479,8 +457,8 @@ so the 'earlier' mol1 residue #s are < mol2 residues
             else if ( i2 < i1 )
                 OrderResidues( rR2, rR1 );
             else
-                VP0(( "Connected same connect atoms (%d), %s\n",
-                        i1, "residue order not checked" ));
+                VP0("Connected same connect atoms (%d), %s\n",
+                        i1, "residue order not checked" );
         }
     }
      */
@@ -508,7 +486,7 @@ so the 'earlier' mol1 residue #s are < mol2 residues
  *      the maximum number of bonds on the atom. Allow unreasonable
  *      bonds for hack purposes.
  */
-BOOL
+bool
 AtomTmpBondTo( ATOM aAtom1, ATOM aAtom2 )
 {
 STRING  sTemp;
@@ -518,17 +496,17 @@ int     ierr = 0;
     VERIFYOBJEKT( aAtom2, ATOMid );
 
     if ( iAtomCoordination( aAtom1 ) >= MAXBONDS ) {
-        VP0(("Can't make temp bond - out of bonds for %s\n",
-                        sContainerFullDescriptor( (CONTAINER)aAtom1, sTemp ) ));
+        VP0("Can't make temp bond - out of bonds for %s\n",
+                        sContainerFullDescriptor( (CONTAINER)aAtom1, sTemp ) );
         ierr = 1;
     }
     if ( iAtomCoordination( aAtom2 ) >= MAXBONDS ) {
-        VP0(("Can't make temp bond - out of bonds for %s\n",
-                        sContainerFullDescriptor( (CONTAINER)aAtom2, sTemp ) ));
+        VP0("Can't make temp bond - out of bonds for %s\n",
+                        sContainerFullDescriptor( (CONTAINER)aAtom2, sTemp ) );
         ierr = 1;
     }
     if ( ierr )
-        return(FALSE);
+        return false;
         
     /*
      *  make the bond
@@ -542,7 +520,7 @@ int     ierr = 0;
     AtomSetBondOrder( aAtom2, iAtomCoordination(aAtom2), BONDSINGLE );
     aAtom2->iCoordination++;
 
-    return(TRUE);
+    return true;
 }
 
 
@@ -576,34 +554,6 @@ AtomBondToOrder( ATOM aAtom1, ATOM aAtom2, int iOrder )
     CDU(aAtom1);
     CDU(aAtom2);
 }
-
-/*
- *      Atom
- *
- *      Create a pairwise C4 interaction between two atoms
- *      with the specified daC4Pairwise value as C4 value
- *
- *
- */
-void
-AtomAddC4Pairwise( ATOM aAtom1, ATOM aAtom2, double daC4Pairwise )
-{
-
-    VERIFYOBJEKT( aAtom1, ATOMid );
-    VERIFYOBJEKT( aAtom2, ATOMid );
-
-    aAtom1->aaC4Pairwise[iAtomC4Pairwise(aAtom1)] = aAtom2;
-    AtomDefineC4Pairwise( aAtom1, iAtomC4Pairwise(aAtom1), daC4Pairwise );
-    //aAtom1->daC4Pairwise[0] = daC4Pairwise;
-    aAtom1->iC4Pairwise++;
-    aAtom2->aaC4Pairwise[iAtomC4Pairwise(aAtom2)] = aAtom1;
-    AtomDefineC4Pairwise( aAtom2, iAtomC4Pairwise(aAtom2), daC4Pairwise );
-    //aAtom2->daC4Pairwise[0] = daC4Pairwise;
-    aAtom2->iC4Pairwise++;
-    CDU(aAtom1);
-    CDU(aAtom2);
-}
-
 
 /*
  *      AtomBondToFlags
@@ -653,9 +603,9 @@ AtomRemoveBond( ATOM aAtom1, ATOM aAtom2 )
     VERIFYOBJEKT( aAtom2, ATOMid );
     
     if ( iAtomCoordination(aAtom1) <= 0 ) 
-        DFATAL( ("There is no bond!") );
+        DFATAL("There is no bond!");
     if ( iAtomCoordination(aAtom2) <= 0 ) 
-        DFATAL( ("There is no bond!") );
+        DFATAL("There is no bond!");
     
     zAtomRemoveBond( aAtom1, aAtom2 );
     zAtomRemoveBond( aAtom2, aAtom1 );
@@ -671,9 +621,9 @@ AtomRemoveBond( ATOM aAtom1, ATOM aAtom2 )
  *
  *      Author: Christian Schafmeister (1991)
  *
- *      Return TRUE if aAtom1 is bonded to aAtom2.
+ *      Return true if aAtom1 is bonded to aAtom2.
  */
-BOOL
+bool
 bAtomBondedTo( ATOM aAtom1, ATOM aAtom2 )
 {
 int             i;
@@ -681,14 +631,14 @@ int             i;
     VERIFYOBJEKT( aAtom1, ATOMid );
     VERIFYOBJEKT( aAtom2, ATOMid );
     
-    if ( iAtomCoordination(aAtom1) <= 0 ) return(FALSE);
-    if ( iAtomCoordination(aAtom2) <= 0 ) return(FALSE);
+    if ( iAtomCoordination(aAtom1) <= 0 ) return false;
+    if ( iAtomCoordination(aAtom2) <= 0 ) return false;
     
     for ( i=0; i<iAtomCoordination(aAtom1); i++ )
         if ( aAtom1->aaBonds[i] == aAtom2 ) break;
-    if ( i == iAtomCoordination(aAtom1) ) return(FALSE);
+    if ( i == iAtomCoordination(aAtom1) ) return false;
     
-    return(TRUE);
+    return true;
 }
 
 
@@ -708,9 +658,9 @@ int             i;
 
     for ( i=0; i<iAtomCoordination(aAtom); i++ ) {
         if ( aAtomBondedNeighbor( aAtom, i ) == aNeighbor )
-                return(iAtomBondOrder( aAtom, i ));
+                return iAtomBondOrder( aAtom, i );
     }
-    return(BONDNONE);
+    return BONDNONE;
 }
 
 
@@ -762,7 +712,7 @@ int             i;
         if ( aAtomBondedNeighbor( aAtom, i ) == aNeighbor )
                 return(fAtomBondFlags( aAtom, i ));
     }
-    return(BONDNONE);
+    return BONDNONE;
 }
 
 
@@ -783,13 +733,13 @@ aAtomDuplicate( ATOM aAtom )
 {
 ATOM    aNewAtom;
 
-    MALLOC( aNewAtom, ATOM, sizeof(ATOMt) );
+    aNewAtom = (ATOM)MALLOC(sizeof(ATOMt) );
     memcpy( aNewAtom, aAtom, sizeof(ATOMt) );
     aNewAtom->iUniqueId = SiUniqueId++;
     if ( GfAtomClassGraphicsCreator != NULL ) {
         GfAtomClassGraphicsCreator(aNewAtom);
     }
-    return(aNewAtom);   
+    return aNewAtom;   
 }
 
 
@@ -852,20 +802,20 @@ STRING          sTemp;
         /* FATAL error if the atom doesn't have a type */
 
     if ( strlen(sAtomType(aAtom)) == 0 ) {
-        VP0(( "FATAL:  Atom %s does not have a type.\n",
-                sContainerFullDescriptor( (CONTAINER)aAtom, sTemp ) ));
+        VP0("FATAL:  Atom %s does not have a type.\n",
+                sContainerFullDescriptor( (CONTAINER)aAtom, sTemp ) );
         (*iPErrors)++;
         iFatal++;
     }
-
+#ifdef ENABLE_PERT
     if ( bAtomPerturbed( aAtom ) ) {
 
         /* Warn if the atom has a perturbation type but no pert name */
         
         if ( strlen(sAtomPertName(aAtom)) == 0 &&
                 strlen(sAtomPertType(aAtom)) != 0 ) {
-                VPWARN(( "Atom %s has a perturbation type, but no name.\n",
-                        sContainerFullDescriptor( (CONTAINER)aAtom, sTemp ) ));
+                VPWARN("Atom %s has a perturbation type, but no name.\n",
+                        sContainerFullDescriptor( (CONTAINER)aAtom, sTemp ) );
                 (*iPWarnings)++;
         }
 
@@ -873,12 +823,13 @@ STRING          sTemp;
 
         if ( strlen(sAtomPertName(aAtom)) != 0 &&
                 strlen(sAtomPertType(aAtom)) == 0 ) {
-                VPWARN(( "Atom %s has a perturbation name,%s",
+                VPWARN("Atom %s has a perturbation name,%s",
                         sContainerFullDescriptor( (CONTAINER)aAtom, sTemp ),
-                                "\nbut no perturbation type.\n" ));
+                                "\nbut no perturbation type.\n" );
                 (*iPWarnings)++;
         }
     }
+#endif
 
         /* Warn for each bond that was made through a distance search */
 
@@ -931,9 +882,9 @@ ATOM            aaBond[MAXCONNECT];
     */
     for ( i = 0; i < iNumberOfBonds; i++ ) {
         aBond = aaBond[i];
-        VP1(( "Breaking bond: %s - %s\n",
+        VP1("Breaking bond: %s - %s\n",
                 sAtom1,
-                sContainerFullDescriptor( (CONTAINER)aBond, sAtom2 ) ));
+                sContainerFullDescriptor( (CONTAINER)aBond, sAtom2 ) );
         AtomRemoveBond( aAtom, aBond );
     }
 
@@ -966,7 +917,7 @@ ATOM            aaBond[MAXCONNECT];
 void
 AtomIAmBeingRemoved( ATOM aAtom, CONTAINER cRemoved )
 {
-    DFATAL(( "AtomIAmBeingRemoved should NEVER be called!\n" ));
+    DFATAL("AtomIAmBeingRemoved should NEVER be called!\n" );
 }
 
 
@@ -982,6 +933,10 @@ AtomIAmBeingRemoved( ATOM aAtom, CONTAINER cRemoved )
  *      This routine is called mainly from the command
  *      line interface to allow users to change the
  *      attributes of ATOMs by name.
+ *
+ *      NOTE: only pert flag is settable. Maybe add: fixed, touched
+ *      select bit toggled by select,deSelect
+ *      Also cannot set: velocity, polarization
  */
 void
 AtomSetAttribute( ATOM aAtom, STRING sAttr, OBJEKT oAttr )
@@ -992,79 +947,72 @@ VECTOR          vPos;
 int             iElement;
 STRING          sTemp;
 
-    if ( strcmp( sAttr, "charge" ) == 0 ) {
-        if ( !bObjektWarnType( oAttr, ODOUBLEid ) ) return;
-        AtomSetCharge( aAtom, dODouble(oAttr) );
-        return;
-    }
-    if ( strcmp( sAttr, "pert" ) == 0 ) {
+    if ( strcasecmp( sAttr, "charge" ) == 0 ) {
+        if ( bObjektWarnType( oAttr, ODOUBLEid ) )
+            AtomSetCharge( aAtom, dODouble(oAttr) );
+    } else if ( strcasecmp( sAttr, "pert" ) == 0 ) {
         if ( !bObjektWarnType( oAttr, OSTRINGid ) ) return;
         strcpy( sTemp, sOString(oAttr) );
         StringLower(sTemp);
-        if ( strcmp( sTemp, "true" ) == 0 ) {
+        if ( strcasecmp( sTemp, "true" ) == 0 ) {
             AtomSetFlags( aAtom, ATOMPERTURB );
-        } else if ( strcmp( sTemp, "false") == 0) {
+        } else if ( strcasecmp( sTemp, "false") == 0) {
             AtomResetFlags( aAtom, ATOMPERTURB );
         } else
-            VPFATALEXIT(( "pert: expected 'true' or 'false'\n" ));
-        return;
-    } 
-    if ( strcmp( sAttr, "pertCharge" ) == 0 ) {
-        if ( !bObjektWarnType( oAttr, ODOUBLEid ) ) return;
-        AtomSetPertCharge( aAtom, dODouble(oAttr) );
-        return;
-    }
-    if ( strcmp( sAttr, "name" ) == 0 ) {
-        if ( !bObjektWarnType( oAttr, OSTRINGid ) ) return;
-        ContainerSetName( aAtom, sOString(oAttr) );
-        return;
-    }
-    if ( strcmp( sAttr, "pertName" ) == 0 ) {
+            VPFATALEXIT("pert: expected 'true' or 'false'\n" );
+#ifdef ENABLE_PERT
+    } else if ( strcasecmp( sAttr, "pertCharge" ) == 0 ) {
+        if ( bObjektWarnType( oAttr, ODOUBLEid ) )
+            AtomSetPertCharge( aAtom, dODouble(oAttr) );
+#endif
+    } else if ( strcasecmp( sAttr, "name" ) == 0 ) {
+        if ( bObjektWarnType( oAttr, OSTRINGid ) )
+            ContainerSetName( aAtom, sOString(oAttr) );
+#ifdef ENABLE_PERT
+    } else if ( strcasecmp( sAttr, "pertName" ) == 0 ) {
         if ( iObjectType(oAttr) == NULLid ) {
             AtomSetPertName( aAtom, "" );
-        } else if ( !bObjektWarnType( oAttr, OSTRINGid ) ) return;
-        AtomSetPertName( aAtom, sOString(oAttr) );
-        return;
-    }
-    if ( strcmp( sAttr, "type" ) == 0 ) {
+        } else if ( bObjektWarnType( oAttr, OSTRINGid ) ) {
+            AtomSetPertName( aAtom, sOString(oAttr) );
+        }
+#endif
+    } else if ( strcasecmp( sAttr, "type" ) == 0 ) {
         if ( iObjectType(oAttr) == NULLid ) {
             AtomSetType( aAtom, "" );
-        } else if ( !bObjektWarnType( oAttr, OSTRINGid ) ) 
-            return;
-        AtomSetType( aAtom, sOString(oAttr) );
-        return;
-    }
-    if ( strcmp( sAttr, "element" ) == 0 ) {
+        } else if ( bObjektWarnType( oAttr, OSTRINGid ) )  {
+            AtomSetType( aAtom, sOString(oAttr) );
+        }
+    } else if ( strcasecmp( sAttr, "element" ) == 0 ) {
         if ( iObjectType(oAttr) == NULLid ) {
             AtomSetElement( aAtom, NOELEMENT );
-        } else if ( !bObjektWarnType( oAttr, OSTRINGid ) ) 
-            return;
-        iElement = iElementNumber(sOString(oAttr));
-        if ( iElement == NOELEMENT ) {
-            VPFATALEXIT(( "Unknown element: %s\n", sOString(oAttr) ));
-        } else {
-            AtomSetElement( aAtom, iElement );
+        } else if ( iObjectType(oAttr) == ODOUBLEid ) {
+            AtomSetElement( aAtom, dODouble(oAttr));
+        } else if ( bObjektWarnType( oAttr, OSTRINGid ) ) {
+            iElement = iElementNumber(sOString(oAttr));
+            if ( iElement == NOELEMENT ) {
+                VPFATALEXIT("Unknown element: %s\n", sOString(oAttr) );
+            } else {
+                AtomSetElement( aAtom, iElement );
+            }
         }
-        return;
-    }
-    if ( strcmp( sAttr, "pertType" ) == 0 ) {
+#ifdef ENABLE_PERT
+    } else if ( strcasecmp( sAttr, "pertType" ) == 0 ) {
         if ( iObjectType(oAttr) == NULLid ) {
             AtomSetPertType( aAtom, "" );
         } else if ( !bObjektWarnType( oAttr, OSTRINGid ) ) return;
         AtomSetPertType( aAtom, sOString(oAttr) );
-        if( !GDefaults.iGibbs ){
+        if( !GDefaults.bGibbs ){
                 if( strcmp( sAtomType( aAtom ), sAtomPertType( aAtom ))){
                         AtomSetFlags( aAtom, ATOMPERTURB );
                 } else {
                         AtomResetFlags( aAtom, ATOMPERTURB );
                 }
         }
-        return;
-    }
-    if ( strcmp( sAttr, "position" ) == 0 ) {
+#endif
+    } else if ( strcasecmp( sAttr, "position" ) == 0 ) {
         if ( !bObjektWarnType( oAttr, LISTid ) ) return;
         if ( iListSize( oAttr ) != 3 ) {
-            VPFATALEXIT(( "Illegal vector\n" ));
+            VPFATALEXIT("Invalid vector\n" );
         } else {
             llElements = llListLoop( (LIST)oAttr );
             aXCoord = (ASSOC)oListNext(&llElements);
@@ -1078,9 +1026,99 @@ STRING          sTemp;
                                 dODouble(oAssocObject(aZCoord)) );
             AtomSetPosition( aAtom, vPos );
         }
-        return;
+    } else if ( strcasecmp( sAttr, "bfactor" ) == 0 ) {
+        if ( bObjektWarnType( oAttr, ODOUBLEid ) )
+            aAtom->dBFactor = dODouble(oAttr);
+    } else if ( strcasecmp( sAttr, "occupancy" ) == 0 ) {
+        if ( bObjektWarnType( oAttr, ODOUBLEid ) )
+            aAtom->dBFactor = dODouble(oAttr);
+    } else {
+        VPFATALEXIT("%s: non-existent attribute for an atom.\n", sAttr );
+        VP0("\tAtom attributes: charge, name, type, element, position\n");
+#ifdef ENABLE_PERT
+        VP0("\t\tpert, pertCharge, pertName, pertType, bfactor, occupancy\n");
+#else
+        VP0("\t\tbfactor, occupancy\n");
+#endif
     }
-    VPFATALEXIT(( "%s: non-existent attribute for an atom.\n", sAttr ));
+}
+
+
+
+/*
+ *      AtomGetAttribute
+ *
+ *      Author: Juno Krahn (2026)
+ *
+ *      Return the named attribute of the ATOM.
+ */
+OBJEKT
+oAtomGetAttribute( ATOM aAtom, STRING sAttr )
+{
+OBJEKT          oResult = NULL;
+    if ( strcasecmp( sAttr, "charge" ) == 0 ) {
+        oResult = oCreate(ODOUBLEid);
+        ODoubleSet( oResult, dAtomCharge( aAtom ) );
+    } else if ( strcasecmp( sAttr, "name" ) == 0 ) {
+        oResult = oCreate(OSTRINGid);
+        OStringDefine( (OSTRING)oResult, sContainerName( aAtom ) );
+    } else if ( strcasecmp( sAttr, "type" ) == 0 ) {
+        oResult = oCreate(OSTRINGid);
+        OStringDefine( (OSTRING)oResult, sAtomType( aAtom ) );
+    } else if ( strcasecmp( sAttr, "element" ) == 0 ) {
+        oResult = oCreate(ODOUBLEid);
+        ODoubleSet( oResult, iAtomElement( aAtom ) );
+#ifdef ENABLE_PERT
+    } else if ( strcasecmp( sAttr, "pert" ) == 0 ) {
+        oResult = oCreate(ODOUBLEid);
+        ODoubleSet( oResult, bAtomFlagsSet( aAtom, ATOMPERTURB ) );
+    } else if ( strcasecmp( sAttr, "pertCharge" ) == 0 ) {
+        oResult = oCreate(ODOUBLEid);
+        ODoubleSet( oResult, dAtomPertCharge( aAtom ) );
+    } else if ( strcasecmp( sAttr, "pertName" ) == 0 ) {
+        oResult = oCreate(OSTRINGid);
+        OStringDefine( (OSTRING)oResult, sAtomPertName( aAtom ) );
+    } else if ( strcasecmp( sAttr, "pertType" ) == 0 ) {
+        oResult = oCreate(OSTRINGid);
+        OStringDefine( (OSTRING)oResult, sAtomPertType( aAtom ) );
+#endif
+    } else if ( strcasecmp( sAttr, "position" ) == 0 ) {
+        oResult = CreateAssocVector(vAtomPosition(aAtom));
+    } else if ( strcasecmp( sAttr, "position.x" ) == 0 ) {
+        oResult = oCreate(ODOUBLEid);
+        ODoubleSet( oResult, vAtomPosition(aAtom).dX );
+    } else if ( strcasecmp( sAttr, "position.y" ) == 0 ) {
+        oResult = oCreate(ODOUBLEid);
+        ODoubleSet( oResult, vAtomPosition(aAtom).dY );
+    } else if ( strcasecmp( sAttr, "position.z" ) == 0 ) {
+        oResult = oCreate(ODOUBLEid);
+        ODoubleSet( oResult, vAtomPosition(aAtom).dZ );
+    } else if ( strcasecmp( sAttr, "hybridization" ) == 0 ) {
+        oResult = oCreate(ODOUBLEid);
+        ODoubleSet( oResult, iAtomHybridization(aAtom) );
+    } else if ( strcasecmp( sAttr, "seq" ) == 0 ) {
+        oResult = oCreate(ODOUBLEid);
+        ODoubleSet( oResult, iContainerSequence( aAtom ) );
+    } else if ( strcasecmp( sAttr, "parent" ) == 0 ) {
+        oResult = (OBJEKT)cContainerWithin( aAtom );
+        REF(oResult);
+    } else if ( strcasecmp( sAttr, "bfactor" ) == 0 ) {
+        oResult = oCreate(ODOUBLEid);
+        ODoubleSet( oResult, aAtom->dBFactor );
+    } else if ( strcasecmp( sAttr, "occupancy" ) == 0 ) {
+        oResult = oCreate(ODOUBLEid);
+        ODoubleSet( oResult, aAtom->dOccupancy );
+    } else {
+        VPFATALEXIT("%s: non-existent attribute for an atom.\n", sAttr );
+        VP0("\tAtom attributes: charge, name, type, element, position[.x|.y|.z]\n");
+#ifdef ENABLE_PERT
+        VP0("\t\tpert, pertCharge, pertName, pertType, bfactor, occupancy\n");
+#else
+        VP0("\t\tbfactor, occupancy\n");
+#endif
+        VP0("\t\thybridization, seq, parent\n" );
+    }
+    return oResult;
 }
 
 
@@ -1121,7 +1159,7 @@ PARMSET         psSet;
                         &dMass, &dPolar, &dEpsilon, &dRStar, &dEpsilon14, &dRStar14,
 			&dScreenF,
                         &iElement, &iH, sDesc );
-            return(iH);
+            return iH;
         }
     }
 
@@ -1141,7 +1179,7 @@ PARMSET         psSet;
                 iAromatic++;
                 break;
             default:
-                DFATAL(( "There is an illegal bond type" ));
+                DFATAL("There is an illegal bond type" );
                 break;
         }
     }
@@ -1159,8 +1197,9 @@ PARMSET         psSet;
 
                 /* Otherwise the atom is SP3 */
     else                        iH = HSP3;
+    UNUSED(iSingle);
 
-    return(iH);
+    return iH;
 }
 
 
@@ -1181,12 +1220,13 @@ int             i, iNum, iOrder;
     for ( i=0; i<iNum; i++ ) {
         if ( strcmp( SoaOrders[i].sName, sName ) == 0 ) {
             iOrder = SoaOrders[i].iOrder;
-            return(iOrder);
+            return iOrder;
         }
     }
-    return(BONDNONE);
+    return BONDNONE;
 }
 
+#if 0
 /*
  *      bAtomSpaceConflict
  *
@@ -1198,7 +1238,7 @@ int             i, iNum, iOrder;
  *              or if there are no types assigned to the atoms.
  *
  */
-BOOL
+bool
 bAtomSpaceConflict( ATOM aAtom1, ATOM aAtom2 )
 {
 double  dR1, dR2, dDist, dX, dY, dZ;
@@ -1221,9 +1261,9 @@ double  dR1, dR2, dDist, dX, dY, dZ;
          *  check actual distance
          */
         if ( dDist * dDist > dX * dX + dY * dY + dZ * dZ )
-            return( TRUE );
+            return  true ;
     }
-    return( FALSE );
+    return  false ;
 }
 
 /*
@@ -1265,42 +1305,38 @@ double  dScreenF;
     PARMLIB_LOOP( GplDefaultParmLib, psTemp, 
                 ( iTemp = iParmSetFindAtom( psTemp, sType)));
     if( iTemp == PARM_NOT_FOUND) {
-        return( -1.0 );
+        return  -1.0 ;
     }
     ParmSetAtom( psTemp, iTemp, sType, &dMass, &dPolar, &dEpsilon, &dR, 
                         &dEpsilon14, &dR14, &dScreenF, &iElement, &iHybrid,
 		       	sDesc );
-    MESSAGE(( "Type:  %s  r*:  %f\n", sType, dR ));
+    MESSAGE("Type:  %s  r*:  %f\n", sType, dR );
     VarArrayAdd( GvaVDWTypes, (GENP)sType );
     VarArrayAdd( GvaVDWValues, (GENP)&dR );
 
-    return( dR );
+    return  dR ;
 }
+#endif
 
 
-
-int
-iAtomSetTmpRadius( ATOM aAtom )
+bool
+bAtomSetTmpRadius( ATOM aAtom )
 {
 PARMSET psTemp;
-int     iTag, iElement, iHybrid;
-double  dMass, dPolar, dE, dR, dE14, dR14;
-double  dScreenF;
-STRING  sType, sDesc;
-int     iDefaultedRadius = 0;
+int     iTag;
+double  dR;
+bool    bDefaultedRadius = false;
 
         iTag = PARM_NOT_FOUND;
         PARMLIB_DEFAULT_LOOP( psTemp,
                 ( iTag = iParmSetFindAtom( psTemp, sAtomType(aAtom) ) ));
         if ( iTag != PARM_NOT_FOUND ) {
-            ParmSetAtom( psTemp, iTag, sType,
-                   &dMass, &dPolar, &dE, &dR, &dE14, &dR14, 
-		   &dScreenF,
-                                   &iElement, &iHybrid, sDesc );
+            ParmSetAtom( psTemp, iTag, NULL, NULL, NULL, NULL, &dR,
+                   NULL, NULL, NULL, NULL, NULL, NULL);
         } else {
-                iDefaultedRadius = 1;
+                bDefaultedRadius = true;
                 dR = ATOM_DEFAULT_RADIUS;
         }
         AtomSetTempDouble( aAtom, dR );
-        return(iDefaultedRadius);
+        return bDefaultedRadius;
 }

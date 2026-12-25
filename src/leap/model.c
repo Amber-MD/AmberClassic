@@ -3,22 +3,6 @@ int		this = 0;
  *      File:   model.c
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -70,9 +54,9 @@ int		this = 0;
  
 typedef	struct	{
 		ATOM		aAtom;
-		BOOL		bPosKnown;
+		bool		bPosKnown;
 		VECTOR		vPos;
-		BOOL		bBuildInternals;
+		bool		bBuildInternals;
 		} MODELATOMt;
 
 
@@ -112,7 +96,7 @@ static int
 ziModelAtomWeight( ATOM aAtom )
 {
     if ( iAtomElement(aAtom) == CARBON ) 
-	return(1000);
+	return 1000;
     return(iAtomElement(aAtom));
 }
 
@@ -183,21 +167,21 @@ sAtomName(maPA->aAtom));
 /*
 if (this)
 fprintf(stderr, " %s adding internal %f\n", sAtomName(maPA->aAtom),
-dVal/DEGTORAD);
+dVal*RADTODEG);
 */
 	iInternalTorsion( maPA->aAtom,
 			  maPX->aAtom,
 			  maPY->aAtom,
 			  maPD->aAtom,
 			  dVal );
-        MESSAGE(( "++++Torsion INTERNAL: %lf to %s - %s - %s - %s\n",
-		dVal/DEGTORAD,
+        MESSAGE("++++Torsion INTERNAL: %lf to %s - %s - %s - %s\n",
+		dVal*RADTODEG,
 		sContainerFullDescriptor((CONTAINER)maPA->aAtom,s1),
 		sContainerFullDescriptor((CONTAINER)maPX->aAtom,s2),
 		sContainerFullDescriptor((CONTAINER)maPY->aAtom,s3),
-		sContainerFullDescriptor((CONTAINER)maPD->aAtom,s4) ));
+		sContainerFullDescriptor((CONTAINER)maPD->aAtom,s4) );
     } else {
-	MESSAGE(( "Torsional INTERNAL already exists\n" ));
+	MESSAGE("Torsional INTERNAL already exists\n" );
     }
 }
 
@@ -307,8 +291,8 @@ double	dADOffset;
 	/* and twist all the others with it */
 
 
-    MESSAGE(( "dADAbsolute = %lf\n", 
-			mtPTorsions->dAbsolute/DEGTORAD ));
+    MESSAGE("dADAbsolute = %lf\n", 
+			mtPTorsions->dAbsolute*RADTODEG );
 
     dADOffset = mtPTorsions->dAbsolute - (180.0*DEGTORAD);
     d180 =  180.0*DEGTORAD + dADOffset;
@@ -390,7 +374,7 @@ INTERNAL	iChirality;
     if ( maPX->aAtom == NULL ||
 	 maPA->aAtom == NULL ||
 	 maPY->aAtom == NULL ||
-	 maPB->aAtom == NULL ) return(1.0);
+	 maPB->aAtom == NULL ) return 1.0;
 
     if ( maPX->bPosKnown &&
 	 maPA->bPosKnown &&
@@ -438,7 +422,7 @@ sAtomName(maPX->aAtom));
 
     }
 
-    return(dOrientation);
+    return dOrientation;
 }
 
 
@@ -450,17 +434,18 @@ sAtomName(maPX->aAtom));
  *
  *	Author:	Christian Schafmeister (1991)
  *
- *	Return TRUE if the atom's position is known.
+ *	Return true if the atom's position is known.
  *	An ATOMs position is known if the SfAtomPositionKnownFlag
  *	is set.
  */
-static BOOL
-zbModelTrueIfPosKnown( MODELATOMt *maPAtom )
+// Newer C compilers do run-time function pointer type checking, so we need void*
+static bool
+zbModelTrueIfPosKnown( /*MODELATOMt*/ void *maPAtom )
 {
-BOOL	bRes;
+bool	bRes;
 
-    bRes = maPAtom->bPosKnown;
-    return(bRes);
+    bRes = ((MODELATOMt *)maPAtom)->bPosKnown;
+    return bRes;
 }
 
 
@@ -496,7 +481,7 @@ MODELATOMt	maTemp;
 
 
     Sift( maaXBonds, sizeof(maaXBonds[0]), iX, 
-		zbModelTrueIfPosKnown, iPFirstXUnknown );
+		(SIFTFUNCTION)zbModelTrueIfPosKnown, iPFirstXUnknown );
 
 		/* Find the 'heaviest' atom in the second half of the */
 		/* list and put it at the front */
@@ -551,7 +536,7 @@ INTERNAL	iInt;
 MODELATOMt	*maPNew, *maPCur;
 MODELATOMt	*maPC1, *maPC2, *maPC3;
 MODELATOMt	*maPTemp1, *maPTemp2, *maPTemp3, *maPTemp4;
-BOOL		bGotOne;
+bool		bGotOne;
 int		i, j, iLeft;
 #ifdef DEBUG
 STRING		s1, s2, s3, s4;
@@ -561,20 +546,20 @@ STRING		s1, s2, s3, s4;
 
     VectorDef( &vTemp, 0.0, 0.0, 0.0 );
     mtPTorsions->maX.vPos = vTemp;
-    mtPTorsions->maX.bPosKnown = TRUE;
+    mtPTorsions->maX.bPosKnown = true;
 
     VectorDef( &vTemp, 1.0, 0.0, 0.0 );
     mtPTorsions->maY.vPos = vTemp;
-    mtPTorsions->maY.bPosKnown = TRUE;
+    mtPTorsions->maY.bPosKnown = true;
 
 		/* Tell the outer ATOMs that they dont have */
 		/* positions defined */
 
     for ( i=0; i<mtPTorsions->iXBonds; i++ ) {
-	mtPTorsions->maaXBonds[i].bPosKnown = FALSE;
+	mtPTorsions->maaXBonds[i].bPosKnown = false;
     }
     for ( i=0; i<mtPTorsions->iYBonds; i++ ) {
-	mtPTorsions->maaYBonds[i].bPosKnown = FALSE;
+	mtPTorsions->maaYBonds[i].bPosKnown = false;
     }
 
 		/* Place the first ATOM in the XY plane */
@@ -584,10 +569,10 @@ STRING		s1, s2, s3, s4;
     VectorDef( &vTemp, 1.0, 1.0, 0.0 );
     maPCur = ((MODELATOMt*)PAtomTempPtr(aInternalAtom1(iInt)));
     maPCur->vPos = vTemp;
-    maPCur->bPosKnown = TRUE;
+    maPCur->bPosKnown = true;
 
-    MESSAGE(( "=======  Started mock coords from: %s\n",
-		sContainerFullDescriptor((CONTAINER)aInternalAtom1(iInt),s1) ));
+    MESSAGE("=======  Started mock coords from: %s\n",
+		sContainerFullDescriptor((CONTAINER)aInternalAtom1(iInt),s1) );
 
 		/* Now start looping through the torsions, looking for */
 		/* those that have one ATOM defined and then build the */
@@ -595,19 +580,19 @@ STRING		s1, s2, s3, s4;
 		/* from the ARRAY */
 
 MESSAGEEXECUTE( {
-    MESSAGE(( "========  %d Torsions to build mock coords from:\n",
-		iTorsions ));
+    MESSAGE("========  %d Torsions to build mock coords from:\n",
+		iTorsions );
     for ( i=0; i<iTorsions; i++ ) {
-	MESSAGE(( "------- Known torsion: %s - %s - %s - %s\n",
+	MESSAGE("------- Known torsion: %s - %s - %s - %s\n",
 		sContainerFullDescriptor((CONTAINER)aInternalAtom1(iaTorsions[i]),s1),
 		sContainerFullDescriptor((CONTAINER)aInternalAtom2(iaTorsions[i]),s2),
 		sContainerFullDescriptor((CONTAINER)aInternalAtom3(iaTorsions[i]),s3),
-		sContainerFullDescriptor((CONTAINER)aInternalAtom4(iaTorsions[i]),s4) ));
+		sContainerFullDescriptor((CONTAINER)aInternalAtom4(iaTorsions[i]),s4) );
     }
  		} );
 
     for ( i=0; i<iTorsions; i++ ) {
-	bGotOne = FALSE;
+	bGotOne = false;
 	for ( j=0; j<iTorsions; j++ ) {
 	    iInt = iaTorsions[j];
 	    if ( iInt == NULL ) continue;
@@ -621,21 +606,21 @@ MESSAGEEXECUTE( {
 		maPC2 = maPTemp3;
 		maPC3 = maPTemp4;
 	    } else if ( maPTemp1->bPosKnown ) {
-		bGotOne = TRUE;
+		bGotOne = true;
 		maPNew= maPTemp4;
 		maPC1 = maPTemp3;
 		maPC2 = maPTemp2;
 		maPC3 = maPTemp1;
 	    } else continue;
-	    bGotOne = TRUE;
+	    bGotOne = true;
 
-	    MESSAGE(( "======= Building mock coord for: %s\n",
-			sContainerFullDescriptor((CONTAINER)maPNew->aAtom,s1) ));
-	    MESSAGE(( "======= Using torsion: %s - %s - %s - %s\n",
+	    MESSAGE("======= Building mock coord for: %s\n",
+			sContainerFullDescriptor((CONTAINER)maPNew->aAtom,s1) );
+	    MESSAGE("======= Using torsion: %s - %s - %s - %s\n",
 		sContainerFullDescriptor((CONTAINER)aInternalAtom1(iaTorsions[j]),s1),
 		sContainerFullDescriptor((CONTAINER)aInternalAtom2(iaTorsions[j]),s2),
 		sContainerFullDescriptor((CONTAINER)aInternalAtom3(iaTorsions[j]),s3),
-		sContainerFullDescriptor((CONTAINER)aInternalAtom4(iaTorsions[j]),s4) ));
+		sContainerFullDescriptor((CONTAINER)aInternalAtom4(iaTorsions[j]),s4) );
 
 			/* Now build the coordinate for aNew */
 
@@ -646,14 +631,14 @@ MESSAGEEXECUTE( {
 				     1.0,
 				     90.0*DEGTORAD,
 				     dInternalValue(iInt) );
-	    maPNew->bPosKnown = TRUE;
+	    maPNew->bPosKnown = true;
 	    iaTorsions[j] = NULL;
 	    iLeft--;
 	    break;
 	}
 	if ( !bGotOne ) {
-	    DFATAL(( "There are %d torsions left over for mock coords\n",
-			iLeft ));
+	    DFATAL("There are %d torsions left over for mock coords\n",
+			iLeft );
 	}
     }
 }
@@ -730,7 +715,7 @@ void
 ModelAssignTorsionsAround( ATOM aX, ATOM aY, ATOM aOnly )
 {
 int		iHX, iHY;
-BOOL		bKnownX, bKnownY;
+bool		bKnownX, bKnownY;
 int		iTorsions, i, iTemp;
 INTERNAL	iaTorsions[MAXTORSIONSAROUNDBOND];
 ATOM		aTemp;
@@ -772,7 +757,7 @@ this++;
 
 		/* Also set up the MODELTORSIONt record */
 
-    bKnownX = FALSE;
+    bKnownX = false;
     mtTorsions.iXBonds = iAtomCoordination(aX) - 1;
     maPAtom = &(mtTorsions.maaXBonds[0]);
     for ( i=0; i<iAtomCoordination(aX); i++ ) {
@@ -782,21 +767,21 @@ this++;
 	    maPAtom->aAtom = aTemp;
 	    maPAtom->vPos = vAtomPosition(aTemp);
 	    if ( (maPAtom->bPosKnown = 
-		  bAtomFlagsSet(aTemp,ATOMPOSITIONKNOWN)) ) bKnownX = TRUE;
-	    if ( aOnly == NULL ) maPAtom->bBuildInternals = TRUE;
+		  bAtomFlagsSet(aTemp,ATOMPOSITIONKNOWN)) ) bKnownX = true;
+	    if ( aOnly == NULL ) maPAtom->bBuildInternals = true;
 	    else 		 maPAtom->bBuildInternals = ( aOnly==aTemp);
 	    maPAtom++;
 	}
     }
     if ( iAtomCoordination(aX) != 
           1 + maPAtom - &(mtTorsions.maaXBonds[0]) ) {
-	VPFATALEXIT(( "Atom %s has force field coordination %i\n"
+	VPFATALEXIT("Atom %s has force field coordination %i\n"
 	      "       but only %i bonded neighbors.\n"
 	      "       The cause may be an incorrect atom type, and\n"
 	      "       the effect may be a crash very soon (if running interactively).\n",
 	      sContainerFullDescriptor((CONTAINER)aX,s1),
 	      iAtomCoordination(aX),
-	      1 + maPAtom - &(mtTorsions.maaXBonds[0]) ));
+	      1 + maPAtom - &(mtTorsions.maaXBonds[0]) );
     }
     for ( i=iAtomCoordination(aX); i<MAXBONDS; i++ ) {
 	maPAtom->aAtom = NULL;
@@ -815,7 +800,7 @@ this++;
     mtTorsions.iYHybridization = iAtomHybridization(aY);
     AtomSetTempPtr( aY, &(mtTorsions.maY) );
 
-    bKnownY = FALSE;
+    bKnownY = false;
     mtTorsions.iYBonds = iAtomCoordination(aY) - 1;
     maPAtom = &(mtTorsions.maaYBonds[0]);
     for ( i=0; i<iAtomCoordination(aY); i++ ) {
@@ -825,21 +810,21 @@ this++;
 	    maPAtom->aAtom = aTemp;
 	    maPAtom->vPos = vAtomPosition(aTemp);
 	    if ( (maPAtom->bPosKnown = 
-		  bAtomFlagsSet(aTemp,ATOMPOSITIONKNOWN)) ) bKnownY = TRUE;
-	    if ( aOnly == NULL ) maPAtom->bBuildInternals = TRUE;
+		  bAtomFlagsSet(aTemp,ATOMPOSITIONKNOWN)) ) bKnownY = true;
+	    if ( aOnly == NULL ) maPAtom->bBuildInternals = true;
 	    else 		 maPAtom->bBuildInternals = ( aOnly==aTemp);
 	    maPAtom++;
 	}
     }
     if ( iAtomCoordination(aY) != 
           1 + maPAtom - &(mtTorsions.maaYBonds[0]) ) {
-	VPFATALEXIT(( "Atom %s has force field coordination %i\n"
+	VPFATALEXIT("Atom %s has force field coordination %i\n"
 	      "       but only %i bonded neighbors.\n"
 	      "       The cause may be an incorrect atom type, and\n"
 	      "       the effect may be a crash very soon (if running interactively).\n",
 	      sContainerFullDescriptor((CONTAINER)aY,s1),
 	      iAtomCoordination(aY),
-	      1 + maPAtom - &(mtTorsions.maaYBonds[0]) ));
+	      1 + maPAtom - &(mtTorsions.maaYBonds[0]) );
     }
     for ( i=iAtomCoordination(aY); i<MAXBONDS; i++ ) {
 	maPAtom->aAtom = NULL;
@@ -858,9 +843,9 @@ fprintf(stderr, "not both %d \n", iTorsions);
 */
 	if ( iTorsions != 0 ) {
 
-	    MESSAGE(( "Using INTERNALs to fit new torsions around: %s - %s\n",
+	    MESSAGE("Using INTERNALs to fit new torsions around: %s - %s\n",
 			sContainerFullDescriptor((CONTAINER)aX,s1),
-			sContainerFullDescriptor((CONTAINER)aY,s2) ));
+			sContainerFullDescriptor((CONTAINER)aY,s2) );
 
 			/* There are torsion INTERNALs around the */
 			/* central ATOMs, build mock external coordinates */
@@ -872,9 +857,9 @@ fprintf(stderr, "not both %d \n", iTorsions);
 	    zModelBuildMockExternals( &mtTorsions, iaTorsions, iTorsions );
 
 	} else {
-	    MESSAGE(( "Completely free in assigning new torsions for: %s - %s\n",
+	    MESSAGE("Completely free in assigning new torsions for: %s - %s\n",
 			sContainerFullDescriptor((CONTAINER)aX,s1),
-			sContainerFullDescriptor((CONTAINER)aY,s2) ));
+			sContainerFullDescriptor((CONTAINER)aY,s2) );
 	}
     } else {
 
@@ -882,9 +867,9 @@ fprintf(stderr, "not both %d \n", iTorsions);
 if(this)
 fprintf(stderr, "using ext\n");
 */
-	MESSAGE(( "Using externals to fit new torsions around: %s - %s\n",
+	MESSAGE("Using externals to fit new torsions around: %s - %s\n",
 			sContainerFullDescriptor((CONTAINER)aX,s1),
-			sContainerFullDescriptor((CONTAINER)aY,s2) ));
+			sContainerFullDescriptor((CONTAINER)aY,s2) );
 
     }
 		/* Order the ATOMs around (aX) */
@@ -923,19 +908,19 @@ fprintf(stderr, "using ext\n");
     }
 
 MESSAGEEXECUTE( {
-    MESSAGE(( "Orientation around: %s = %lf\n", 
+    MESSAGE("Orientation around: %s = %lf\n", 
 		sContainerName(mtTorsions.maX.aAtom),
-		mtTorsions.dXOrientation ));
+		mtTorsions.dXOrientation );
     for ( i=0; i<mtTorsions.iXBonds; i++ ) {
-	MESSAGE(( "Atom %d: = %s\n", i, 
-		sContainerName(mtTorsions.maaXBonds[i].aAtom) ));
+	MESSAGE("Atom %d: = %s\n", i, 
+		sContainerName(mtTorsions.maaXBonds[i].aAtom) );
     }
-    MESSAGE(( "Orientation around: %s = %lf\n", 
+    MESSAGE("Orientation around: %s = %lf\n", 
 		sContainerName(mtTorsions.maY.aAtom),
-		mtTorsions.dYOrientation ));
+		mtTorsions.dYOrientation );
     for ( i=0; i<mtTorsions.iYBonds; i++ ) {
-	MESSAGE(( "Atom %d: = %s\n", i, 
-		sContainerName(mtTorsions.maaYBonds[i].aAtom) ));
+	MESSAGE("Atom %d: = %s\n", i, 
+		sContainerName(mtTorsions.maaYBonds[i].aAtom) );
     }
 		} );
 
@@ -989,12 +974,12 @@ sAtomName(mtTorsions.maaYBonds[0].aAtom),
 	} else if ( iHX==HSP2 && iHY==HSP2 ) {
 	    ModelCreateSp2Sp2Torsions( &mtTorsions ); 
 	} else {
-	    PRINTF(( "Currently only Sp3-Sp3/Sp3-Sp2/Sp2-Sp2 are supported\n" ));
-	    PRINTF(( "---Tried to superimpose torsions for: *-%s-%s-*\n",
-			sContainerName(aX), sContainerName(aY) ));
-	    PRINTF(( "--- With Sp%d - Sp%d\n", iHX, iHY ));
-	    PRINTF(( "--- Sp0 probably means a new atom type is involved\n" ));
-	    PRINTF(( "--- which needs to be added via addAtomTypes\n" ));
+	    PRINTF("Currently only Sp3-Sp3/Sp3-Sp2/Sp2-Sp2 are supported\n" );
+	    PRINTF("---Tried to superimpose torsions for: *-%s-%s-*\n",
+			sContainerName(aX), sContainerName(aY) );
+	    PRINTF("--- With Sp%d - Sp%d\n", iHX, iHY );
+	    PRINTF("--- Sp0 probably means a new atom type is involved\n" );
+	    PRINTF("--- which needs to be added via addAtomTypes\n" );
 	}
     }
 this = 0;
@@ -1031,7 +1016,7 @@ double dModelBondLength( ATOM aAtom1, ATOM aAtom2 )
 	if ( iTag != PARM_NOT_FOUND ) {
 	  ParmSetBond(psTemp, iTag, s1, s2, &dK, &dValue, &dKpull, &dRpull0, &dKpress,
 		      &dRpress0, sDesc);
-          return(dValue);
+          return dValue;
 	}
     }
 
@@ -1039,11 +1024,11 @@ double dModelBondLength( ATOM aAtom1, ATOM aAtom2 )
 	
     ModelBondParm( aAtom1, aAtom2, &dK, &dValue );
 
-    MESSAGE(( "Model bond length for: %s - %s = %lf\n",
+    MESSAGE("Model bond length for: %s - %s = %lf\n",
 		sContainerFullDescriptor((CONTAINER)aAtom1,s1), 
 		sContainerFullDescriptor((CONTAINER)aAtom2,s2),
-		dValue ));
-    return(dValue);
+		dValue );
+    return dValue;
 }
 
 
@@ -1076,19 +1061,19 @@ int		iTag;
 	if ( iTag != PARM_NOT_FOUND ) {
 	    ParmSetAngle( psTemp, iTag, s1, s2, s3, &dK, &dValue, 
 			&dTkub, &dRkub, sDesc );
-	    return(dValue);
+	    return dValue;
 	}
     }
 
     ModelAngleParm( aAtom1, aAtom2, aAtom3, &dK, &dValue );
 
-    MESSAGE(( "Model bond angle for: %s - %s - %s  = %lf\n",
+    MESSAGE("Model bond angle for: %s - %s - %s  = %lf\n",
 		sContainerFullDescriptor((CONTAINER) aAtom1, s1 ),
 		sContainerFullDescriptor((CONTAINER) aAtom2, s2 ),
 		sContainerFullDescriptor((CONTAINER) aAtom3, s3 ),
-		dValue/DEGTORAD ));
+		dValue*RADTODEG );
 
-    return(dValue);
+    return dValue;
 }
 
 
@@ -1117,7 +1102,7 @@ STRING		sName;
     lAtoms = lLoop( (OBJEKT)uUnit, ATOMS );
     while ( (aAtom = (ATOM)oNext(&lAtoms)) ) {
 
-	MESSAGE(( "Looking at atom: %s\n", sContainerName(aAtom) ));
+	MESSAGE("Looking at atom: %s\n", sContainerName(aAtom) );
 
 		/* How many protons does each element take when SP3 */
 
@@ -1150,9 +1135,9 @@ STRING		sName;
 
 	switch ( iAtomHybridization(aAtom) ) {
 	    case 0:
-		VP0(( "(%s: hybridization for type %s unknown)\n",
+		VP0("(%s: hybridization for type %s unknown)\n",
 					sContainerName(aAtom), 
-					sAtomType( aAtom ) ));
+					sAtomType( aAtom ) );
 		break;
 	    case HSP3:
 		iNeeded -= 0;
@@ -1164,14 +1149,14 @@ STRING		sName;
 		iNeeded -= 1;
 		break;
 	    default:
-		DFATAL(( "%s: Illegal hybridization (%d; bonds needed: %d)",
+		DFATAL("%s: Invalid hybridization (%d; bonds needed: %d)",
 					sContainerName(aAtom), 
 					iAtomHybridization(aAtom), 
-					iNeeded ));
+					iNeeded );
 		break;
 	}
 
-	MESSAGE(( "Number of protons to add: %d\n", iNeeded ));
+	MESSAGE("Number of protons to add: %d\n", iNeeded );
 
 	if ( iNeeded > 0 ) {
 
@@ -1238,6 +1223,10 @@ static	H_PROPERPARMt	SppaPropers[] = {
 {	HSP2,	HSP2,	2,	-4.0,		0.0,	1.2,	2.0 },	/* Pi bond overlap */
 {	HSP1,	HSP1,	1,	0.0,		0.0,	1.2,	2.0 }	/* Not interesting */
 };
+
+//FIXME -- remove this if/when exact PI is default
+#undef DEGTORAD
+#define DEGTORAD 0.0174533
 
 #define	AFORCE	100.0
 #define	A109	109.5*DEGTORAD
@@ -1381,9 +1370,9 @@ int		i, iHybrid1, iHybrid2;
 	    return;
 	}
     }
-    VPWARN(( "failed to find default bond length %s-%s, types %s-%s\n", 
+    VPWARN("failed to find default bond length %s-%s, types %s-%s\n", 
 		sAtomName(a1), sAtomName(a2), 
-		sAtomType(a1), sAtomType(a2) ));
+		sAtomType(a1), sAtomType(a2) );
 }
 
 

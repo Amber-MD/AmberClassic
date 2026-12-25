@@ -4,22 +4,6 @@
  *  TODO - consider using avl.c tree routines instead of this
  *
  ************************************************************************
- *                            LEAP                                      *
- *                                                                      *
- *                   Copyright (c) 1992, 1995                           *
- *           Regents of the University of California                    *
- *                     All Rights Reserved.                             *
- *                                                                      *
- *  This software provided pursuant to a license agreement containing   *
- *  restrictions on its disclosure, duplication, and use. This software *
- *  contains confidential and proprietary information, and may not be   *
- *  extracted or distributed, in whole or in part, for any purpose      *
- *  whatsoever, without the express written permission of the authors.  *
- *  This notice, and the associated author list, must be attached to    *
- *  all copies, or extracts, of this software. Any additional           *
- *  restrictions set forth in the license agreement also apply to this  *
- *  software.                                                           *
- ************************************************************************
  *                                                                      *
  *     Designed by:    Christian Schafmeister                           *
  *     Author:         Christian Schafmeister                           *
@@ -231,14 +215,14 @@ static	unsigned short	SusaPrimes[] = {
  *	Algorithm is fairly standard shift and xor stuff.
  */
 static int
-ziHTHash( HASH_TABLE htTable, char *sKey )
+ziHTHash( HASH_TABLE htTable, const char *sKey )
 {
 register unsigned char	*RucPC;
 register unsigned int	RiValue = 0;
 register int		RiShift = 0;
 
     if ( sKey == NULL ) 
-	return(0);
+	return 0;
 
     for ( RucPC = (unsigned char*)sKey; *RucPC != 0; RucPC++ ) {
 	RiValue ^= (*RucPC) << RiShift;
@@ -266,11 +250,11 @@ zhlPPHTInsertList( HASH_LISTt **hlPPFirst)
 {
 HASH_LISTt	*hlPNew;
     
-    MALLOC( hlPNew, HASH_LISTt*, sizeof(HASH_LISTt) );
+    hlPNew = (HASH_LISTt*)MALLOC(sizeof(HASH_LISTt) );
     hlPNew->hlPNext = (*hlPPFirst);
     (*hlPPFirst) = hlPNew;
 
-    return( hlPPFirst );
+    return  hlPPFirst ;
 }
 
 
@@ -288,16 +272,16 @@ HASH_LISTt	*hlPNew;
  *	contains the key.
  */
 static HASH_LISTt **
-zhlPPHTSearchList( HASH_LISTt **hlPPStart, char *sKey )
+zhlPPHTSearchList( HASH_LISTt **hlPPStart, const char *sKey )
 {
 HASH_LISTt	**hlPPCur;
 
     hlPPCur = hlPPStart;
     while ( (*hlPPCur) ) {
-	if ( strcmp( sKey, (*hlPPCur)->heEntry.cPKey ) == 0 ) return(hlPPCur);
+	if ( strcmp( sKey, (*hlPPCur)->heEntry.cPKey ) == 0 ) return hlPPCur;
 	hlPPCur = &((*hlPPCur)->hlPNext);
     }
-    return(NULL);
+    return NULL;
 }
 
 
@@ -342,11 +326,11 @@ int		i, iPrimeTableSize;
 
 		/* Allocate space for the HASH_TABLEt structure */
 
-    MALLOC( htTable, HASH_TABLE, sizeof(HASH_TABLEt) );
+    htTable = (HASH_TABLE)MALLOC(sizeof(HASH_TABLEt) );
 
 		/* Allocate space for the actual table */
 
-    MALLOC( htTable->hlPaTable, HASH_LISTt**, sizeof(HASH_LISTt*)*usSize );
+    htTable->hlPaTable = (HASH_LISTt**)MALLOC(sizeof(HASH_LISTt*)*usSize );
 
     for ( i=0; i<(int)usSize; i++ ) {
 	htTable->hlPaTable[i] = NULL;
@@ -355,7 +339,7 @@ int		i, iPrimeTableSize;
     htTable->iTableSize = (int)usSize;
     htTable->iElementCount = 0;
 
-    return(htTable);
+    return htTable;
 }
 
 
@@ -426,7 +410,7 @@ HASH_LISTt	**hlPPNew;
 
     iPos = ziHTHash( htTable, sKey );
 
-    MESSAGE(( "Inserting in HASH_TABLE at: %d\n", iPos ));
+    MESSAGE("Inserting in HASH_TABLE at: %d\n", iPos );
 
 		/* Insert the key/data into the list */
 
@@ -449,7 +433,7 @@ HASH_LISTt	**hlPPNew;
  *	Return NULL if nothing was found.
  */
 GENP
-PHTFind( HASH_TABLE htTable, char *sKey )
+PHTFind( HASH_TABLE htTable, const char *sKey )
 {
 int		iPos;
 GENP		PData;
@@ -459,7 +443,7 @@ HASH_LISTt	**hlPPPre;
 
     iPos = ziHTHash( htTable, sKey );
 
-    MESSAGE(( "Searching HASH_TABLE at: %d\n", iPos ));
+    MESSAGE("Searching HASH_TABLE at: %d\n", iPos );
 
 		/* Insert the key/data into the list */
 
@@ -467,7 +451,7 @@ HASH_LISTt	**hlPPPre;
     PData = NULL;
     if ( hlPPPre ) PData = (*hlPPPre)->heEntry.PData;
 
-    return(PData);
+    return PData;
 }
 
 
@@ -484,8 +468,8 @@ HASH_LISTt	**hlPPPre;
  *	Delete a key/data pair in the HASH_TABLE.
  *	Return the pointer to the data stored in that entry.
  */
-BOOL
-bHTDelete( HASH_TABLE htTable, char *sKey, char **cPPKey, GENP *PPData )
+bool
+bHTDelete( HASH_TABLE htTable, const char *sKey, char **cPPKey, GENP *PPData )
 {
 int		iPos;
 HASH_LISTt	**hlPPPre;
@@ -495,13 +479,13 @@ HASH_LISTt	*hlPFree;
 
     iPos = ziHTHash( htTable, sKey );
 
-    MESSAGE(( "Searching HASH_TABLE at: %d\n", iPos ));
+    MESSAGE("Searching HASH_TABLE at: %d\n", iPos );
 
 		/* Search for the key in the list */
 
     hlPPPre = zhlPPHTSearchList( &(htTable->hlPaTable[iPos]), sKey );
 
-    if ( hlPPPre == NULL ) return(FALSE);
+    if ( hlPPPre == NULL ) return false;
 
     (*PPData) = (*hlPPPre)->heEntry.PData;
     (*cPPKey) = (*hlPPPre)->heEntry.cPKey;
@@ -511,7 +495,7 @@ HASH_LISTt	*hlPFree;
     FREE(hlPFree);
     htTable->iElementCount--;
 
-    return(TRUE);
+    return true;
 }
 
 
@@ -531,18 +515,18 @@ HTDescribe( HASH_TABLE htTable )
 HASH_LISTt	*hlPCur;
 int		i;
 
-    PRINTF(( "HASH_TABLE    %d elements\n", htTable->iTableSize ));
+    PRINTF("HASH_TABLE    %d elements\n", htTable->iTableSize );
     for ( i=0; i<htTable->iTableSize; i++ ) {
 	if ( htTable->hlPaTable[i] ) {
 	    hlPCur = htTable->hlPaTable[i];
-	    PRINTF(( "[%3d] = %s\n", i, hlPCur->heEntry.cPKey ));
+	    PRINTF("[%3d] = %s\n", i, hlPCur->heEntry.cPKey );
 	    hlPCur = hlPCur->hlPNext;
 	    while ( hlPCur ) {
-		PRINTF(( "        %s\n", hlPCur->heEntry.cPKey ));
+		PRINTF("        %s\n", hlPCur->heEntry.cPKey );
 		hlPCur = hlPCur->hlPNext;
 	    }
 	} else {
-	    PRINTF(( "[%3d] = NULL\n", i ));
+	    PRINTF("[%3d] = NULL\n", i );
 	}
     }
 
@@ -564,7 +548,7 @@ int		i;
  *		(VFunc)( PCallback, cPKey, PData )
  */
 void
-HTWalk( HASH_TABLE htTable, GENP PCallback, VFUNCTION VFunc )
+HTWalk( HASH_TABLE htTable, GENP PCallback, void (*VFunc)(GENP PCallback,char*cPKey,GENP PData))
 {
 int		i;
 HASH_LISTt	*hlPCur, *hlPFree;
