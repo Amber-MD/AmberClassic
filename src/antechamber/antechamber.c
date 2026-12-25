@@ -10,7 +10,6 @@ char *amberhome;
 # include "define.h"
 # include "atom.h"
 # include "eprintf.h"
-
 # include "utility.c"
 # include "common.c"
 # include "equatom.c"
@@ -809,6 +808,7 @@ int main(int argc, char *argv[])
         // prepi may have additional atom records.
         cinfo.maxatom = atomnum + 10;
         cinfo.maxbond = bondnum + 10;
+        if (bondnum == 0) { cinfo.maxbond = atomnum + 10; } // Some types don't define bonds, guess by # atoms
         atom_tmp = (ATOM *) emalloc(sizeof(ATOM) * cinfo.maxatom);
         bond_tmp = (BOND *) emalloc(sizeof(BOND) * cinfo.maxbond);
         for (i = 0; i < cinfo.maxbond; ++i) {
@@ -1054,7 +1054,7 @@ int main(int argc, char *argv[])
             }
         }
 
-        if (strcmp("charmm", cinfo.intype) == 0 || strcmp("25", cinfo.intype) == 0) {
+        if (strcmp("charmm", cinfo.atype) == 0 || strcmp("25", cinfo.atype) == 0) {
             overflow_flag =
                 rcharmm(afilename, &atomnum_tmp, atom_tmp, &bondnum, bond, &cinfo,
                         &minfo);
@@ -1064,7 +1064,7 @@ int main(int argc, char *argv[])
             }
         }
 
-        if (strcmp("gesp", cinfo.intype) == 0 || strcmp("26", cinfo.intype) == 0) {
+        if (strcmp("gesp", cinfo.atype) == 0 || strcmp("26", cinfo.atype) == 0) {
             overflow_flag = rgesp(afilename, &atomnum_tmp, atom_tmp, cinfo, minfo);
             if (overflow_flag) {
                 fprintf(stderr, "Overflow happens for additional files, exit");

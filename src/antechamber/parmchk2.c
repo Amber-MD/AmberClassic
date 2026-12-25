@@ -359,18 +359,22 @@ void improper_id1(char *filename) {
 				continue;
 			for (i = 0; i < atomnum; i++) {
 				if (strcmp(tmpchar1, atom[i].name) == 0) {
+					strcpy(tmpchar1, atom[i].ambername);
 					improper[impropernum].atid1 = i;
 					continue;
 				}
 				if (strcmp(tmpchar2, atom[i].name) == 0) {
+					strcpy(tmpchar2, atom[i].ambername);
 					improper[impropernum].atid2 = i;
 					continue;
 				}
 				if (strcmp(tmpchar3, atom[i].name) == 0) {
+					strcpy(tmpchar3, atom[i].ambername);
 					improper[impropernum].atid3 = i;
 					continue;
 				}
 				if (strcmp(tmpchar4, atom[i].name) == 0) {
+					strcpy(tmpchar4, atom[i].ambername);
 					improper[impropernum].atid4 = i;
 					continue;
 				}
@@ -4422,7 +4426,7 @@ void chk_improper(void)
                                                         if(m==0 && n==0 && p== 0 && q==0) continue;
                                                         pid8 = parm[pid4].equa[q].pid;
                                                         strcpy(tmpc4, parm[pid8].atomtype);
-                                                        for (k = 0; k < improperparmnum2; k++) {
+                                                        for (k = 0; k < improperparmnum; k++) {
                                                                 if (improperparm[k].numX > 0) continue;
                                                                 if(strcmp(improperparm[k].name1, tmpc1) == 0 &&
                                                                    strcmp(improperparm[k].name2, tmpc2) == 0 &&
@@ -4474,7 +4478,7 @@ void chk_improper(void)
 		if (suc == 0) {
 			bestimproperid = -1;
                         bestscore = INITSCORE;
-			for (j = 0; j < improperparmnum2; j++) {
+			for (j = 0; j < improperparmnum; j++) {
 				if(improperparm[j].numX == 0) continue;
 				if(strcmp(improperparm[j].name1, name1) != 0 && strcmp(improperparm[j].name1, "X") != 0) 
 					continue;	
@@ -4552,7 +4556,7 @@ void chk_improper(void)
 							if(m==0 && n==0 && p==0 && q==0) continue;  
                                                         pid8 = parm[pid4].equa[q].pid;
                                                         strcpy(tmpc4, parm[pid8].atomtype);
-                                                        for (k = 0; k < improperparmnum2; k++){
+                                                        for (k = 0; k < improperparmnum; k++){
                                                                 if (improperparm[k].numX <= 0) continue;
                                                                 if(strcmp(improperparm[k].name1, tmpc1) != 0 && strcmp(improperparm[k].name1, "X") != 0)
                                                                         continue;
@@ -4651,7 +4655,7 @@ void chk_improper(void)
                                    			   parm[pid5].group == parm[pid8].group)
 			   	       			   score -= wt.GROUP;
                                                         if(score < bestscore)  
-								for (k = 0; k < improperparmnum2; k++) {
+								for (k = 0; k < improperparmnum; k++) {
 									if (improperparm[k].numX > 0) continue; 
 									if(strcmp(improperparm[k].name1, tmpc1) == 0 && 
 			   						   strcmp(improperparm[k].name2, tmpc2) == 0 && 
@@ -4734,7 +4738,7 @@ void chk_improper(void)
                                    			   parm[pid5].group == parm[pid7].group &&
                                    			   parm[pid5].group == parm[pid8].group)
 			   	       			   score -= wt.GROUP;
-							for (k = 0; k < improperparmnum2; k++){
+							for (k = 0; k < improperparmnum; k++){
 								if (improperparm[k].numX <= 0) continue; 
 								if(strcmp(improperparm[k].name1, tmpc1) != 0 && strcmp(improperparm[k].name1, "X") != 0) 
 									continue;	
@@ -5561,7 +5565,8 @@ int main(int argc, char *argv[])
 			       "[34m                      4 or parm10: [0m parm10\n"
 			       "[34m                      5 or lipid14:[0m lipid14\n"
 			       "[31m                -frc [0m frcmod files to be loaded, the supported frcmods include\n" 
-			       "[31m                     [0m ff99SB, ff14SB, ff03 for proteins , bsc1, ol15, ol3 for DNA and yil for RNA\n"
+			       "[31m                     [0m ff99SB, ff14SB, ff19SB, ff03, fb15 for proteins;\n"
+			       "[31m                     [0m bsc1, ol15, ol21, ol24 for DNA; and ol3, roc, yil, shaw, LJbb for RNA\n"
 			       "[31m                     [0m eg. ff14SB+bsc1+yil, ff99SB+bsc1\n"
 			       "[31m                -p   [0m parmfile, suppress '-s' flag, optional\n"
 			       "[31m                -pf  [0m parmfile format \n"
@@ -6139,6 +6144,28 @@ int main(int argc, char *argv[])
 			last_improperparmnum = improperparmnum;
 			last_vdwparmnum = vdwparmnum;
 		}
+		if(strstr(frcmod_str, "fb15") != NULL) {
+			build_path(frcmod_filename, "/dat/leap/parm/", "frcmod.fb15",
+				sizeof frcmod_filename, 0);
+                        readfrcmod(frcmod_filename);
+			last_atomtypenum = atomtypenum;
+			last_bondparmnum = bondparmnum;
+			last_angleparmnum = angleparmnum;
+			last_torsionparmnum = torsionparmnum;
+			last_improperparmnum = improperparmnum;
+			last_vdwparmnum = vdwparmnum;
+		}
+		if(strstr(frcmod_str, "ff19SB") != NULL) {
+			build_path(frcmod_filename, "/dat/leap/parm/", "frcmod.ff19SB",
+				sizeof frcmod_filename, 0);
+                        readfrcmod(frcmod_filename);
+			last_atomtypenum = atomtypenum;
+			last_bondparmnum = bondparmnum;
+			last_angleparmnum = angleparmnum;
+			last_torsionparmnum = torsionparmnum;
+			last_improperparmnum = improperparmnum;
+			last_vdwparmnum = vdwparmnum;
+		}
 		if(strstr(frcmod_str, "bsc1") != NULL) {
 			build_path(frcmod_filename, "/dat/leap/parm/", "frcmod.parmbsc1",
 				sizeof frcmod_filename, 0);
@@ -6161,6 +6188,39 @@ int main(int argc, char *argv[])
 			last_improperparmnum = improperparmnum;
 			last_vdwparmnum = vdwparmnum;
 		}
+		if(strstr(frcmod_str, "ol3") != NULL) {
+			build_path(frcmod_filename, "/dat/leap/parm/", "frcmod.RNA.OL3",
+				sizeof frcmod_filename, 0);
+                        readfrcmod(frcmod_filename);
+			last_atomtypenum = atomtypenum;
+			last_bondparmnum = bondparmnum;
+			last_angleparmnum = angleparmnum;
+			last_torsionparmnum = torsionparmnum;
+			last_improperparmnum = improperparmnum;
+			last_vdwparmnum = vdwparmnum;
+		}
+		if(strstr(frcmod_str, "ol21") != NULL) {
+			build_path(frcmod_filename, "/dat/leap/parm/", "ff-nucleic-OL21.frcmod",
+				sizeof frcmod_filename, 0);
+                        readfrcmod(frcmod_filename);
+			last_atomtypenum = atomtypenum;
+			last_bondparmnum = bondparmnum;
+			last_angleparmnum = angleparmnum;
+			last_torsionparmnum = torsionparmnum;
+			last_improperparmnum = improperparmnum;
+			last_vdwparmnum = vdwparmnum;
+		}
+		if(strstr(frcmod_str, "ol24") != NULL) {
+			build_path(frcmod_filename, "/dat/leap/parm/", "ff-nucleic-OL24.frcmod",
+				sizeof frcmod_filename, 0);
+                        readfrcmod(frcmod_filename);
+			last_atomtypenum = atomtypenum;
+			last_bondparmnum = bondparmnum;
+			last_angleparmnum = angleparmnum;
+			last_torsionparmnum = torsionparmnum;
+			last_improperparmnum = improperparmnum;
+			last_vdwparmnum = vdwparmnum;
+		}
 		if(strstr(frcmod_str, "yil") != NULL) {
 			build_path(frcmod_filename, "/dat/leap/parm/", "frcmod.parmCHI_YIL",
 				sizeof frcmod_filename, 0);
@@ -6172,6 +6232,50 @@ int main(int argc, char *argv[])
 			last_improperparmnum = improperparmnum;
 			last_vdwparmnum = vdwparmnum;
 		}
+		if(strstr(frcmod_str, "roc") != NULL) {
+			build_path(frcmod_filename, "/dat/leap/parm/", "frcmod.ROC-RNA_const",
+				sizeof frcmod_filename, 0);
+                        readfrcmod(frcmod_filename);
+			last_atomtypenum = atomtypenum;
+			last_bondparmnum = bondparmnum;
+			last_angleparmnum = angleparmnum;
+			last_torsionparmnum = torsionparmnum;
+			last_improperparmnum = improperparmnum;
+			last_vdwparmnum = vdwparmnum;
+			
+			build_path(frcmod_filename, "/dat/leap/parm/", "frcmod.ROC-RNA",
+				sizeof frcmod_filename, 0);
+                        readfrcmod(frcmod_filename);
+			last_atomtypenum = atomtypenum;
+			last_bondparmnum = bondparmnum;
+			last_angleparmnum = angleparmnum;
+			last_torsionparmnum = torsionparmnum;
+			last_improperparmnum = improperparmnum;
+			last_vdwparmnum = vdwparmnum;
+		}
+		if(strstr(frcmod_str, "shaw") != NULL) {
+			build_path(frcmod_filename, "/dat/leap/parm/", "frcmod.shaw",
+				sizeof frcmod_filename, 0);
+                        readfrcmod(frcmod_filename);
+			last_atomtypenum = atomtypenum;
+			last_bondparmnum = bondparmnum;
+			last_angleparmnum = angleparmnum;
+			last_torsionparmnum = torsionparmnum;
+			last_improperparmnum = improperparmnum;
+			last_vdwparmnum = vdwparmnum;
+		}
+		if(strstr(frcmod_str, "LJbb") != NULL) {
+			build_path(frcmod_filename, "/dat/leap/parm/", "frcmod.RNA.LJbb",
+				sizeof frcmod_filename, 0);
+                        readfrcmod(frcmod_filename);
+			last_atomtypenum = atomtypenum;
+			last_bondparmnum = bondparmnum;
+			last_angleparmnum = angleparmnum;
+			last_torsionparmnum = torsionparmnum;
+			last_improperparmnum = improperparmnum;
+			last_vdwparmnum = vdwparmnum;
+		}
+		
 	}
 	if(iadditional_frcmod == 1) {
 		afrcmod_atomtypenum_beg = atomtypenum;

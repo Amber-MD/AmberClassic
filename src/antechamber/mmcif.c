@@ -62,10 +62,17 @@ int rmmcif(char *filename, char *blockId, int *atomnum, ATOM atom[], int *bondnu
     col3 = get_column_index(iblock, iCat, "comp_id");   /* res. name */
     assert(col3 >= 0);
     col6 = get_column_index(iblock, iCat, "x");  /* x-coord */
+    if (col6 < 0) {
+        // Support new format
+        col6 = get_column_index(iblock, iCat, "model_Cartn_x");  /* y-coord */
+        col7 = get_column_index(iblock, iCat, "model_Cartn_y");  /* x-coord */
+        col8 = get_column_index(iblock, iCat, "model_Cartn_z");  /* z-coord */
+    } else {
+        col7 = get_column_index(iblock, iCat, "y");  /* y-coord */
+        col8 = get_column_index(iblock, iCat, "z");  /* z-coord */
+    }
     assert(col6 >= 0);
-    col7 = get_column_index(iblock, iCat, "y");  /* y-coord */
     assert(col7 >= 0);
-    col8 = get_column_index(iblock, iCat, "z");  /* z-coord */
     assert(col8 >= 0);
     col9 = get_column_index(iblock, iCat, "charge");  /* formal charge */
     if( col9 < 0 )
