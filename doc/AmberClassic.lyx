@@ -696,7 +696,28 @@ configure
 AmberTools
 \emph default
 ,
- and I hope to create a conda package soon.
+ and there is a conda package available at 
+\begin_inset CommandInset href
+LatexCommand href
+name "anaconda.org/dacase/amberclassic"
+target "https://anaconda.org/dacase/amberclassic"
+literal "false"
+
+\end_inset
+
+;
+ see section 
+\begin_inset CommandInset ref
+LatexCommand ref
+reference "sec:Installation-via-conda"
+plural "false"
+caps "false"
+noprefix "false"
+nolink "false"
+
+\end_inset
+
+ below.
 \end_layout
 
 \begin_layout Standard
@@ -888,19 +909,8 @@ Please note:
 msander.cuda.MPI 
 \emph default
 is not parallelized across GPUs:
- the force field terms are parallelized via MPI,
+ the force field terms are parallelized (on the CPU) via MPI,
  and a single MPI thread runs the CUDA code for Xray restraints.
- Also,
- as of May,
- 2026,
- if symmetrized reflections are used (see Section ),
- a separate 
-\emph on
-msander.cuda
-\emph default
- exectuable must be constructed for each space group;
- contact David Case,
- <dacase1@gmail.com> for more information about this option.
 \end_layout
 
 \begin_layout Standard
@@ -923,6 +933,13 @@ cryoem
 
 \begin_layout Section
 Installation via conda
+\begin_inset CommandInset label
+LatexCommand label
+name "sec:Installation-via-conda"
+
+\end_inset
+
+
 \end_layout
 
 \begin_layout Standard
@@ -2857,32 +2874,7 @@ where
 \begin_inset Formula $n$
 \end_inset
 
- closures (see Sections 
-\begin_inset CommandInset ref
-LatexCommand ref
-reference "subsec:rism3d.snglpnt-usage"
-nolink "false"
-
-\end_inset
-
-,
- 
-\begin_inset CommandInset ref
-LatexCommand ref
-reference "sec:NAB-Basic-molecular-mechanics"
-nolink "false"
-
-\end_inset
-
- and 
-\begin_inset CommandInset ref
-LatexCommand ref
-reference "subsec:mmpbsa-rism"
-nolink "false"
-
-\end_inset
-
-).
+ closures.
  As with the 1D-RISM closures,
  these are constructed by analogy from Eqs.
 \begin_inset space ~
@@ -3246,21 +3238,6 @@ literal "true"
 rism1d
 \family default
 .
- It is possible to have 
-\family typewriter
-rism1d
-\family default
- evaluate and output all three functional forms (see 
-\begin_inset CommandInset ref
-LatexCommand nameref
-reference "subsec:rism1d_Output"
-nolink "false"
-
-\end_inset
-
-) but,
- for DRISM,
- none of these expressions are strictly correct.
 \end_layout
 
 \begin_layout Standard
@@ -3610,19 +3587,7 @@ sander
 \family typewriter
 NAB
 \family default
- have MPI implementations of 3D-RISM (see Section
-\begin_inset space ~
-\end_inset
-
-
-\begin_inset CommandInset ref
-LatexCommand ref
-reference "subsec:Compiling-MPI-3D-RISM"
-nolink "false"
-
-\end_inset
-
- for NAB compiling instructions) that distribute both memory requirements and computational load.
+ have MPI implementations of 3D-RISM that distribute both memory requirements and computational load.
  As memory is distributed,
  the aggregate memory of many computers can be used to perform calculations on very large systems.
  Memory distribution is handled by the FFTW 3.3 library so decomposition is done along the z-axis.
@@ -4066,7 +4031,7 @@ Some parameter sets simply yield a stiffer set of equations to solve.
 \end_layout
 
 \begin_layout Section
-3D-RISM in sander
+3D-RISM in msander
 \begin_inset CommandInset label
 LatexCommand label
 name "sec:RISM"
@@ -4091,64 +4056,24 @@ status collapsed
 
  functionality is available in 
 \emph on
-sander
+msander
 \emph default
-
-\begin_inset Index idx
-range none
-pageformat default
-status collapsed
-
-\begin_layout Plain Layout
-sander
-\end_layout
-
-\end_inset
-
  and is built as part of the standard install procedure.
- MPI functionality for 3D-RISM in sander requires some additional information at compile time,
- described in Section
-\begin_inset space ~
-\end_inset
-
-
-\begin_inset CommandInset ref
-LatexCommand ref
-reference "subsec:Compiling-MPI-3D-RISM"
-nolink "false"
-
-\end_inset
-
-.
- Some features specific to 
-\emph on
-sander
-\emph default
- are discussed here.
 \end_layout
 
 \begin_layout Subsection
 3D-RISM in 
 \family typewriter
-sander
+msander
 \end_layout
 
 \begin_layout Standard
 Full 3D-RISM functionality is available in 
 \family sans
-sander
+msander
 \family default
- as part of the standard install procedure.
- However,
- some methods available in 
-\family typewriter
-sander
-\family default
- are not compatible with 3D-RISM,
- such as QM/MM simulations.
- At this time,
- only standard molecular dynamics,
- minimization and trajectory post-processing with non-polarizable force fields are supported.
+ as part of the standard install procedure,
+ but only for periodic systems.
  With the exception of multiple time step features,
  3D-RISM keywords in 
 \family sans
@@ -4176,7 +4101,7 @@ sander
 \end_layout
 
 \begin_layout LyX-Code
-sander [standard options] -xvv xvvfile -guv guvroot -huv huvroot 
+msander [standard options] -xvv xvvfile -guv guvroot -huv huvroot 
 \begin_inset Separator latexpar
 \end_inset
 
@@ -4185,11 +4110,7 @@ sander [standard options] -xvv xvvfile -guv guvroot -huv huvroot
 
 \begin_deeper
 \begin_layout LyX-Code
--cuv cuvroot -uuv uuvroot -asymp asympfile 
-\end_layout
-
-\begin_layout LyX-Code
--quv quvroot -chgdist chgdistroot 
+-cuv cuvroot -uuv uuvroot -quv quvroot -chgdist chgdistroot 
 \end_layout
 
 \begin_layout LyX-Code
@@ -4330,44 +4251,6 @@ output
 
 .
  This will produce one file for each solvent atom type for each frame requested.
-\end_layout
-
-\begin_layout Description
-asympfile
-\begin_inset Index idx
-range none
-pageformat default
-status collapsed
-
-\begin_layout Plain Layout
-long-range asymptotics
-\end_layout
-
-\end_inset
-
- 
-\emph on
-output
-\emph default
- root name for solute-solvent 3D long-range real-space asymptotics for 
-\begin_inset Formula $C$
-\end_inset
-
- and 
-\begin_inset Formula $H$
-\end_inset
-
-.
- This will produce one file for each of 
-\begin_inset Formula $C$
-\end_inset
-
- and 
-\begin_inset Formula $H$
-\end_inset
-
- for each frame requested and does not include the solvent site charge.
- Multiply the distribution by the solvent site charge to obtain the long-range asymptotics for that site.
 \end_layout
 
 \begin_layout Description
@@ -4759,15 +4642,7 @@ PC+/3D-RISM
 
 \end_inset
 
- [0] Compute the PC+/3D-RISM excess chemical potential functional (see §
-\begin_inset CommandInset ref
-LatexCommand ref
-reference "subsec:rism:Solvation-Free-Energy-Corrections"
-nolink "false"
-
-\end_inset
-
-).
+ [0] Compute the PC+/3D-RISM excess chemical potential functional.
 \begin_inset Separator latexpar
 \end_inset
 
@@ -4810,15 +4685,7 @@ uccoeff
 
 \end_inset
 
- [0,0,0,0] Compute the UC excess chemical potential functional with the provided coefficients (see §
-\begin_inset CommandInset ref
-LatexCommand ref
-reference "subsec:rism:Solvation-Free-Energy-Corrections"
-nolink "false"
-
-\end_inset
-
-).
+ [0,0,0,0] Compute the UC excess chemical potential functional with the provided coefficients;
  
 \emph on
 a
@@ -5649,32 +5516,6 @@ ntwrism
 \end_deeper
 \begin_layout Labeling
 \labelwidthstring 00.00.0000
-molReconstruction
-\begin_inset Index idx
-range none
-pageformat default
-status open
-
-\begin_layout Plain Layout
-molReconstruction
-\end_layout
-
-\end_inset
-
- [0] For any thermodynamic distributions requested,
- also out the molecular reconstruction (see section 
-\begin_inset CommandInset ref
-LatexCommand ref
-reference "subsec:Molecular-Reconstruction"
-nolink "false"
-
-\end_inset
-
-).
-\end_layout
-
-\begin_layout Labeling
-\labelwidthstring 00.00.0000
 volfmt
 \begin_inset Index idx
 range none
@@ -5706,15 +5547,7 @@ dx
 \family sans
 xyzv
 \family default
- (see section 
-\begin_inset CommandInset ref
-LatexCommand ref
-reference "sec:RISM-File-Formats"
-nolink "false"
-
-\end_inset
-
-
+ (see 
 \begin_inset Note Note
 status open
 
@@ -9368,16 +9201,7 @@ int
  In this way,
  the electrostatic effect outside of the QM region can be modeled,
  making the calculation a simplified QM/MM calculation without QM/MM vdW's contribution.
- Like QM/MM calculations (see 
-\begin_inset CommandInset ref
-LatexCommand formatted
-reference "sec:QMMM"
-nolink "false"
-
-\end_inset
-
-),
- the method to couple QM and MM electrostatic interactions for external charges and semiempirical Hamiltonians can be specified via the 
+ The method to couple QM and MM electrostatic interactions for external charges and semiempirical Hamiltonians can be specified via the 
 \emph on
 qmmm_int
 \emph default
@@ -20164,16 +19988,8 @@ literal "true"
  for an explanation of the algorithms used to classify atom and bond types,
  to assign charges,
  and to estimate force field parameters that may be missing in gaff.dat.
- The python Metal Site Modeling Toolbox (pyMSMT) software package was developed by Pengfei Li,
- and is described in Section
-\begin_inset CommandInset ref
-LatexCommand ref
-reference "sec:pyMSMT"
-nolink "false"
-
-\end_inset
-
-.
+ (The python Metal Site Modeling Toolbox (pyMSMT) software package was developed by Pengfei Li,
+ and is included in the full AmberTools package.)
 \end_layout
 
 \begin_layout Standard
@@ -28175,16 +27991,7 @@ literal "true"
  allows the time step to be increased in a stable fashion by about a factor of two (up to .004) by slowing down the high frequency hydrogen motion in the system.
  To use HMR,
  the masses in the topology file need to be altered before starting the simulation.
- ParmEd can do this automatically with the HMassRepartition option;
- see 
-\begin_inset CommandInset ref
-LatexCommand formatted
-reference "sec:ParmEd"
-nolink "false"
-
-\end_inset
-
- .
+ ParmEd can do this automatically with the HMassRepartition option.
 \end_layout
 
 \begin_layout Labeling
@@ -28304,30 +28111,6 @@ ntt
 
 
 \series default
- Switch for temperature scaling.
- Note that setting 
-\shape italic
-ntt
-\shape default
-=0 corresponds to the microcanonical (NVE) ensemble (which should approach the canonical one for large numbers of degrees of freedom).
- Some aspects of the "weak-coupling ensemble" (
-\shape italic
-ntt
-\shape default
-=1) have been examined,
- and roughly interpolate between the microcanonical and canonical ensembles.
-\begin_inset CommandInset citation
-LatexCommand cite
-key "Morishita00,Mudi04"
-literal "true"
-
-\end_inset
-
- The 
-\shape italic
-ntt
-\shape default
-=2 and 3 options correspond to the canonical (constant T) ensemble.
  
 \begin_inset Separator latexpar
 \end_inset
@@ -29230,7 +29013,7 @@ pres0
  
 \end_layout
 
-\begin_layout Subsubsection*
+\begin_layout Paragraph
 
 \series bold
 Surface tension regulation
@@ -29376,6 +29159,2358 @@ ninterface
  Number of interfaces in the periodic box.
  There must be at least two interfaces in the periodic box.
  Two interfaces is appropriate for a lipid bilayer system and is the default value.
+\end_layout
+
+\begin_layout Subsection
+The 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme for the canonical (NVT) ensemble and isothermal-isobaric (NPT) ensemble
+\begin_inset CommandInset label
+LatexCommand label
+name "sec:middle-scheme"
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Subsubsection
+Introduction
+\end_layout
+
+\begin_layout Standard
+The 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme offers a unified framework to develop efficient thermostatting and barostatting algorithms for configuration sampling in the the canonical (NVT) ensemble and isothermal-isobaric (NPT) ensemble,
+ and volume sampling in the isothermal-isobaric (NPT) ensemble for molecular dynamics simulations,
+ as described in Refs.
+ 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "middle-scheme-2017,PIMD-BAOAB-2016,Langevin-virtual-2017,Andersen-virtual-2017,LFMiddle-2018,middle-constr-SINR-2019,MiddleNPT_JChemTheoryComput_2025"
+literal "true"
+
+\end_inset
+
+.
+ It can be implemented for performing molecular dynamics (MD) or path integral molecular dynamics (PIMD),
+ either with or without holonomic constraints.
+ The 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme allows the use of much larger time intervals (i.e.,
+ timestep sizes) 
+\begin_inset Formula $\Delta t$
+\end_inset
+
+ to maintain the same accuracy,
+ which significantly improves the sampling efficiency.
+ That is,
+ it is efficient for calculating structural properties and thermodynamic observables that depend on coordinate variables (and the volume variable).
+\end_layout
+
+\begin_layout Standard
+When thermostatting algorithms are developed,
+ most thermostats control the temperature by updating momenta of the system.
+ Some prevailing thermostats include stochastic ones (such as the Andersen thermostat and Langevin dynamics),
+ deterministic ones (such as the Nosé-Hoover thermostat and Nosé-Hoover chain),
+ and mixed ones.
+ In the 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme,
+ immediately after the coordinate-updating step for half a time interval,
+ the thermostat process for a full time interval takes place,
+ which is then followed by the coordinate-updating step for another half time interval 
+\begin_inset CommandInset citation
+LatexCommand cite
+key "middle-scheme-2017,LFMiddle-2018"
+literal "true"
+
+\end_inset
+
+.
+\end_layout
+
+\begin_layout Standard
+Here we present a brief introduction to the 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme.
+ For many thermostats,
+ the integration in one time step 
+\begin_inset Formula $\Delta t$
+\end_inset
+
+ can be splitted into three parts,
+ the steps for updating coordinates,
+ momenta and thermostat,
+ denoted as 
+\begin_inset Quotes eld
+\end_inset
+
+x
+\begin_inset Quotes erd
+\end_inset
+
+,
+ 
+\begin_inset Quotes eld
+\end_inset
+
+p
+\begin_inset Quotes erd
+\end_inset
+
+ and 
+\begin_inset Quotes eld
+\end_inset
+
+T
+\begin_inset Quotes erd
+\end_inset
+
+,
+ respectively.
+ In this case the 
+\begin_inset Quotes eld
+\end_inset
+
+equation of motion
+\begin_inset Quotes erd
+\end_inset
+
+ may be expressed as 
+\begin_inset Formula 
+\begin{equation}
+\begin{bmatrix}\mathrm{d}\mathbf{x}_{t}\\
+\mathrm{d}\mathbf{p}_{t}
+\end{bmatrix}=\underbrace{\begin{bmatrix}\mathbf{M}^{-1}\mathbf{p}_{t}\\
+0
+\end{bmatrix}\mathrm{d}t}_{\text{x}}+\underbrace{\begin{bmatrix}0\\
+-\nabla_{\mathbf{x}_{t}}U(\mathbf{x}_{t})
+\end{bmatrix}\mathrm{d}t}_{\text{p}}+\underbrace{\begin{bmatrix}\text{thermostat}\end{bmatrix}}_{\text{T}}\label{middle:eq1}
+\end{equation}
+
+\end_inset
+
+Here,
+ 
+\begin_inset Formula $U$
+\end_inset
+
+ is the potential energy,
+ 
+\begin_inset Formula $\mathbf{M}$
+\end_inset
+
+ is the diagonal mass matrix,
+ 
+\begin_inset Formula $\mathbf{x}$
+\end_inset
+
+ and 
+\begin_inset Formula $\mathbf{p}$
+\end_inset
+
+ are the vectors of coordinate and momentum,
+ respectively.
+ Equation (
+\begin_inset CommandInset ref
+LatexCommand ref
+reference "middle:eq1"
+nolink "false"
+
+\end_inset
+
+) is,
+ however,
+ not convenient to do the analysis.
+\end_layout
+
+\begin_layout Standard
+A more useful approach is to employ the forward Kolmogorov equation to express the evolution of the density distribution in the phase space 
+\begin_inset Formula $\rho(\mathbf{x},\mathbf{p})$
+\end_inset
+
+.
+ 
+\begin_inset Formula 
+\begin{equation}
+\begin{aligned}\frac{\partial}{\partial t}\rho= & \mathcal{L}\rho\\
+= & (\mathcal{L}_{\text{x}}+\mathcal{L}_{\text{p}}+\mathcal{L}_{\text{T}})\rho
+\end{aligned}
+\end{equation}
+
+\end_inset
+
+The relevant Kolmogorov operators for the 1st and 2nd terms of the right-hand side (RHS) are 
+\begin_inset Formula 
+\begin{equation}
+\mathcal{L}_{\text{x}}\rho=-\mathbf{p}^{T}\mathbf{M}^{-1}\nabla_{\mathbf{x}}\rho
+\end{equation}
+
+\end_inset
+
+
+\begin_inset Formula 
+\begin{equation}
+\mathcal{L}_{\text{p}}\rho=\nabla{}_{\mathbf{x}}U(\mathbf{x})\cdot\nabla{}_{\mathbf{p}}\rho
+\end{equation}
+
+\end_inset
+
+respectively.
+ The definition of 
+\begin_inset Formula $\mathcal{L}_{\text{T}}$
+\end_inset
+
+ depends on the specific thermostat.
+ The phase space propagators for a time interval 
+\begin_inset Formula $\Delta t$
+\end_inset
+
+ for the three parts are 
+\begin_inset Formula $e^{\mathcal{L}_{\text{x}}\Delta t}$
+\end_inset
+
+,
+ 
+\begin_inset Formula $e^{\mathcal{L}_{\text{p}}\Delta t}$
+\end_inset
+
+,
+ and 
+\begin_inset Formula $e^{\mathcal{L}_{\text{T}}\Delta t}$
+\end_inset
+
+,
+ respectively.
+\end_layout
+
+\begin_layout Standard
+The propagation in each time step with the velocity Verlet (VV) algorithm is performed as 
+\begin_inset Formula 
+\begin{equation}
+e^{\mathcal{L}\Delta t}\approx e^{\mathcal{L}_{\text{middle}}^{\text{VV}}\Delta t}=e^{\mathcal{L}_{\text{p}}\Delta t/2}e^{\mathcal{L}_{\text{x}}\Delta t/2}e^{\mathcal{L}_{\text{T}}\Delta t}e^{\mathcal{L}_{\text{x}}\Delta t/2}e^{\mathcal{L}_{\text{p}}\Delta t/2}\label{middle:eq2}
+\end{equation}
+
+\end_inset
+
+The phase space propagator for the thermostat part 
+\begin_inset Formula $e^{\mathcal{L}_{\text{T}}\Delta t}$
+\end_inset
+
+ is designed in the middle.
+ Equation (
+\begin_inset CommandInset ref
+LatexCommand ref
+reference "middle:eq2"
+nolink "false"
+
+\end_inset
+
+) is denoted as 
+\begin_inset Quotes eld
+\end_inset
+
+VVMiddle
+\begin_inset Quotes erd
+\end_inset
+
+.
+ The numerical algorithm reads 
+\begin_inset Formula 
+\begin{equation}
+\begin{aligned}\text{Update Momenta for half a step:}\quad & \mathbf{p}\leftarrow\mathbf{p}-\frac{\partial U}{\partial\mathbf{x}}\frac{\Delta t}{2}\\
+\text{Update Coordinates for half a step:}.\quad & \mathbf{x}\leftarrow\mathbf{x}+\mathbf{M}^{-1}\mathbf{p}\frac{\Delta t}{2}\\
+\text{Thermostat for a full time step:}\quad & \textit{thermostat\_step}\\
+\text{Update Coordinates for another half step:}\quad & \mathbf{x}\leftarrow\mathbf{x}+\mathbf{M}^{-1}\mathbf{p}\frac{\Delta t}{2}\\
+\text{Update Momenta for another half step:}\quad & \mathbf{p}\leftarrow\mathbf{p}-\frac{\partial U}{\partial\mathbf{x}}\frac{\Delta t}{2}
+\end{aligned}
+\end{equation}
+
+\end_inset
+
+where 
+\shape italic
+thermostat_step
+\shape default
+ is the subroutine for the thermostat process,
+ which is determined according to the thermostat method of choice.
+\end_layout
+
+\begin_layout Standard
+The stationary state distribution of 
+\begin_inset Quotes eld
+\end_inset
+
+VVMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ for a harmonic system 
+\begin_inset Formula $U(\mathbf{x})=\frac{1}{2}(\mathbf{x}-\mathbf{x}_{\text{eq}})^{T}\mathbf{A}(\mathbf{x}-\mathbf{x}_{\text{eq}})$
+\end_inset
+
+ is 
+\begin_inset Formula 
+\begin{equation}
+\begin{aligned}\rho_{\text{middle}}^{\text{VV}}(\mathbf{x},\mathbf{p})= & \frac{1}{Z_{N}}\exp\left\{ -\beta\left[\frac{1}{2}\mathbf{p}^{T}\left(\mathbf{M}-\mathbf{A}\frac{\Delta t^{2}}{4}\right)^{-1}\mathbf{p}\right.\right.\\
+ & \left.\left.+\frac{1}{2}(\mathbf{x}-\mathbf{x}_{\text{eq}})^{T}\mathbf{A}(\mathbf{x}-\mathbf{x}_{\text{eq}})\right]\right\} 
+\end{aligned}
+\end{equation}
+
+\end_inset
+
+as long as the thermostat process keeps the Maxwell (or Maxwell-Boltzmann) momentum distribution unchanged,
+ i.e.
+ 
+\begin_inset Formula 
+\begin{equation}
+e^{\mathcal{L}_{\text{T}}\Delta t}\rho_{\text{MB}}(\mathbf{p})=\rho_{\text{MB}}(\mathbf{p})\label{eq:criteria}
+\end{equation}
+
+\end_inset
+
+where the Maxwell momentum distribution is 
+\begin_inset Formula 
+\begin{equation}
+\rho_{\text{MB}}(\mathbf{p})=\left(\frac{\beta}{2\pi}\right)^{3N/2}\lvert\mathbf{M}\rvert^{-1/2}\exp\left[-\beta\left(\frac{1}{2}\mathbf{p}^{T}\mathbf{M}^{-1}\mathbf{p}\right)\right]
+\end{equation}
+
+\end_inset
+
+Here 
+\begin_inset Formula $\beta=\frac{1}{k_{B}T}$
+\end_inset
+
+ with 
+\begin_inset Formula $k_{B}$
+\end_inset
+
+ as the Boltzmann constant,
+ 
+\begin_inset Formula $T$
+\end_inset
+
+ is the temperature of the system.
+ (
+\begin_inset Formula $N$
+\end_inset
+
+ is the number of particles.) It is then easy to verify that the marginal distribution of coordinates for 
+\begin_inset Quotes eld
+\end_inset
+
+VVMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ is exact in the harmonic limit.
+ Many types of thermostats satisfy the criteria (thermostat process keeps the Maxwell momentum distribution unchanged,
+ Equation (
+\begin_inset CommandInset ref
+LatexCommand ref
+reference "eq:criteria"
+nolink "false"
+
+\end_inset
+
+)),
+ which include,
+ but not limited to,
+ the thermostats listed below.
+\end_layout
+
+\begin_layout Itemize
+Andersen thermostat (real dynamics case)
+\begin_inset Newline newline
+\end_inset
+
+ In this thermostat,
+ each particle of the system stochastically collides with a fictitious heat bath,
+ and once the collision occurs,
+ the momentum of this particle is chosen afresh from the Maxwell-Boltzmann momentum distribution.
+ The explicit form for the thermostat process can be expressed as 
+\begin_inset Formula 
+\begin{equation}
+\begin{aligned}\mathbf{p}^{(j)} & \leftarrow\sqrt{\frac{m_{j}}{\beta}}\bm{\theta}_{j},\ (j=\overline{1,N})\\
+ & \text{if }\mu_{j}<\nu\Delta t\ (\text{or more precisely }\mu_{j}<1-e^{-\nu\Delta t})
+\end{aligned}
+\end{equation}
+
+\end_inset
+
+Here 
+\begin_inset Formula $\nu$
+\end_inset
+
+ is the collision frequency,
+ 
+\begin_inset Formula $\bm{\theta}_{j}$
+\end_inset
+
+ is a vector of independent Gaussian-distributed random numbers with zero mean and unit variance,
+ 
+\begin_inset Formula $m_{j}$
+\end_inset
+
+ the mass for the 
+\begin_inset Formula $j$
+\end_inset
+
+th atom,
+ 
+\begin_inset Formula $\mu_{j}$
+\end_inset
+
+ is a uniformly distributed random number in the range (0,1).
+ Here 
+\begin_inset Formula $\mu_{j}$
+\end_inset
+
+ may be different for each particle (
+\begin_inset Formula $j=\overline{1,N}$
+\end_inset
+
+).
+ In the current version of AMBER 
+\begin_inset Formula $\mu_{j}$
+\end_inset
+
+ is the same for all particles.
+ (I.e.,
+ the global Andersen thermostat is employed.)
+\end_layout
+
+\begin_deeper
+\begin_layout Standard
+The phase space propagator for the thermostat process is 
+\begin_inset Formula 
+\begin{equation}
+\begin{aligned}e^{\mathcal{L}_{\text{T}}\Delta t}\rho= & e^{-\nu\Delta t}\rho(\mathbf{x},\mathbf{p})\\
+ & +(1-e^{-\nu\Delta t})\rho_{\text{MB}}(\mathbf{p})\int_{-\infty}^{\infty}\rho(\mathbf{x},\mathbf{p})\mathrm{d}\mathbf{p}
+\end{aligned}
+\end{equation}
+
+\end_inset
+
+
+\end_layout
+
+\end_deeper
+\begin_layout Itemize
+Andersen thermostat (virtual dynamics case)
+\begin_inset Newline newline
+\end_inset
+
+ The explicit form for the virtual dynamics case of the Andersen thermostat is expressed as 
+\begin_inset Formula 
+\begin{equation}
+\left.\begin{aligned}\mathbf{p}^{(j)}\leftarrow & \sqrt{\frac{m_{j}}{\beta}}\bm{\theta}_{j},\text{ if }\mu_{j}<1-e^{-\nu\Delta t}\\
+\mathbf{p}^{(j)}\leftarrow & -\mathbf{p}^{(j)},\quad\text{otherwise}
+\end{aligned}
+\right\rbrace (j=\overline{1,N})
+\end{equation}
+
+\end_inset
+
+The phase space propagator for the thermostat process is 
+\begin_inset Formula 
+\begin{equation}
+\begin{aligned}e^{\mathcal{L}_{\text{T}}\Delta t}\rho= & e^{-\nu\Delta t}\rho(\mathbf{x},-\mathbf{p})\\
+ & +(1-e^{-\nu\Delta t})\rho_{\text{MB}}(\mathbf{p})\int_{-\infty}^{\infty}\rho(\mathbf{x},\mathbf{p})\mathrm{d}\mathbf{p}
+\end{aligned}
+\end{equation}
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Itemize
+Langevin dynamics (real dynamics case)
+\begin_inset Newline newline
+\end_inset
+
+ The thermostat process is the solution to the Ornstein-Uhlenbeck (OU) process 
+\begin_inset Formula 
+\begin{equation}
+\mathbf{p}\leftarrow e^{-\bm{\gamma}\Delta t}\mathbf{p}+\sqrt{\frac{1}{\beta}}\mathbf{M}^{1/2}(\mathbf{1}-e^{-2\bm{\gamma}\Delta t})^{1/2}\bm{\eta}
+\end{equation}
+
+\end_inset
+
+Here,
+ 
+\begin_inset Formula $\bm{\eta}$
+\end_inset
+
+ is a vector of independent Gaussian-distributed random numbers with zero mean and unit variance,
+ 
+\begin_inset Formula $\bm{\gamma}$
+\end_inset
+
+ is the diagonal friction coefficient matrix.
+ In the current version of AMBER all diagonal elements of 
+\begin_inset Formula $\bm{\gamma}$
+\end_inset
+
+ are set to be the same.
+ (That is,
+ the friction coefficient is the same for all particles.
+ The global Langevin thermostat is used.) 
+\begin_inset Newline newline
+\end_inset
+
+ The phase space propagator for the thermostat process is 
+\begin_inset Formula 
+\begin{equation}
+\begin{aligned}e^{\mathcal{L}_{\text{T}}\Delta t}\rho= & \left(\frac{\beta}{2\pi}\right)^{3N/2}\lvert\mathbf{M}(\mathbf{1}-e^{-2\bm{\gamma}\Delta t})\rvert^{-1/2}\\
+ & \cdot\int\mathrm{d}\mathbf{p}_{0}\,\rho(\mathbf{x},\mathbf{p}_{0})\exp\left[-\frac{\beta}{2}(\mathbf{p}-e^{-\bm{\gamma}\Delta t}\mathbf{p}_{0})^{T}\right.\\
+ & \left.\cdot\mathbf{M}^{-1}(\mathbf{1}-e^{-2\bm{\gamma}\Delta t})^{-1}(\mathbf{p}-e^{-\bm{\gamma}\Delta t}\mathbf{p}_{0})\right]
+\end{aligned}
+\end{equation}
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Itemize
+Langevin dynamics (virtual dynamics case)
+\begin_inset Newline newline
+\end_inset
+
+ The virtual dynamics case represents another type of discrete evolution that may not correspond to a continuous,
+ real dynamical counterpart of the Langevin equation.
+ 
+\begin_inset Formula 
+\begin{equation}
+\mathbf{p}\leftarrow-e^{-\bm{\gamma}\Delta t}\mathbf{p}+\sqrt{\frac{1}{\beta}}\mathbf{M}^{1/2}(\mathbf{1}-e^{-2\bm{\gamma}\Delta t})^{1/2}\bm{\eta}
+\end{equation}
+
+\end_inset
+
+The virtual dynamics case is also able to produce the desired stationary distribution.
+ The phase space propagator for the thermostat process is then 
+\begin_inset Formula 
+\begin{equation}
+\begin{aligned}e^{\mathcal{L}_{\text{T}}\Delta t}\rho= & \left(\frac{\beta}{2\pi}\right)^{3N/2}\lvert\mathbf{M}(\mathbf{1}-e^{-2\bm{\gamma}\Delta t})\rvert^{-1/2}\\
+ & \cdot\int\mathrm{d}\mathbf{p}_{0}\,\rho(\mathbf{x},\mathbf{p}_{0})\exp\left[-\frac{\beta}{2}(\mathbf{p}+e^{-\bm{\gamma}\Delta t}\mathbf{p}_{0})^{T}\right.\\
+ & \left.\cdot\mathbf{M}^{-1}(\mathbf{1}-e^{-2\bm{\gamma}\Delta t})^{-1}(\mathbf{p}+e^{-\bm{\gamma}\Delta t}\mathbf{p}_{0})\right]
+\end{aligned}
+\end{equation}
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Itemize
+Nosé-Hoover (NH) thermostat and Nosé-Hoover chain (NHC)
+\begin_inset Newline newline
+\end_inset
+
+ See Ref.
+ 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "middle-scheme-2017"
+literal "true"
+
+\end_inset
+
+ for more detailed discussions.
+\end_layout
+
+\begin_layout Standard
+The 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme of a thermostat includes both real and virtual dynamics cases.
+ (See Refs.
+ 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "Andersen-virtual-2017,Langevin-virtual-2017"
+literal "true"
+
+\end_inset
+
+.) It is proved in Ref.
+ 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "Langevin-virtual-2017"
+literal "true"
+
+\end_inset
+
+ that,
+ while the Langevin equation algorithm (BAOAB) proposed in Ref.
+ 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "BAOAB-AMRX-2013"
+literal "true"
+
+\end_inset
+
+ is simply only the real dynamics case of 
+\begin_inset Quotes eld
+\end_inset
+
+VVMiddle
+\begin_inset Quotes erd
+\end_inset
+
+,
+ another Langevin equation algorithm proposed (without employing the Lie-Trotter splitting) in Ref.
+ 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "GF-BAOAB-2012"
+literal "true"
+
+\end_inset
+
+ is equivalent to 
+\begin_inset Quotes eld
+\end_inset
+
+VVMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ for Langevin dynamics.
+ The real dynamics case for the Andersen thermostat and that for Langevin dynamics have been implemented in the current version of AMBER.
+\end_layout
+
+\begin_layout Standard
+When the leapfrog algorithm,
+ rather than the velocity-Verlet algorithm,
+ is employed in the 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme,
+ it is denoted as 
+\begin_inset Quotes eld
+\end_inset
+
+LFMiddle
+\begin_inset Quotes erd
+\end_inset
+
+
+\begin_inset CommandInset citation
+LatexCommand citep
+key "LFMiddle-2018"
+literal "true"
+
+\end_inset
+
+.
+ The propagation in each time step with the leapfrog (LF) algorithm is performed as
+\end_layout
+
+\begin_layout Standard
+\begin_inset Formula 
+\begin{equation}
+e^{\mathcal{L}\Delta t}\approx e^{\mathcal{L}_{\text{middle}}^{\text{LF}}\Delta t}=e^{\mathcal{L}_{\text{x}}\Delta t/2}e^{\mathcal{L}_{\text{T}}\Delta t}e^{\mathcal{L}_{\text{x}}\Delta t/2}e^{\mathcal{L}_{\text{p}}\Delta t}
+\end{equation}
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+The numerical algorithm of 
+\begin_inset Quotes eld
+\end_inset
+
+LFMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ reads 
+\begin_inset Formula 
+\begin{equation}
+\begin{aligned}\text{Update Momenta for a full time step:}\quad & \mathbf{p}\leftarrow\mathbf{p}-\frac{\partial U}{\partial\mathbf{x}}{\Delta t}\\
+\text{Update Coordinates for half a step:}\quad & \mathbf{x}\leftarrow\mathbf{x}+\mathbf{M}^{-1}\mathbf{p}\frac{\Delta t}{2}\\
+\text{Thermostat for a full time step:}\quad & \textit{thermostat\_step}\\
+\text{Update Coordinates for another half step:}\quad & \mathbf{x}\leftarrow\mathbf{x}+\mathbf{M}^{-1}\mathbf{p}\frac{\Delta t}{2}
+\end{aligned}
+\end{equation}
+
+\end_inset
+
+ For any general systems,
+ 
+\begin_inset Quotes eld
+\end_inset
+
+LFMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ shares the same accuracy as 
+\begin_inset Quotes eld
+\end_inset
+
+VVMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ for sampling the marginal distribution of coordinates.
+ In addition,
+ 
+\begin_inset Quotes eld
+\end_inset
+
+LFMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ leads to the exact marginal distribution of momenta in the harmonic limit
+\begin_inset CommandInset citation
+LatexCommand citep
+key "LFMiddle-2018"
+literal "true"
+
+\end_inset
+
+.
+ For simplicity and compatibility,
+ only 
+\begin_inset Quotes eld
+\end_inset
+
+LFMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ is integrated into AMBER.
+\end_layout
+
+\begin_layout Standard
+The 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme with holonomic constraints (such as bond length constraints) is also implemented.
+ While MD with holonomic constraints are widely used in biological simulations,
+ PIMD with holonomic constraints may help understand nuclear quantum effects of different motions in molecular systems.
+ For instance,
+ help assign spectral features as shown in Ref.
+ 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "RamanWater2018"
+literal "true"
+
+\end_inset
+
+.
+ In the 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme,
+ when holonomic constraints are applied,
+ the SHAKE 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "Ryckaert77"
+literal "true"
+
+\end_inset
+
+ and RATTLE 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "RATTLE1983"
+literal "true"
+
+\end_inset
+
+ algorithms are used for fixing coordinates and velocities,
+ respectively.
+ Particularly for the molecular system that contains water molecules,
+ the analytical SETTLE algorithm 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "Miyamoto92"
+literal "true"
+
+\end_inset
+
+ may be used to apply the constraint to the water molecule.
+\end_layout
+
+\begin_layout Standard
+The full 
+\begin_inset Quotes eld
+\end_inset
+
+LFMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ with holonomic constraints 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "middle-constr-SINR-2019"
+literal "true"
+
+\end_inset
+
+ reads
+\begin_inset Formula 
+\begin{equation}
+\begin{aligned}\text{Update Momenta for a full time step:}\quad & \mathbf{p}\leftarrow\mathbf{p}-\frac{\partial U}{\partial\mathbf{x}}{\Delta t}\\
+\text{Solve velocity constraints:}\quad & \text{RATTLE}\\
+\text{Update Coordinates for half a step:}\quad & \mathbf{x}\leftarrow\mathbf{x}+\mathbf{M}^{-1}\mathbf{p}\frac{\Delta t}{2}\\
+\text{Thermostat for a full time step:}\quad & \textit{thermostat\_step}\\
+\text{Update Coordinates for another half step:}\quad & \mathbf{x}\leftarrow\mathbf{x}+\mathbf{M}^{-1}\mathbf{p}\frac{\Delta t}{2}\\
+\text{Solve coordinate constraints:}\quad & \text{SHAKE}\\
+\text{Solve velocity constraints:}\quad & \text{RATTLE}
+\end{aligned}
+\end{equation}
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+Refs.
+ 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "PIMD-BAOAB-2016,middle-scheme-2017,Langevin-virtual-2017,Andersen-virtual-2017,LFMiddle-2018,middle-constr-SINR-2019,middle-scheme-tests-2021"
+literal "true"
+
+\end_inset
+
+ show theory and applications of 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme.
+\end_layout
+
+\begin_layout Standard
+In the isothermal-isobaric (NPT) ensemble,
+ the internal pressure estimator of the real molecular system in three-dimensional space is
+\begin_inset Formula 
+\begin{equation}
+P_{\mathrm{int}}=\frac{1}{3V}\left(\boldsymbol{\mathbf{p}}^{T}\mathbf{M}^{-1}\mathbf{p}-\mathbf{x}^{T}\frac{\partial U}{\partial\mathbf{x}}\right)
+\end{equation}
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+The evaluation of the internal pressure requires both the instantaneous kinetic energy and the virial terms,
+ which means the barostat step should be applied when both the coordinate marginal distribution and the momentum marginal distribution are accurate.
+ As demonstrated before,
+ when the 
+\begin_inset Quotes eld
+\end_inset
+
+LFMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme is employed,
+ the accurate coordinate marginal distribution as well as the accurate momentum marginal distribution are obtained in two positions:
+ One is immediately after the momentum-updating step 
+\begin_inset Formula $e^{\mathcal{L}_{\text{p}}\Delta t}$
+\end_inset
+
+ is applied and before 
+\begin_inset Formula $e^{\mathcal{L}_{\text{x}}\Delta t/2}e^{\mathcal{L}_{\text{T}}\Delta t}e^{\mathcal{L}_{\text{x}}\Delta t/2}$
+\end_inset
+
+ is applied,
+ and the other is immediately after 
+\begin_inset Formula $e^{\mathcal{L}_{\text{x}}\Delta t/2}e^{\mathcal{L}_{\text{T}}\Delta t}e^{\mathcal{L}_{\text{x}}\Delta t/2}$
+\end_inset
+
+.
+ That is,
+ the phase space propagator for the barostat step 
+\begin_inset Formula $e^{\mathcal{L}_{\text{Bar}}\Delta t}$
+\end_inset
+
+ should be applied before or after 
+\begin_inset Formula $e^{\mathcal{L}_{\text{x}}\Delta t/2}e^{\mathcal{L}_{\text{T}}\Delta t}e^{\mathcal{L}_{\text{x}}\Delta t/2}$
+\end_inset
+
+.
+ Thus,
+ propagation in each time step with the leapfrog (LF) algorithm for the isothermal-isobaric (NPT) ensemble is performed as
+\end_layout
+
+\begin_layout Standard
+\begin_inset Formula 
+\begin{equation}
+e^{\mathcal{L}\Delta t}\approx e^{\mathcal{L}_{\text{middle}}^{\text{LF, NPT}}\Delta t}=e^{\mathcal{L}_{\text{Bar}}\Delta t}e^{\mathcal{L}_{\text{x}}\Delta t/2}e^{\mathcal{L}_{\text{T}}\Delta t}e^{\mathcal{L}_{\text{x}}\Delta t/2}e^{\mathcal{L}_{\text{p}}\Delta t}
+\end{equation}
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+The numerical algorithm of 
+\begin_inset Quotes eld
+\end_inset
+
+LFMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ reads
+\end_layout
+
+\begin_layout Standard
+\begin_inset Formula 
+\begin{equation}
+\begin{aligned}\text{Update Momenta for a full time step:}\quad & \mathbf{p}\leftarrow\mathbf{p}-\frac{\partial U}{\partial\mathbf{x}}{\Delta t}\\
+\text{Update Coordinates for half a step:}\quad & \mathbf{x}\leftarrow\mathbf{x}+\mathbf{M}^{-1}\mathbf{p}\frac{\Delta t}{2}\\
+\text{Thermostat for a full time step:}\quad & \textit{thermostat\_step}\\
+\text{Update Coordinates for another half step:}\quad & \mathbf{x}\leftarrow\mathbf{x}+\mathbf{M}^{-1}\mathbf{p}\frac{\Delta t}{2}\\
+\text{Update Volume for a full time step:}\quad & \text{\textit{barostat\_step}}
+\end{aligned}
+\end{equation}
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+In AMBER,
+ the molecular virial is used instead of atomic virial to estimate the internal pressure due to the scale separation between intra- and intermolecular interactions.
+ In this case,
+ the intramolecular interactions and constraint processes (e.g.,
+ bond length/angle constraints) do not contribute to the internal pressure and do not respond to the pressure fluctuation,
+ which means the SHAKE and RATTLE algorithms for fixing coordinates and velocities can be straightforwardly implemented in the 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme for the isothermal-isobaric (NPT) ensemble.
+ The full 
+\begin_inset Quotes eld
+\end_inset
+
+LFMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ for the isothermal-isobaric (NPT) ensemble with holonomic constraints reads
+\end_layout
+
+\begin_layout Standard
+\begin_inset Formula 
+\begin{equation}
+\begin{aligned}\text{Update Momenta for a full time step:}\quad & \mathbf{p}\leftarrow\mathbf{p}-\frac{\partial U}{\partial\mathbf{x}}{\Delta t}\\
+\text{Solve velocity constraints:}\quad & \text{RATTLE}\\
+\text{Update Coordinates for half a step:}\quad & \mathbf{x}\leftarrow\mathbf{x}+\mathbf{M}^{-1}\mathbf{p}\frac{\Delta t}{2}\\
+\text{Thermostat for a full time step:}\quad & \textit{thermostat\_step}\\
+\text{Update Coordinates for another half step:}\quad & \mathbf{x}\leftarrow\mathbf{x}+\mathbf{M}^{-1}\mathbf{p}\frac{\Delta t}{2}\\
+\text{Solve coordinate constraints:}\quad & \text{SHAKE}\\
+\text{Solve velocity constraints:}\quad & \text{RATTLE}\\
+\text{Update Volume for a full time step:}\quad & \text{\textit{barostat\_step}}
+\end{aligned}
+\end{equation}
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+The correct barostatting method in AMBER can be either the Stochastic Cell Rescaling (SCR) method (ntp > 0,
+ barostat = 1,
+ and baro_stochastic = 1) or Monte Carlo approach (ntp > 0 and barostat = 2).
+ Because the Berendsen barostat fails to yield the the correct volume distribution 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "Rogge_JChemTheoryComput_2015_v11_p5583"
+literal "true"
+
+\end_inset
+
+,
+ it is not recommended for the simulation of the isothermal-isobaric ensemble.
+ In comparison,
+ the SCR barostat 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "Bernetti_JChemPhys_2020_v153_p114107"
+literal "true"
+
+\end_inset
+
+ is capable of faithfully sampling the isothermal-isobaric ensemble.
+ The phase space propagator of the SCR barostat (for a finite time interval 
+\begin_inset Formula $\Delta t$
+\end_inset
+
+ ) reads
+\begin_inset Formula 
+\begin{equation}
+e^{\mathcal{L}_{\text{Bar}}\Delta t}=e^{\mathcal{L_{\mathbf{\text{p}_{\text{r}}}}}\Delta t}e^{\mathcal{L}_{\mathbf{\text{x}_{\text{r}}}}\Delta t}e^{\mathcal{L}{}_{\varepsilon}\Delta t}
+\end{equation}
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+The Kolmogorov operator 
+\begin_inset Formula $\mathcal{L}{}_{\varepsilon}$
+\end_inset
+
+ in the phase space propagator 
+\begin_inset Formula $e^{\mathcal{L}{}_{\varepsilon}\Delta t}$
+\end_inset
+
+ reads
+\begin_inset Formula 
+\begin{equation}
+\mathcal{L}_{_{\varepsilon}}\rho=-\partial_{\varepsilon}\left[\frac{\kappa_{T}}{\tau_{P}}(P_{\mathrm{int}}-P_{\mathrm{ext}})\right]\text{\ensuremath{\rho}}+\partial_{\varepsilon}^{2}\left(\frac{\kappa_{T}}{\tau_{P}\beta V}\right)\rho
+\end{equation}
+
+\end_inset
+
+where 
+\begin_inset Formula $\varepsilon$
+\end_inset
+
+ is usually defined as 
+\begin_inset Formula $\varepsilon=\ln V/V_{0}$
+\end_inset
+
+ with 
+\begin_inset Formula $V_{0}$
+\end_inset
+
+ as the unit volume.
+ 
+\begin_inset Formula $\tau_{P}$
+\end_inset
+
+ is the characteristic time of the barostat,
+ which is defined by paramater 
+\emph on
+taup
+\emph default
+ (defined in 
+\begin_inset CommandInset ref
+LatexCommand ref
+reference "taup-Pressure-relaxation"
+plural "false"
+caps "false"
+noprefix "false"
+nolink "false"
+
+\end_inset
+
+).
+ 
+\begin_inset Formula $\kappa_{T}$
+\end_inset
+
+ is the isothermal compressibility of the system,
+ which is defined by parameter 
+\emph on
+comp
+\emph default
+ (defined in 
+\begin_inset CommandInset ref
+LatexCommand ref
+reference "comp-compressibility"
+plural "false"
+caps "false"
+noprefix "false"
+nolink "false"
+
+\end_inset
+
+
+\lang chinese-simplified
+).
+
+\lang american
+ The phase space propagator 
+\begin_inset Formula $e^{\mathcal{L}_{\mathbf{\text{p}_{\text{r}}}}\Delta t}$
+\end_inset
+
+ and 
+\begin_inset Formula $e^{\mathcal{L}_{\mathbf{\text{x}_{\text{r}}}}\Delta t}$
+\end_inset
+
+ correspond to the rescaling step of coordinates and momentum,
+ respectively.
+\end_layout
+
+\begin_layout Standard
+When the SCR barostatting algorithm is used,
+ the parameter 
+\shape italic
+baro_stochastic
+\shape default
+ should be set to 1.
+ More details are provided in the section for input parameters below.
+ Ref.
+ 
+\begin_inset CommandInset citation
+LatexCommand cite
+key "MiddleNPT_JChemTheoryComput_2025"
+literal "false"
+
+\end_inset
+
+ shows the theory and applications of 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme for the isothermal-isobaric ensemble.
+\end_layout
+
+\begin_layout Subsubsection
+Input parameters
+\end_layout
+
+\begin_layout Standard
+In order to perform MD or PRIMPIMD/NMPIMD simulations with the 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme,
+ several additional flags should be added in the 
+\shape italic
+mdin
+\shape default
+ file,
+ which are used to distinguish different methods.
+\end_layout
+
+\begin_layout Labeling
+\labelwidthstring 00.00.00000
+
+\series bold
+ischeme 
+\series default
+
+\begin_inset Index idx
+range none
+pageformat default
+status open
+
+\begin_layout Plain Layout
+
+\series bold
+ischeme
+\end_layout
+
+\end_inset
+
+Flag for choosing an integration scheme for molecular dynamics.
+\end_layout
+
+\begin_deeper
+\begin_layout Description
+=0 (default) Conventional scheme in AMBER.
+\end_layout
+
+\begin_layout Description
+=1 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme based on the leapfrog algorithm.
+\end_layout
+
+\end_deeper
+\begin_layout Labeling
+\labelwidthstring 00.00.00000
+
+\series bold
+ithermostat
+\series default
+
+\begin_inset Index idx
+range none
+pageformat default
+status open
+
+\begin_layout Plain Layout
+
+\series bold
+ithermostat
+\end_layout
+
+\end_inset
+
+ Flag for different thermostats when the 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme is employed.
+ Two types of thermostats are currently available.
+\end_layout
+
+\begin_deeper
+\begin_layout Description
+=1 Langevin dynamics.
+\end_layout
+
+\begin_layout Description
+=2 Andersen thermostat.
+\end_layout
+
+\end_deeper
+\begin_layout Labeling
+\labelwidthstring 00.00.00000
+
+\series bold
+baro_stochasitc
+\series default
+ 
+\begin_inset Index idx
+range none
+pageformat default
+status collapsed
+
+\begin_layout Plain Layout
+baro_stochastic
+\end_layout
+
+\end_inset
+
+ Flag for using the stochastic cell rescaling method.
+ It must be used with ntp > 0,
+ barostat = 1.
+ This method improves on the Berendsen barastat and produces the correct isothermal-isobaric ensemble.
+\end_layout
+
+\begin_deeper
+\begin_layout Description
+=0 (default) Uses the standard Berendsen barostat.
+\end_layout
+
+\begin_layout Description
+=1 Adds a stochastic term to the Berendsen barostat,
+ which constitutes the stochastic cell rescaling method.
+\end_layout
+
+\end_deeper
+\begin_layout Labeling
+\labelwidthstring 00.00.00000
+
+\series bold
+therm_par
+\series default
+
+\begin_inset Index idx
+range none
+pageformat default
+status collapsed
+
+\begin_layout Plain Layout
+
+\series bold
+therm_par
+\end_layout
+
+\end_inset
+
+ The parameter used in a thermostatting method of the 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme,
+ in the unit of ps
+\begin_inset Formula $^{-1}$
+\end_inset
+
+,
+ which must be set in the input file and should always be a positive number.
+ It refers to the friction coefficient for Langevin dynamics (
+\shape italic
+ithermostat
+\shape default
+ = 1) or the collision frequency for the Andersen thermostat (
+\shape italic
+ithermostat
+\shape default
+ = 2).
+\end_layout
+
+\begin_layout Standard
+The recommended value for 
+\shape italic
+therm_par
+\shape default
+ is related to the characteristic frequency (
+\begin_inset Formula $\tilde{\omega}$
+\end_inset
+
+) of the specific system.
+ The characteristic time of the potential energy autocorrelation function is 
+\begin_inset Formula 
+\begin{equation}
+\tau_{UU}=\int_{0}^{\infty}\frac{\langle U(0)U(t)\rangle-\langle U\rangle^{2}}{\langle U^{2}\rangle-\langle U\rangle^{2}}\,\mathrm{d}t
+\end{equation}
+
+\end_inset
+
+The optimal value of the thermostat parameter that produces the minimum correlation time of the potential is 
+\begin_inset Formula $\xi^{opt}\approx\tilde{\omega}$
+\end_inset
+
+ for Langevin dynamics and 
+\begin_inset Formula $\xi^{opt}\approx\sqrt{2}\tilde{\omega}$
+\end_inset
+
+ for the Andersen thermostat,
+ as the time interval 
+\begin_inset Formula $\Delta t$
+\end_inset
+
+ approaches zero.
+ E.g.
+ for a HO molecule,
+ the frequency of the O-H stretch is around 3600 cm
+\begin_inset Formula $^{-1}$
+\end_inset
+
+(
+\begin_inset space ~
+\end_inset
+
+680 ps
+\begin_inset Formula $^{-1}$
+\end_inset
+
+),
+ so one can choose 680 ps
+\begin_inset Formula $^{-1}$
+\end_inset
+
+ as the value of 
+\shape italic
+therm_par
+\shape default
+ when Langevin dynamics is used,
+ or 960 ps
+\begin_inset Formula $^{-1}$
+\end_inset
+
+ when the Andersen thermostat is employed.
+ When the time interval 
+\begin_inset Formula $\Delta t$
+\end_inset
+
+ is finite in the two thermostatting methods,
+ while the characteristic correlation time goes to infinity as the thermostat parameter approaches zero,
+ the characteristic correlation time gradually reaches a plateau as the thermostat parameter increases.
+ (Please see Refs.
+ 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "Langevin-virtual-2017,Andersen-virtual-2017,LFMiddle-2018"
+literal "true"
+
+\end_inset
+
+ for more discussions.) When condensed phase systems are simulated,
+ it is not straightforward to estimate the optimal thermostat parameter(s) that could be related to the mixing of frequencies (or time scales) of the system 
+\begin_inset CommandInset citation
+LatexCommand citep
+key "Andersen80"
+literal "true"
+
+\end_inset
+
+.
+ Some numerical tests are necessary for obtaining the reasonable region for the thermostat parameter such that the characteristic time divided by the time interval is relatively small.
+ (This is true not only for the 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme but for all thermostatting algorithms.) For a liquid water system (216 water molecules in a cell with periodic boundary conditions) with no holonomic constraints,
+ the thermostat parameter is usually chosen to be 
+\begin_inset Formula $2-50$
+\end_inset
+
+ ps
+\begin_inset Formula $^{-1}$
+\end_inset
+
+.
+\end_layout
+
+\begin_layout Subsubsection
+Examples
+\end_layout
+
+\begin_layout Standard
+One is also encouraged to access the tutorial for the 
+\begin_inset Quotes eld
+\end_inset
+
+middle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme on the webpage 
+\begin_inset Newline newline
+\end_inset
+
+
+\begin_inset Flex URL
+status open
+
+\begin_layout Plain Layout
+
+http://jianliugroup.pku.edu.cn/tutorials.html
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+Examples include a liquid water system (216 water molecules in a cell with the periodic boundary conditions) with the q-SPC/Fw model,
+ an alanine dipeptide (ACE-ALA-NME) solved in a box with 401 methanol molecules,
+ and a peptide chain ACE-ALA-ALA-ALA-NME in vacuum.
+ One is also encouraged to check the test cases in 
+\shape italic
+$AMBERHOME/test/middle-scheme
+\shape default
+.
+ In AMBER the analytical SETTLE algorithm is the default (
+\shape italic
+jfastw
+\shape default
+ = 0) for applying the constraints for the water molecule.
+ (Note that in some liquid water models,
+ the intramolecular H-H is specified as a bond in the topology file,
+ so all the intramolecular O-H and H-H distances are constrained when 
+\shape italic
+ntc
+\shape default
+ = 2 is employed in AMBER.)
+\end_layout
+
+\begin_layout Standard
+Examples performed with pmemd and pmemd.cuda are all Classical MD simulations.
+ Four typical examples are a liquid water system (4096 water molecules in a cell with the periodic boundary conditions),
+ a DNA 
+\begin_inset Formula $A_{7}-T_{7}$ 
+
+\end_inset
+
+ duplex in solution,
+ a Deep Eutectic Solvent system (1:2 ratio choline chloride and ethylene glycol) and a 1:6 ratio methanol-zinc chloride solution.
+\end_layout
+
+\begin_layout Subsubsection*
+
+\series bold
+Molecular dynamics (for classical statistics)
+\end_layout
+
+\begin_layout Standard
+
+\shape italic
+(1) MD input using the Langevin thermostat with the 
+\begin_inset Quotes eld
+\end_inset
+
+LFMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme for liquid water.
+\end_layout
+
+\begin_layout Standard
+
+\shape italic
+Test:
+ $AMBERHOME/test/middle-scheme/MD_Unconstr_Langevin_water
+\end_layout
+
+\begin_layout Standard
+\begin_inset listings
+inline false
+status open
+
+\begin_layout Plain Layout
+
+MD:
+ NVT simulation of liquid water 
+\end_layout
+
+\begin_layout Plain Layout
+
+&cntrl    
+\end_layout
+
+\begin_layout Plain Layout
+
+ipimd = 0,
+ nstlim = 10        !
+ MD for 10 steps    
+\end_layout
+
+\begin_layout Plain Layout
+
+ntx = 1,
+ irest = 0            !
+ read coordinates    
+\end_layout
+
+\begin_layout Plain Layout
+
+temp0 = 300,
+ tempi = 300      !
+ temperature:
+ target and initial    
+\end_layout
+
+\begin_layout Plain Layout
+
+dt = 0.001                    !
+ time step in ps    
+\end_layout
+
+\begin_layout Plain Layout
+
+cut = 7.0                     !
+ non-bond cut off    
+\end_layout
+
+\begin_layout Plain Layout
+
+ischeme = 1                   !!
+ Leapfrog middle scheme
+\end_layout
+
+\begin_layout Plain Layout
+
+ithermostat = 1               !!
+ Langevin thermostat   
+\end_layout
+
+\begin_layout Plain Layout
+
+therm_par = 5.0               !!
+ thermostat parameter in 1/ps
+\end_layout
+
+\begin_layout Plain Layout
+
+ig = 1000                     !
+ random seed 
+\end_layout
+
+\begin_layout Plain Layout
+
+ntc = 1,
+ ntf = 1              !
+ no constraints
+\end_layout
+
+\begin_layout Plain Layout
+
+ntpr = 1,
+ ntwr = 5,
+ ntwx = 5  !
+ output settings 
+\end_layout
+
+\begin_layout Plain Layout
+
+/ 
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+One can run either a serial job (using 
+\emph on
+sander
+\emph default
+):
+\end_layout
+
+\begin_layout Verbatim
+
+    $ sander -O -i md_LGV.in -p qspcfw216.top -c nvt.rst -o md_LGV.out 
+\backslash
+
+\end_layout
+
+\begin_layout Verbatim
+
+      -r lgv.rst -info lgv.info
+\end_layout
+
+\begin_layout Standard
+or a parallel job (using 
+\emph on
+sander.MPI
+\emph default
+):
+\end_layout
+
+\begin_layout Verbatim
+
+    $ mpirun -np 4 sander.MPI -O -i md_LGV.in -p qspcfw216.top -c nvt.rst 
+\backslash
+
+\end_layout
+
+\begin_layout Verbatim
+
+      -o md_LGV.out -r lgv.rst -info lgv.info
+\end_layout
+
+\begin_layout Standard
+
+\shape italic
+(2) MD input using Langevin dynamics with the 
+\begin_inset Quotes eld
+\end_inset
+
+LFMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme for the liquid water.
+ Lengths of the bonds having hydrogen atoms are constrained.
+\end_layout
+
+\begin_layout Standard
+
+\shape italic
+Test:
+ $AMBERHOME/test/middle-scheme/MD_Constr_Langevin_water
+\end_layout
+
+\begin_layout Standard
+\begin_inset listings
+inline false
+status open
+
+\begin_layout Plain Layout
+
+MD:
+ NVT simulation of liquid water
+\end_layout
+
+\begin_layout Plain Layout
+
+&cntrl
+\end_layout
+
+\begin_layout Plain Layout
+
+ipimd = 0,
+ nstlim = 10        !
+ MD for 10 steps
+\end_layout
+
+\begin_layout Plain Layout
+
+ntx = 1,
+ irest = 0            !
+ read coordinates
+\end_layout
+
+\begin_layout Plain Layout
+
+temp0 = 300,
+ tempi = 300      !
+ temperature:
+ target and initial
+\end_layout
+
+\begin_layout Plain Layout
+
+dt = 0.004                    !
+ time step in ps
+\end_layout
+
+\begin_layout Plain Layout
+
+cut = 7.0                     !
+ non-bond cut off
+\end_layout
+
+\begin_layout Plain Layout
+
+ischeme = 1,
+                  !!
+ Leapfrog middle scheme
+\end_layout
+
+\begin_layout Plain Layout
+
+ithermostat = 1,
+              !!
+ Langevin thermostat,
+ random seed is default value
+\end_layout
+
+\begin_layout Plain Layout
+
+therm_par = 5.0               !!
+ thermostat parameter,
+ in 1/ps
+\end_layout
+
+\begin_layout Plain Layout
+
+ntc = 2,
+ ntf = 2              !
+ constrain lengths of the bonds having hydrogen atoms
+\end_layout
+
+\begin_layout Plain Layout
+
+ntpr = 1,
+ ntwr = 5,
+ ntwx = 5  !
+ output settings 
+\end_layout
+
+\begin_layout Plain Layout
+
+/
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+Run either a serial way (using 
+\emph on
+sander
+\emph default
+):
+\end_layout
+
+\begin_layout Verbatim
+
+    $ sander -O -i md_LGV.in -p qspcfw216.top -c nvt.rst -o md_LGV.out 
+\backslash
+
+\end_layout
+
+\begin_layout Verbatim
+
+      -r lgv.rst -info lgv.info
+\end_layout
+
+\begin_layout Standard
+or a parallel job (using 
+\emph on
+sander.MPI
+\emph default
+):
+\end_layout
+
+\begin_layout Verbatim
+
+    $ mpirun -np 4 sander.MPI -O -i md_LGV.in -p qspcfw216.top -c nvt.rst 
+\backslash
+
+\end_layout
+
+\begin_layout Verbatim
+
+      -o md_LGV.out -r lgv.rst -info lgv.info
+\end_layout
+
+\begin_layout Verbatim
+
+\end_layout
+
+\begin_layout Standard
+
+\shape italic
+(3) MD input using Langevin dynamics and stochastic cell rescaling barostat with the 
+\begin_inset Quotes eld
+\end_inset
+
+LFMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme for the liquid water in the isothermal-isobaric (NPT) ensemble.
+ Lengths of the bonds having hydrogen atoms are constrained.
+\end_layout
+
+\begin_layout Standard
+
+\shape italic
+Test:
+ $AMBERHOME/test/middle-scheme/MD_NPT_Constr_Langevin_water
+\end_layout
+
+\begin_layout Standard
+\begin_inset listings
+inline false
+status open
+
+\begin_layout Plain Layout
+
+MD:
+ NPT simulation of liquid water
+\end_layout
+
+\begin_layout Plain Layout
+
+&cntrl
+\end_layout
+
+\begin_layout Plain Layout
+
+ntx = 1,
+ irest = 0                !
+ read coordinates
+\end_layout
+
+\begin_layout Plain Layout
+
+ntc=2,
+ ntf=2,
+ tol=0.0000001,
+      !
+ constrain lengths of bonds
+\end_layout
+
+\begin_layout Plain Layout
+
+                                  !
+ having hydrogen atoms
+\end_layout
+
+\begin_layout Plain Layout
+
+ntb = 2,
+                          !
+ constant pressure simulation
+\end_layout
+
+\begin_layout Plain Layout
+
+ntp = 1,
+                          !
+ md with isotropic position scaling
+\end_layout
+
+\begin_layout Plain Layout
+
+barostat = 1,
+                     !
+ using Berendsen barostat
+\end_layout
+
+\begin_layout Plain Layout
+
+baro_stochastic = 1,
+              !!
+ Adds a stochastic term to the barostat
+\end_layout
+
+\begin_layout Plain Layout
+
+taup = 2.0,
+                       !
+ pressure relaxation time,
+ in ps
+\end_layout
+
+\begin_layout Plain Layout
+
+pres0 = 1.013,
+                    !
+ reference external pressure,
+ in bar
+\end_layout
+
+\begin_layout Plain Layout
+
+nstlim=10,
+                        !
+ MD for 10 steps
+\end_layout
+
+\begin_layout Plain Layout
+
+ntpr=1,
+ ntwr=10000,
+               !
+ output settings
+\end_layout
+
+\begin_layout Plain Layout
+
+dt=0.004,
+                         !
+ timestep in ps
+\end_layout
+
+\begin_layout Plain Layout
+
+ig=71277,
+                         !
+ random seed
+\end_layout
+
+\begin_layout Plain Layout
+
+cut = 7.0,
+                        !
+ non-bond cut off
+\end_layout
+
+\begin_layout Plain Layout
+
+temp0 = 300,
+ tempi = 300,
+         !
+ temperature:
+ target and initial
+\end_layout
+
+\begin_layout Plain Layout
+
+ischeme = 1,
+                      !!
+ Leapfrog middle scheme
+\end_layout
+
+\begin_layout Plain Layout
+
+ithermostat = 1,
+                  !!
+ Langevin thermostat
+\end_layout
+
+\begin_layout Plain Layout
+
+therm_par = 5.0,
+                  !!
+ thermostat parameter in ps^-1
+\end_layout
+
+\begin_layout Plain Layout
+
+/
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+Run either a serial way (using 
+\emph on
+sander
+\emph default
+):
+\end_layout
+
+\begin_layout Verbatim
+
+    $ sander -O -i md_LGV_SCR.in -p qspcfw216.top -c npt.rst -o md_LGV_SCR.out 
+\backslash
+
+\end_layout
+
+\begin_layout Verbatim
+
+      -r lgv_scr.rst -info lgv_scr.info
+\end_layout
+
+\begin_layout Standard
+or a parallel job (using 
+\emph on
+sander.MPI
+\emph default
+):
+\end_layout
+
+\begin_layout Verbatim
+
+    $ mpirun -np 4 sander.MPI -O -i md_LGV_SCR.in -p qspcfw216.top -c npt.rst 
+\backslash
+
+\end_layout
+
+\begin_layout Verbatim
+
+      -o md_LGV_SCR.out -r lgv_scr.rst -info lgv_scr.info
+\end_layout
+
+\begin_layout Subsubsection*
+
+\series bold
+Replica exchange molecular dynamics
+\end_layout
+
+\begin_layout Standard
+
+\shape italic
+REMD input using the Langevin thermostat with the 
+\begin_inset Quotes eld
+\end_inset
+
+LFMiddle
+\begin_inset Quotes erd
+\end_inset
+
+ scheme for the ACE-ALA-ALA-ALA-NME in vacuum.
+ Lengths of the bonds having hydrogen atoms are constrained.
+\end_layout
+
+\begin_layout Standard
+
+\shape italic
+Test:
+ $AMBERHOME/test/middle-scheme/REMD_Constr_ALA
+\end_layout
+
+\begin_layout Standard
+Below is the input file for one of the replicas.
+ The target temperatures are 300,
+ 325,
+ 350,
+ and 400K for the 4 replicas,
+ respectively.
+\end_layout
+
+\begin_layout Standard
+\begin_inset listings
+inline false
+status open
+
+\begin_layout Plain Layout
+
+REMD test with 4 replicas  
+\end_layout
+
+\begin_layout Plain Layout
+
+&cntrl         
+\end_layout
+
+\begin_layout Plain Layout
+
+imin = 0,
+ nstlim = 100,
+     !
+ MD for 100 steps         
+\end_layout
+
+\begin_layout Plain Layout
+
+irest=1,
+ ntx = 5,
+           !
+ read coordinates and velocities 	
+\end_layout
+
+\begin_layout Plain Layout
+
+tempi = 0.0,
+ temp0 = 300.0,
+ !
+ initial and target temperature         
+\end_layout
+
+\begin_layout Plain Layout
+
+ischeme= 1,
+                 !!
+ leapfrog middle scheme 	
+\end_layout
+
+\begin_layout Plain Layout
+
+ithermostat = 1,
+            !!
+ Langevin thermostat 	
+\end_layout
+
+\begin_layout Plain Layout
+
+therm_par = 1.0,
+            !!
+ thermostat parameter,in 1/ps  	
+\end_layout
+
+\begin_layout Plain Layout
+
+dt = 0.002,
+                 !
+ time step,
+ in ps 	
+\end_layout
+
+\begin_layout Plain Layout
+
+ig=6666,
+                    !
+ random seed         
+\end_layout
+
+\begin_layout Plain Layout
+
+ntc = 2,
+ ntf = 2,
+           !
+ constrain lengths of the bonds having hydrogen atoms         
+\end_layout
+
+\begin_layout Plain Layout
+
+ntwx = 50,
+ ntwr =50,
+ ntpr = 50,
+  !
+ output setting 	 	
+\end_layout
+
+\begin_layout Plain Layout
+
+ntb=0,
+                      !
+ no periodicity         
+\end_layout
+
+\begin_layout Plain Layout
+
+cut = 99.0,
+                 !
+ non bond cut off         
+\end_layout
+
+\begin_layout Plain Layout
+
+numexchg=5,
+                 !
+ exchange frequency 
+\end_layout
+
+\begin_layout Plain Layout
+
+&end
+\end_layout
+
+\end_inset
+
+When one runs REMD in AMBER,
+ a groupfile is needed.
+ The groupfile 
+\shape italic
+groupfile
+\shape default
+ may look like:
+\end_layout
+
+\begin_layout Standard
+\begin_inset listings
+inline false
+status open
+
+\begin_layout Plain Layout
+
+-O -rem 1 -remlog rem.log -i rem.in.000 -p ala3.top -c mdrestrt -o rem.out.000 
+\end_layout
+
+\begin_layout Plain Layout
+
+ -r rem.r.000 -inf reminfo.000
+\end_layout
+
+\begin_layout Plain Layout
+
+-O -rem 1 -remlog rem.log -i rem.in.001 -p ala3.top -c mdrestrt -o rem.out.001 
+\end_layout
+
+\begin_layout Plain Layout
+
+ -r rem.r.001 -inf reminfo.001
+\end_layout
+
+\begin_layout Plain Layout
+
+-O -rem 1 -remlog rem.log -i rem.in.002 -p ala3.top -c mdrestrt -o rem.out.002 
+\end_layout
+
+\begin_layout Plain Layout
+
+ -r rem.r.002 -inf reminfo.002
+\end_layout
+
+\begin_layout Plain Layout
+
+-O -rem 1 -remlog rem.log -i rem.in.003 -p ala3.top -c mdrestrt -o rem.out.003 
+\end_layout
+
+\begin_layout Plain Layout
+
+ -r rem.r.003 -inf reminfo.003 
+\end_layout
+
+\end_inset
+
+Note that each line starts with 
+\begin_inset Quotes eld
+\end_inset
+
+-O
+\begin_inset Quotes erd
+\end_inset
+
+ and ends with 
+\begin_inset Quotes eld
+\end_inset
+
+-inf <info>
+\begin_inset Quotes erd
+\end_inset
+
+.
+ The groupfile has 4 lines,
+ which means 4 replicas are employed in REMD.
+\end_layout
+
+\begin_layout Standard
+
+\shape italic
+sander.MPI
+\shape default
+ is executed via the following command:
+\end_layout
+
+\begin_layout Verbatim
+
+    $ mpirun -np 4 sander.MPI -ng 4 -groupfile groupfile
+\end_layout
+
+\begin_layout Standard
+The number of processes (4) that is specified by 
+\begin_inset Quotes eld
+\end_inset
+
+-np
+\begin_inset Quotes erd
+\end_inset
+
+ can be replaced by any multiple of the number of replicas used in REMD (4 in this case).
 \end_layout
 
 \begin_layout Subsection
