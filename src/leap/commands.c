@@ -602,7 +602,7 @@ LIBRARY         ul;
     do {
         sNext = sLibraryNext( ul );
         if ( sNext != NULL ) {
-            MESSAGE("Loading: %s\n", sNext );
+            VP1("Loading: %s\n", sNext );
             oObj = oLibraryLoad( ul, sNext );   /* comes w/ 1 REF */
             VariableSet( sNext, oObj );         /* adds 1 REF */
             DEREF( oObj );                      /* balance REF */
@@ -1921,22 +1921,22 @@ oCmd_saveMol3( int iArgCount, ASSOC aaArgs[] )
 {
 char            *sString;
 FILE            *fOut;
-double          choice;
+bool            bWriteElement;
 
     if ( !bCmdGoodArguments( "saveMol3", iArgCount, aaArgs, "u s n" ) ) {
         VP0("usage:  saveMol3 <object> <filename> <option>\n" );
-        VP0("<option> = 0 for Default atom types \n" );
+        VP0("<option> = 0 for Element atom types \n" );
         VPFATALDELAYEDEXIT("<option> = 1 for AMBER atom types \n" );
         return NULL;
     }
     sString = sOString( oAssocObject(aaArgs[1]) );
-    choice =  (int) dODouble( oAssocObject(aaArgs[2]) );
+    bWriteElement =  dODouble( oAssocObject(aaArgs[2]) ) != 0;
     fOut = FOPENCOMPLAIN( sString, "w" );
     if ( fOut == NULL ) return NULL;
 
     VP0("Writing mol3 file: %s\n", sString);
 
-    Mol3Write( fOut, UNIT_from(oAssocObject(aaArgs[0])), choice);
+    Mol3Write( fOut, UNIT_from(oAssocObject(aaArgs[0])), bWriteElement);
     fclose( fOut );
     return NULL;
 }
@@ -1981,7 +1981,7 @@ char            *sUsage =
             VPFATALDELAYEDEXIT("%s",sUsage );
             return NULL;
     }
-    if ( !bCmdGoodArguments( sCmd, iArgCount, aaArgs, "u u ln" ) ) {
+    if ( !bCmdGoodArguments( sCmd, 3, aaArgs, "u u ln" ) ) {
         VPFATALDELAYEDEXIT("%s",sUsage );
         return NULL;
     }
@@ -2699,7 +2699,6 @@ bool            ok;
                 /* Open the new log file */
 
     strcpy( sFilename, sOString(oAssocObject(aaArgs[0])) );
-    printf("file=%s iarg=%d\n",sFilename,iArgCount);
     if (iArgCount==2) CheckAndTruncateLog( sFilename, dODouble(oAssocObject( aaArgs[1] )) );
     fLog = FOPENCOMPLAIN( sFilename, "a" );
     if ( fLog != NULL ) {
@@ -3992,7 +3991,9 @@ double          dScale;
     while ( (aAtom = ATOM_from(oNext(&lAtoms)))) {
         /* HACK - resetting charge without marking for update */
         dAtomCharge( aAtom ) *= dScale;
+#ifdef ENABLE_PERT
         dAtomPertCharge( aAtom ) *= dScale;
+#endif
     }
     return NULL;
 }
@@ -4851,8 +4852,8 @@ oCmd_addAuxParamDef( int iArgCount, ASSOC aaArgs[] )
     strcpy(def.sSection, sOString(oAssocObject(aaArgs[0])));
     strcpy(def.sKey, sOString(oAssocObject(aaArgs[1])));
     strcpy(def.sName, sOString(oAssocObject(aaArgs[2])));
-    if (!GplDefaultParmLib->vaAuxParamDefs) GplDefaultParmLib->vaAuxParamDefs = vaVarArrayCreate( sizeof(PARMAUXDEFt) );
-    VarArrayAdd(GplDefaultParmLib->vaAuxParamDefs, (GENP)&def);
+    if (!GplAllParameters->vaAuxParamDefs) GplAllParameters->vaAuxParamDefs = vaVarArrayCreate( sizeof(PARMAUXDEFt) );
+    VarArrayAdd(GplAllParameters->vaAuxParamDefs, (GENP)&def);
     return NULL;
 }
 
@@ -5874,8 +5875,9 @@ char            *sName1, *sName2=NULL, *sUnitName;
                 return NULL;
         }
         //VP0("Adding the ions anyway.\n");
-    } else
+    } else {
         MESSAGE("dCharge:  %4.2lf\n", dCharge );
+    }
 
     /*
      *  Consider ion(s) charge
@@ -6652,8 +6654,9 @@ char            *sCmd = "addIonSolv";
                 return NULL;
         }
         VP0("Adding the ions anyway.\n");
-    } else
+    } else {
         MESSAGE("dCharge:  %4.2lf\n", dCharge );
+    }
 
     /*
      *  Consider ion(s) charge

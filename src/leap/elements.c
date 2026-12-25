@@ -23,10 +23,12 @@
 #include	"basics.h"
 
 #include        "elements.h"
+#include        "parmLib.h"
+#include        "parser.h" // for GplAllParmLibs;
 
 /*	1st 7 rows of periodic table	*/
 
-ELEMENTt        GeaElements[] = {
+const ELEMENTt        GeaElements[] = {
 
 	{       "Lp",   LONEPAIR        },
 
@@ -169,7 +171,7 @@ ELEMENTt        GeaElements[] = {
  *      Return the element number for the element name.
  */
 int     
-iElementNumber( char *sName )
+iElementNumber(const char *sName )
 {
 int             i;
 
@@ -219,7 +221,7 @@ int            i;
  *
  *      Return the element name for the element number.
  */
-char *
+const char *
 sElementName( int iNumber, char *sName )
 {
 int             i;
@@ -251,7 +253,7 @@ int             i;
  *	Only the first characters of sName are compared.
  */
 int
-iElementNumberFromAmber( char *sName )
+iElementNumberFromAmber(const char *sName )
 {
 int             i;
 STRING		sTemp;
@@ -288,5 +290,15 @@ STRING		sTemp;
 }
 
 
-
-
+int
+iElementNumberFromAmberType(const char *sTypeName )
+{
+int iTemp, iElement;
+PARMSET psTemp;
+    PARMLIB_LOOP(GplAllParameters, psTemp,
+           (iTemp = iParmSetFindAtom(psTemp, sTypeName)));
+    if (iTemp == PARM_NOT_FOUND) return NOELEMENT;
+    ParmSetAtom(psTemp, iTemp, NULL, NULL, NULL, NULL, NULL,
+            NULL, NULL, NULL, &iElement, NULL, NULL);
+    return iElement;
+}

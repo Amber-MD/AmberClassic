@@ -20,7 +20,13 @@
 
 #define LABLEN 4
 #define MAXDESCLEN MAXSTRINGLENGTH
-#define AMBER_VERSION   "3.0"
+
+#define DIHE_FLAG_PROPER    0x01
+#define DIHE_FLAG_CALC14    0x02
+#define DIHE_FLAG_RESTRAINT 0x04
+#define DIHE_FLAG_CHIRAL    0x08
+#define DIHE_FLAG_CENTER1   0x10 // CHARMM-style improper, central atom first
+
 
 /* NC_RESTRAINTLOOP: NetCDF equivalent of RESTRAINTLOOP.
    Collects values into buf[] at offset, preserves iParmIndex
@@ -157,16 +163,11 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
     int dimid_atom2, dimid_atom3, dimid_atom4, dimid_atom5;
     int n_atoms    = iVarArrayElementCount(uUnit->vaAtoms);
     int n_residues = iVarArrayElementCount(uUnit->vaResidues);
-    char s1[8], s2[8];
     STRING sDesc, sFFType;
-    double dKb, dR0, dKpull, dRpull0, dKpress, dRpress0;
-    double dKt, dT0;
-    double dKp, dP0, dScEE, dScNB;
-    double dC, dD;
     int vid_name, vid_charge, vid_atomic_num, vid_itype;
     int param_vid[50], param_val[50], nparam=0;
 
-    if (bPert) VPFATALEXIT("Pert atoms not supported\n");
+    if (bPert) VPFATALEXIT("NetCDF PRMTOP: Pert atoms not supported\n");
 
     int iParmSets = iVarArrayElementCount(uUnit->vaParmSets);
     int title_length = 0, fname_length = 0;
@@ -210,8 +211,7 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
        nd = periodic interaction count, nh = harmonic interaction count.
        harm_map/dihe_map: stacked iParmIndex → split table index.
 
-       dihedral_term numbering (replaces AMBER's sign-flip-on-atom3
-       encoding of "calc14"): 0 = solo term (only Fourier term for this
+       dihedral_term numbering: 0 = solo term (only Fourier term for this
        atom quad); for a multi-term set, ALL terms are numbered from 1
        (1, 2, 3, ...) -- including what would have been "term 0" -- so
        a reader can tell "this record belongs to a multi-term set" from
@@ -239,17 +239,18 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
     int *dihe_map = CALLOC(sizeof(int) * (total_parms + 1));
     {
         int iN;
+        double dKp;
         for (int i = 0; i < nt; i++) {
             ParmSetTorsion(uUnit->psParameters, i, NULL,NULL,NULL,NULL,
-                           &iN, NULL, NULL, NULL, NULL, NULL);
-            if (!iN) harm_map[i] = ++nh_parm;
-            else     dihe_map[i] = ++nd_parm;
+                           &iN, &dKp, NULL, NULL, NULL, NULL);
+            if (!iN && dKp) harm_map[i] = ++nh_parm;
+            else dihe_map[i] = ++nd_parm;
         }
         for (int i = 0; i < ni; i++) {
             ParmSetImproper(uUnit->psParameters, i, NULL,NULL,NULL,NULL,
-                            &iN, NULL, NULL, NULL);
-            if (!iN) harm_map[nt + i] = ++nh_parm;
-            else     dihe_map[nt + i] = ++nd_parm;
+                            &iN, &dKp, NULL, NULL);
+            if (!iN && dKp) harm_map[nt + i] = ++nh_parm;
+            else dihe_map[nt + i] = ++nd_parm;
         }
     }
 
@@ -272,7 +273,7 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
     int nmax = n_tors + nr_tors;
     int (*dihe_atoms)[4]  = MALLOC(nmax * sizeof(*dihe_atoms));
     int  *dihe_parm       = MALLOC(nmax * sizeof(int));
-    char *dihe_proper     = MALLOC(nmax * sizeof(char));
+    unsigned char *dihe_flags = MALLOC(nmax);
     int  *dihe_term       = MALLOC(nmax * sizeof(int));
     double *dihe_force    = MALLOC(nd_parm_total * sizeof(double));
     int    *dihe_period   = MALLOC(nd_parm_total * sizeof(int));
@@ -290,6 +291,7 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
     /* fill parameter value arrays from parmset */
     {
         int iN;
+        double dKp, dP0, dScEE, dScNB;
         for (int i = 0; i < nt; i++) {
             ParmSetTorsion(uUnit->psParameters, i, NULL,NULL,NULL,NULL,
                            &iN, &dKp, &dP0, &dScEE, &dScNB, sDesc);
@@ -368,47 +370,48 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
         iTerm = 0;
         iPrevAtom1 = iPrevAtom2 = iPrevAtom3 = iPrevAtom4 = -1;
         for (int i = 0; i < n_tors; i++) {
-            SAVETORSIONt *t = PVAI(uUnit->vaTorsions, SAVETORSIONt, i);
-            int pidx = t->iParmIndex - 1;  /* 0-based parm index */
+            SAVETORSIONt *stPTorsion = PVAI(uUnit->vaTorsions, SAVETORSIONt, i);
+            int pidx = stPTorsion->iParmIndex - 1;  /* 0-based parm index */
 
             if (harm_map[pidx]) {
-                harm_atoms[nh][0] = t->iAtom1;
-                harm_atoms[nh][1] = t->iAtom2;
-                harm_atoms[nh][2] = t->iAtom3;
-                harm_atoms[nh][3] = t->iAtom4;
+                harm_atoms[nh][0] = stPTorsion->iAtom1;
+                harm_atoms[nh][1] = stPTorsion->iAtom2;
+                harm_atoms[nh][2] = stPTorsion->iAtom3;
+                harm_atoms[nh][3] = stPTorsion->iAtom4;
                 harm_parm[nh]      = harm_map[pidx];
                 harm_restraint[nh] = 0;
                 nh++;
                 continue;
             }
 
-            ATOM aA = PVAI(uUnit->vaAtoms, SAVEATOMt, t->iAtom1 - 1)->aAtom;
-            ATOM aB = PVAI(uUnit->vaAtoms, SAVEATOMt, t->iAtom2 - 1)->aAtom;
-            ATOM aC = PVAI(uUnit->vaAtoms, SAVEATOMt, t->iAtom3 - 1)->aAtom;
-            ATOM aD = PVAI(uUnit->vaAtoms, SAVEATOMt, t->iAtom4 - 1)->aAtom;
+            ATOM aA = PVAI(uUnit->vaAtoms, SAVEATOMt, stPTorsion->iAtom1 - 1)->aAtom;
+            ATOM aB = PVAI(uUnit->vaAtoms, SAVEATOMt, stPTorsion->iAtom2 - 1)->aAtom;
+            ATOM aC = PVAI(uUnit->vaAtoms, SAVEATOMt, stPTorsion->iAtom3 - 1)->aAtom;
+            ATOM aD = PVAI(uUnit->vaAtoms, SAVEATOMt, stPTorsion->iAtom4 - 1)->aAtom;
             has_h[i] = iAtomElement(aA) == HYDROGEN ||
                        iAtomElement(aB) == HYDROGEN ||
                        iAtomElement(aC) == HYDROGEN ||
                        iAtomElement(aD) == HYDROGEN;
             if (!has_h[i]) continue;
 
-            bool bSameQuad = (t->iAtom1 == iPrevAtom1 && t->iAtom2 == iPrevAtom2 &&
-                              t->iAtom3 == iPrevAtom3 && t->iAtom4 == iPrevAtom4);
+            bool bSameQuad = (stPTorsion->iAtom1 == iPrevAtom1 && stPTorsion->iAtom2 == iPrevAtom2 &&
+                              stPTorsion->iAtom3 == iPrevAtom3 && stPTorsion->iAtom4 == iPrevAtom4);
             if (bSameQuad) {
                 if (iTerm == 0) dihe_term[nd - 1] = 1;  /* backpatch solo -> first-of-multi */
                 iTerm++;
             } else {
                 iTerm = 0;
             }
-            iPrevAtom1 = t->iAtom1; iPrevAtom2 = t->iAtom2;
-            iPrevAtom3 = t->iAtom3; iPrevAtom4 = t->iAtom4;
+            iPrevAtom1 = stPTorsion->iAtom1; iPrevAtom2 = stPTorsion->iAtom2;
+            iPrevAtom3 = stPTorsion->iAtom3; iPrevAtom4 = stPTorsion->iAtom4;
 
-            dihe_atoms[nd][0]  = t->iAtom1;
-            dihe_atoms[nd][1]  = t->iAtom2;
-            dihe_atoms[nd][2]  = t->iAtom3;
-            dihe_atoms[nd][3]  = t->iAtom4;
+            dihe_atoms[nd][0]  = stPTorsion->iAtom1;
+            dihe_atoms[nd][1]  = stPTorsion->iAtom2;
+            dihe_atoms[nd][2]  = stPTorsion->iAtom3;
+            dihe_atoms[nd][3]  = stPTorsion->iAtom4;
             dihe_parm[nd]      = dihe_map[pidx];
-            dihe_proper[nd]    = t->bProper ? 1 : 0;
+            dihe_flags[nd]     = (stPTorsion->bProper?DIHE_FLAG_PROPER:0)
+                               | (stPTorsion->bCalc14?DIHE_FLAG_CALC14:0);
             dihe_term[nd]      = iTerm;
             nd++;
             dihe_nh++;
@@ -418,27 +421,27 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
         iTerm = 0;
         iPrevAtom1 = iPrevAtom2 = iPrevAtom3 = iPrevAtom4 = -1;
         for (int i = 0; i < n_tors; i++) {
-            SAVETORSIONt *t = PVAI(uUnit->vaTorsions, SAVETORSIONt, i);
-            int pidx = t->iParmIndex - 1;  /* 0-based parm index */
+            SAVETORSIONt *stPTorsion = PVAI(uUnit->vaTorsions, SAVETORSIONt, i);
+            int pidx = stPTorsion->iParmIndex - 1;  /* 0-based parm index */
             if (harm_map[pidx] || has_h[i]) continue;
 
-            bool bSameQuad = (t->iAtom1 == iPrevAtom1 && t->iAtom2 == iPrevAtom2 &&
-                              t->iAtom3 == iPrevAtom3 && t->iAtom4 == iPrevAtom4);
+            bool bSameQuad = (stPTorsion->iAtom1 == iPrevAtom1 && stPTorsion->iAtom2 == iPrevAtom2 &&
+                              stPTorsion->iAtom3 == iPrevAtom3 && stPTorsion->iAtom4 == iPrevAtom4);
             if (bSameQuad) {
                 if (iTerm == 0) dihe_term[nd - 1] = 1;  /* backpatch solo -> first-of-multi */
                 iTerm++;
             } else {
                 iTerm = 0;
             }
-            iPrevAtom1 = t->iAtom1; iPrevAtom2 = t->iAtom2;
-            iPrevAtom3 = t->iAtom3; iPrevAtom4 = t->iAtom4;
+            iPrevAtom1 = stPTorsion->iAtom1; iPrevAtom2 = stPTorsion->iAtom2;
+            iPrevAtom3 = stPTorsion->iAtom3; iPrevAtom4 = stPTorsion->iAtom4;
 
-            dihe_atoms[nd][0]  = t->iAtom1;
-            dihe_atoms[nd][1]  = t->iAtom2;
-            dihe_atoms[nd][2]  = t->iAtom3;
-            dihe_atoms[nd][3]  = t->iAtom4;
+            dihe_atoms[nd][0]  = stPTorsion->iAtom1;
+            dihe_atoms[nd][1]  = stPTorsion->iAtom2;
+            dihe_atoms[nd][2]  = stPTorsion->iAtom3;
+            dihe_atoms[nd][3]  = stPTorsion->iAtom4;
             dihe_parm[nd]      = dihe_map[pidx];
-            dihe_proper[nd]    = t->bProper ? 1 : 0;
+            dihe_flags[nd]     = (stPTorsion->bProper?DIHE_FLAG_PROPER:0)|(stPTorsion->bCalc14?DIHE_FLAG_CALC14:0);
             dihe_term[nd]      = iTerm;
             nd++;
             dihe_nnh++;
@@ -461,10 +464,10 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
                 } else {
                     dihe_atoms[nd][0]  = sr->iAtom1;
                     dihe_atoms[nd][1]  = sr->iAtom2;
-                    dihe_atoms[nd][2]  = sr->iAtom3;
+                    dihe_atoms[nd][2]  = sr->iAtom3 * -1;
                     dihe_atoms[nd][3]  = sr->iAtom4;
                     dihe_parm[nd]      = dihe_map[pidx];
-                    dihe_proper[nd]    = 1;
+                    dihe_flags[nd]     = DIHE_FLAG_PROPER|DIHE_FLAG_RESTRAINT;
                     dihe_term[nd]      = 0;
                     n_dihe_restraints++;
                     nd++;
@@ -507,10 +510,10 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
     /* Shared dimensions */
     NC_DIM(ncid, "atom", "NATOMS", n_atoms, &dimid_atoms);
     NC_DIM(ncid, "residue", "NRES", n_residues, &dimid_res);
-    NC_CHECK(nc_def_dim(ncid, "label_length", LABLEN, &dimid_name4));
-    NC_CHECK(nc_def_dim(ncid, "chainid_length", chainid_len, &dimid_chainid_len));
-    NC_CHECK(nc_def_dim(ncid, "icode_length", icode_len, &dimid_icode_len));
-    NC_CHECK(nc_def_dim(ncid, "restype_length", restype_len, &dimid_restype_len));
+    NC_CHECK(nc_def_dim(ncid, "label_strlen", LABLEN, &dimid_name4));
+    NC_CHECK(nc_def_dim(ncid, "chainid_strlen", chainid_len, &dimid_chainid_len));
+    NC_CHECK(nc_def_dim(ncid, "icode_strlen", icode_len, &dimid_icode_len));
+    NC_CHECK(nc_def_dim(ncid, "restype_strlen", restype_len, &dimid_restype_len));
     NC_CHECK(nc_def_dim(ncid, "atom_pair", 2, &dimid_atom2));
     NC_CHECK(nc_def_dim(ncid, "atom_triple", 3, &dimid_atom3));
     NC_CHECK(nc_def_dim(ncid, "atom_quad", 4, &dimid_atom4));
@@ -519,28 +522,33 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
 
     /* parameter set metadata */
     int dimid_fname_len, dimid_title_len, dimid_nparm;
-    int vid_parm_file, vid_parm_title;
-    int dimid_hash_length, vid_parm_hash, hash_length = 0; 
-    for (int i = 0; i < iParmSets; i++) {
-      PARMSET psParm = *PVAI(uUnit->vaParmSets, PARMSET, i);
-      int len = strlen(psParm->cksum);
-      if (len>hash_length) hash_length = len;
-    }
-    NC_CHECK(nc_def_dim(ncid, "parmset_title_length", title_length, &dimid_title_len));
-    NC_CHECK(nc_def_dim(ncid, "parmset_fname_length", fname_length, &dimid_fname_len));
-    NC_CHECK(nc_def_dim(ncid, "parmset_hash_length", hash_length, &dimid_hash_length));
-    NC_CHECK(nc_def_dim(ncid, "parameter_set", iParmSets, &dimid_nparm));
-    {
+    int vid_source_file_name, vid_source_file_title;
+    int dimid_hash_length, vid_source_file_hash, hash_length = 0;
+    if (GDefaults.bTrackFiles) {
+      // TODO maybe: add source_file_content + source_file_content_start if outside of $AMBERHOME.
+      // _content is merged flattened newline joined 1D char array, _start is the starting offset
+      // and source_file_type if we include non-parm files
+      for (int i = 0; i < iParmSets; i++) {
+        PARMSET psParm = *PVAI(uUnit->vaParmSets, PARMSET, i);
+        int len = strlen(psParm->cksum);
+        if (len>hash_length) hash_length = len;
+      }
+      NC_CHECK(nc_def_dim(ncid, "parmset_title_strlen", title_length, &dimid_title_len));
+      NC_CHECK(nc_def_dim(ncid, "parmset_fname_strlen", fname_length, &dimid_fname_len));
+      NC_CHECK(nc_def_dim(ncid, "parmset_hash_strlen", hash_length, &dimid_hash_length));
+      NC_CHECK(nc_def_dim(ncid, "parameter_set", iParmSets, &dimid_nparm));
+      {
         int dims2[2] = {dimid_nparm, dimid_fname_len};
-        NC_CHECK(NC_DEFVAR(ncid, &vid_parm_file, "parm_file", NC_CHAR, 2, dims2,
+        NC_CHECK(NC_DEFVAR(ncid, &vid_source_file_name, "source_file_name", NC_CHAR, 2, dims2,
                             NULL, NULL, NULL, NULL));
         dims2[1] = dimid_title_len;
-        NC_CHECK(NC_DEFVAR(ncid, &vid_parm_title, "parm_title", NC_CHAR, 2, dims2,
+        NC_CHECK(NC_DEFVAR(ncid, &vid_source_file_title, "source_file_title", NC_CHAR, 2, dims2,
                             NULL, NULL, NULL, NULL));
         dims2[1] = dimid_hash_length;
-        NC_CHECK(NC_DEFVAR(ncid, &vid_parm_hash, "parm_hash", NC_CHAR, 2, dims2,
+        NC_CHECK(NC_DEFVAR(ncid, &vid_source_file_hash, "source_file_hash", NC_CHAR, 2, dims2,
                             NULL, NULL,
-                            "POSIX cksum(1) result for parm_file, formatted as \"<checksum>-<size>\"", NULL));
+                            "POSIX cksum(1) result for source_file_name, formatted as \"<checksum>-<size>\"", NULL));
+      }
     }
 
     /* cell dimensions */
@@ -609,7 +617,7 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
         NC_DIM(ncid, "nonbond_exclusion", "NNB", n, &dimid_excl);
         NC_CHECK(NC_DEFVAR(ncid, &vid_nbex_list, "nonbond_excluded_atom", NC_INT, 1, &dimid_excl,
                             "EXCLUDED_ATOMS_LIST", NULL, "excluded atom list",
-                            "encoding", "cumulative_sum_offset by n_atom_nonbond_exclusions",
+                            "encoding", "cumulative_sum_offset by atom_nonbond_exclusion",
                             "index_dimension", "atom",
                             NULL));
     }
@@ -624,7 +632,7 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
         NC_CHECK(nc_def_dim(ncid, "nonbond_atom_type", ntypes, &dimid_nb));
         int dims2[2] = {dimid_nb, dimid_nb};
         NC_CHECK(NC_DEFVAR(ncid, &vid_nbidx, "nonbond_pair_index", NC_INT, 2, dims2,
-                            "ATOM_TYPE_INDEX", NULL, "nonbond parm index",
+                            "NONBONDED_PARM_INDEX", NULL, "nonbond parm index",
                             "comment", "sign encodes table: positive = LJ echelon index, negative = hbond index",
                             "reference_equation", "nonbond_lower_triangle_echelon_indexing",
                             "index_dimension", "nonbond_pair_types,-n_hbond_type",
@@ -801,14 +809,14 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
     {
         int dimid_bond;
         NC_CHECK(nc_def_dim(ncid, "bond", n_bond_total, &dimid_bond));
-        NC_CHECK(NC_DEFVAR(ncid, &vid_bonds_inc_h, "bonds_inc_hydrogen", NC_INT, 0, NULL,
+        NC_CHECK(NC_DEFVAR(ncid, &vid_bonds_inc_h, "bond_inc_hydrogen", NC_INT, 0, NULL,
                             "NBONH", NULL, "count of leading bond_atom entries containing hydrogen",
                             "index_dimension", "bond",
                             NULL));
-        NC_CHECK(NC_DEFVAR(ncid, &vid_bonds_excl_h, "bonds_without_hydrogen", NC_INT, 0, NULL,
+        NC_CHECK(NC_DEFVAR(ncid, &vid_bonds_excl_h, "bond_excl_hydrogen", NC_INT, 0, NULL,
                             "MBONA", NULL, "count of trailing bond_atom entries without hydrogen",
                             "index_dimension", "bond",
-                            "comment", "bonds_inc_hydrogen + n_bonds_without_hydrogen + n_bond_restraints == n_bond",
+                            "comment", "bond_inc_hydrogen + bond_excl_hydrogen + n_bond_restraints == n_bond",
                             NULL));
         NC_CHECK(NC_DEFVAR(ncid, &vid_bond_restraints, "bond_restraint", NC_INT, 0, NULL,
                             NULL, NULL, "count of bond restraints",
@@ -835,18 +843,18 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
     {
         int dimid_angle;
         NC_CHECK(nc_def_dim(ncid, "angle", n_angle_total, &dimid_angle));
-        NC_CHECK(NC_DEFVAR(ncid, &vid_angles_inc_h, "angles_inc_hydrogen", NC_INT, 0, NULL,
+        NC_CHECK(NC_DEFVAR(ncid, &vid_angles_inc_h, "angle_inc_hydrogen", NC_INT, 0, NULL,
                             "NTHETH", NULL, "count of leading angles containing hydrogen",
                             "index_dimension", "angle",
                             NULL));
-        NC_CHECK(NC_DEFVAR(ncid, &vid_angles_excl_h, "angles_without_hydrogen", NC_INT, 0, NULL,
+        NC_CHECK(NC_DEFVAR(ncid, &vid_angles_excl_h, "angle_excl_hydrogen", NC_INT, 0, NULL,
                             "NTHETA", NULL, "count of angles without hydrogen",
                             "index_dimension", "angle",
                             NULL));
         NC_CHECK(NC_DEFVAR(ncid, &vid_angle_restraints, "angle_restraint", NC_INT, 0, NULL,
                             NULL, NULL, "count of angle restraints",
                             "index_dimension", "angle",
-                            "comment", "angles_inc_hydrogen + n_angles_without_hydrogen + n_angle_restraints == n_angle",
+                            "comment", "#angle_inc_hydrogen + #angle_excl_hydrogen + #angle_restraint == #angle",
                             NULL));
         int dims2[2] = {dimid_angle, dimid_atom3};
         NC_CHECK(NC_DEFVAR(ncid, &vid_angle_atom, "angle_atom", NC_INT, 2, dims2,
@@ -861,22 +869,22 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
     }
 
     /* unified periodic dihedral interactions */
-    int vid_dihe_atom, vid_dihe_parm, vid_dihe_proper, vid_dihe_term;
+    int vid_dihe_atom, vid_dihe_parm, vid_dihe_flags, vid_dihe_term;
     int vid_dihe_restraints, vid_dihe_inc_h, vid_dihe_excl_h;
     {
         int dimid_dihe;
         NC_CHECK(nc_def_dim(ncid, "dihedral", n_dihe_total, &dimid_dihe));
-        NC_CHECK(NC_DEFVAR(ncid, &vid_dihe_inc_h, "dihedrals_inc_hydrogen", NC_INT, 0, NULL,
+        NC_CHECK(NC_DEFVAR(ncid, &vid_dihe_inc_h, "dihedral_inc_hydrogen", NC_INT, 0, NULL,
                             "NPHIH", NULL, "count of leading dihedrals containing hydrogen",
                             "index_dimension", "dihedral",
                             NULL));
-        NC_CHECK(NC_DEFVAR(ncid, &vid_dihe_excl_h, "dihedrals_without_hydrogen", NC_INT, 0, NULL,
-                            "NPHIA", NULL, "count of dihedrals without hydrogen",
+        NC_CHECK(NC_DEFVAR(ncid, &vid_dihe_excl_h, "dihedral_excl_hydrogen", NC_INT, 0, NULL,
+                            "NPHIA", NULL, "count of dihedral without hydrogen",
                             "index_dimension", "dihedral",
-                            "comment", "#dihedrals_inc_hydrogen + #dihedrals_without_hydrogen == #dihedral",
+                            "comment", "dihedral_inc_hydrogen + dihedral_excl_hydrogen == dihedral",
                             NULL));
         NC_CHECK(NC_DEFVAR(ncid, &vid_dihe_restraints, "dihedral_restraint", NC_INT, 0, NULL,
-                            NULL, NULL, "count of trailing dihedral restraints in dihedrals_without_hydrogen",
+                            NULL, NULL, "count of trailing dihedral restraints in dihedral_excl_hydrogen",
                             "index_dimension", "dihedral",
                             NULL));
         int dims2[2] = {dimid_dihe, dimid_atom4};
@@ -889,9 +897,10 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
                             "index_dimension", "dihedral_type",
                             "index_variables", "dihedral_force_constant dihedral_periodicity dihedral_phase",
                             NULL));
-        NC_CHECK(NC_DEFVAR(ncid, &vid_dihe_proper, "dihedral_proper", NC_BYTE, 1, &dimid_dihe,
-                            NULL, NULL, "proper-torsion flag",
-                            "comment", "0 = improper, 1 = proper",
+        NC_CHECK(NC_DEFVAR(ncid, &vid_dihe_flags, "dihedral_flags", NC_BYTE, 1, &dimid_dihe,
+                            NULL, NULL, "dihedral attribute flags",
+                            "flag_masks","1, 2, 4, 8, 16",
+                            "flag_meanings","improper calculate_14 restraint chiral center-atom1",
                             NULL));
         NC_CHECK(NC_DEFVAR(ncid, &vid_dihe_term, "dihedral_term", NC_INT, 1, &dimid_dihe,
                             NULL, NULL, "multi-term Fourier series ordinal (0=solo, else 1,2,3,... within a set)",
@@ -1080,7 +1089,7 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
         NC_CHECK(nc_def_dim(ncid, "cmap_phi_psi", CMAP_KINDS, &dimid_kinds));
         NC_CHECK(nc_def_dim(ncid, "cmap_type", CMAP_TYPES, &dimid_types));
         NC_CHECK(nc_def_dim(ncid, "cmap_parameter", cmap_energy_size, &dimid_values));
-        NC_CHECK(nc_def_dim(ncid, "cmap_title_length", cmap_title_len, &dimid_cmap_title_len));
+        NC_CHECK(nc_def_dim(ncid, "cmap_title_strlen", cmap_title_len, &dimid_cmap_title_len));
         int dims2[2] = {dimid_types, dimid_cmap_title_len};
         NC_CHECK(NC_DEFVAR(ncid, &vid_cmap_title, "cmap_title", NC_CHAR, 2, dims2,
                             NULL, NULL, "descriptive title per CMAP type", NULL));
@@ -1121,14 +1130,14 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
     NC_CHECK(nc_put_var_int  (ncid, vid_dihe_restraints, &n_dihe_restraints));
     NC_CHECK(nc_put_var_int  (ncid, vid_dihe_atom, (int*)dihe_atoms));
     NC_CHECK(nc_put_var_int  (ncid, vid_dihe_parm, dihe_parm));
-    NC_CHECK(nc_put_var_schar(ncid, vid_dihe_proper, (signed char*)dihe_proper));
+    NC_CHECK(nc_put_var_uchar(ncid, vid_dihe_flags, dihe_flags));
     NC_CHECK(nc_put_var_int  (ncid, vid_dihe_term, dihe_term));
     NC_CHECK(nc_put_var_double(ncid, vid_dihe_force, dihe_force));
     NC_CHECK(nc_put_var_int   (ncid, vid_dihe_period, dihe_period));
     NC_CHECK(nc_put_var_double(ncid, vid_dihe_phase, dihe_phase));
     NC_CHECK(nc_put_var_double(ncid, vid_dihe_scee, dihe_scee));
     NC_CHECK(nc_put_var_double(ncid, vid_dihe_scnb, dihe_scnb));
-    FREE(dihe_atoms); FREE(dihe_parm); FREE(dihe_proper); FREE(dihe_term);
+    FREE(dihe_atoms); FREE(dihe_parm); FREE(dihe_flags); FREE(dihe_term);
     FREE(dihe_force); FREE(dihe_period); FREE(dihe_phase); FREE(dihe_scee);
     FREE(dihe_scnb);
 
@@ -1146,7 +1155,7 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
     /* ── sequential temporary buffers for all remaining data ── */
 
     /* parameter set names */
-    {
+    if (GDefaults.bTrackFiles) {
         PARMSET psParm;
         char *buf = MALLOC(iParmSets * fname_length);
         memset(buf, ' ', iParmSets * fname_length);
@@ -1154,7 +1163,7 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
             psParm = *PVAI(uUnit->vaParmSets, PARMSET, i);
             memcpy(buf + i*fname_length, psParm->sFname, strlen(psParm->sFname));
         }
-        NC_CHECK(nc_put_var_text(ncid, vid_parm_file, buf));
+        NC_CHECK(nc_put_var_text(ncid, vid_source_file_name, buf));
         FREE(buf);
         buf = MALLOC(iParmSets * title_length);
         memset(buf, ' ', iParmSets * title_length);
@@ -1162,7 +1171,7 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
             psParm = *PVAI(uUnit->vaParmSets, PARMSET, i);
             memcpy(buf + i*title_length, psParm->sTitle, strlen(psParm->sTitle));
         }
-        NC_CHECK(nc_put_var_text(ncid, vid_parm_title, buf));
+        NC_CHECK(nc_put_var_text(ncid, vid_source_file_title, buf));
         FREE(buf);
         buf = MALLOC(iParmSets * hash_length);
         memset(buf, ' ', iParmSets * hash_length);
@@ -1170,7 +1179,7 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
             psParm = *PVAI(uUnit->vaParmSets, PARMSET, i);
             memcpy(buf + i*hash_length, psParm->cksum, strlen(psParm->cksum));
         }
-        NC_CHECK(nc_put_var_text(ncid, vid_parm_hash, buf));
+        NC_CHECK(nc_put_var_text(ncid, vid_source_file_hash, buf));
         FREE(buf);
     }
 
@@ -1242,7 +1251,7 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
         FREE(mass); FREE(radii); FREE(screen);
     }
 
-    /* atom type index */
+    /* atom non-bond type index */
     {
         int *buf = MALLOC(n_atoms * sizeof(int));
         for (int i = 0; i < n_atoms; i++) {
@@ -1299,8 +1308,9 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
         int nr = iUnitRestraintTypeCount(uUnit, RESTRAINTBOND);
         int n  = nb + nr;
         double *kb = MALLOC(n*sizeof(double)), *r0 = MALLOC(n*sizeof(double));
+        double dKb, dR0, dKpull, dRpull0, dKpress, dRpress0;
         for (int i = 0; i < nb; i++) {
-            ParmSetBond(uUnit->psParameters, i, s1, s2, &dKb, &dR0,
+            ParmSetBond(uUnit->psParameters, i, NULL, NULL, &dKb, &dR0,
                         &dKpull, &dRpull0, &dKpress, &dRpress0, sDesc);
             kb[i] = dKb; r0[i] = dR0;
         }
@@ -1314,7 +1324,7 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
             double *kpull  = kb, *rpull0  = r0;
             double *kpress = MALLOC(n*sizeof(double)), *rpress0 = MALLOC(n*sizeof(double));
             for (int i = 0; i < nb; i++) {
-                ParmSetBond(uUnit->psParameters, i, s1, s2, &dKb, &dR0,
+                ParmSetBond(uUnit->psParameters, i, NULL, NULL, &dKb, &dR0,
                             &dKpull, &dRpull0, &dKpress, &dRpress0, sDesc);
                 kpull[i] = dKpull; rpull0[i] = dRpull0;
                 kpress[i] = dKpress; rpress0[i] = dRpress0;
@@ -1338,6 +1348,7 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
         int nr = iUnitRestraintTypeCount(uUnit, RESTRAINTANGLE);
         int n  = na + nr;
         double *kt = MALLOC(n*sizeof(double)), *t0 = MALLOC(n*sizeof(double));
+        double dKt, dT0;
         for (int i = 0; i < na; i++) {
             ParmSetAngle(uUnit->psParameters, i, NULL,NULL,NULL, &dKt, &dT0,
                          NULL, NULL, NULL);
@@ -1475,8 +1486,9 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
         int n = iParmSetTotalHBondParms(uUnit->psParameters);
         if (n > 0) {
             double *A = MALLOC(n*sizeof(double)), *B = MALLOC(n*sizeof(double));
+            double dC, dD;
             for (int i = 0; i < n; i++) {
-                ParmSetHBond(uUnit->psParameters, i, s1, s2, &dC, &dD, sDesc);
+                ParmSetHBond(uUnit->psParameters, i, NULL, NULL, &dC, &dD, sDesc);
                 A[i] = dC; B[i] = dD;
             }
             NC_CHECK(nc_put_var_double(ncid, vid_hba, A));
@@ -1492,7 +1504,7 @@ UnitIOSaveAmberParmNetcdf(const char *fname, UNITt *uUnit,
         int n_extra_points = 0;
         for (int i = 0; i < n_atoms; i++) {
             const char *s = sAtomType(PVAI(uUnit->vaAtoms, SAVEATOMt, i)->aAtom);
-            if (!strcmp(s,"EP")) n_extra_points ++;
+            if (!strncmp(s,"EP",2)) n_extra_points ++;
             size_t l = strlen(s);
             if (l > LABLEN) s += l - LABLEN;
             memcpy(buf + i*LABLEN, s, l < LABLEN ? l : LABLEN);

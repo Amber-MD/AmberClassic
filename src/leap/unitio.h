@@ -73,22 +73,26 @@ extern void MarkSideChainAtoms(RESIDUE rRes);
 
 typedef struct {
     CONTAINERNAMEt sName;
-    CONTAINERNAMEt sPertName;
     ATOMTYPEt sType;
-    ATOMTYPEt sPertType;
     int iTypeIndex;
-    int iPertTypeIndex;
     int iElement;
-    int iPertElement;
     double dCharge;
-    double dPertCharge;
     int iResidueIndex;
     VECTOR vPos;
-    VECTOR vVelocity;
     int iSequence;
     FLAGS fFlags;
     ATOM aAtom;
     double dOccupancy, dBFactor;
+#ifdef ENABLE_PERT
+    CONTAINERNAMEt sPertName;
+    ATOMTYPEt sPertType;
+    int iPertTypeIndex;
+    int iPertElement;
+    double dPertCharge;
+#endif
+#ifdef ENABLE_VELOCITY
+    VECTOR vVelocity;
+#endif
 } SAVEATOMt;
 
 typedef struct {
@@ -124,7 +128,9 @@ typedef struct {
     int iAtom1;
     int iAtom2;
     int iParmIndex;
+#ifdef ENABLE_PERT
     int iPertParmIndex;
+#endif
     FLAGS fFlags;
 } SAVEBONDt;
 
@@ -133,7 +139,9 @@ typedef struct {
     int iAtom2;
     int iAtom3;
     int iParmIndex;
+#ifdef ENABLE_PERT
     int iPertParmIndex;
+#endif
     FLAGS fFlags;
 } SAVEANGLEt;
 
@@ -146,8 +154,10 @@ typedef struct {
     bool bProper;
     int iTerm;
     bool bCalc14; // obsolete?
+#ifdef ENABLE_PERT
     int iPertParmIndex;
     bool bPertCalc14;
+#endif
     FLAGS fFlags;
 } SAVETORSIONt;
 

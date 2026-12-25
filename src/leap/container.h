@@ -42,6 +42,7 @@
 # include       "displayer.h"
 # include       "matrix.h"
 # include       "stringExtra.h"
+# include       "list.h"
 
 /*
  *-----------------------------------------------------------------------
@@ -69,15 +70,17 @@ typedef char    CONTAINERNAMEt[CONTAINERNAMELEN];
 typedef struct  CONTAINERSTRUCT {
         OBJEKTt                 oHeader;
         struct CONTAINERSTRUCT  *cCopy;
-        CONTAINERNAMEt          sName;
         struct CONTAINERSTRUCT  *cContainedBy;
-        int                     iNextChildsSequence;
-        DISPLAYER               dDisp;
-        int                     iTempInt;
-        int                     iSequence;
         struct CONTAINERSTRUCT  *cLoopNext;     /* Used for LOOPing over DIRECTCONTENTSBYSEQNUM */
-        OBJEKT                  lContents;   // Should be  struct LISTSTRUCT *lContents;
-        struct NodeStruct       *nPListNode;  // tracks member node in lContents
+        struct NodeStruct       *nPListNode;  // points to member node in parent's lContents
+        LIST                    lContents;
+#ifdef ENABLE_GUI
+        DISPLAYER               dDisp;
+#endif
+        CONTAINERNAMEt          sName;
+        int                     iTempInt;
+        uint32_t                iNextChildsSequence;
+        uint32_t                iSequence;
 } CONTAINERt;
 
 typedef CONTAINERt      *CONTAINER;
@@ -121,10 +124,11 @@ static inline OBJEKT objekt_from_container(CONTAINER c) { return c ? &(c->oHeade
         of this class that it will eventually make it into these routines.
 */
 
-#ifdef NOGUI
-#define CDU(c) ((void)0)
-#else
+#ifdef ENABLE_GUI
 #define CDU(c)  ContainerDisplayerUpdate(CONTAINER_from(c))
+#else
+#define ContainerDisplayerUpdate(c)
+#define CDU(c) ((void)0)
 #endif
 
 #define sContainerName( c )     ( CONTAINER_from(c)->sName )
@@ -213,9 +217,11 @@ extern OBJEKT           oContainerGetAttribute( CONTAINER cCont,
                                 STRINGref sAttribute );
 extern void             ContainerTotalCharge( CONTAINER cCont, 
                                 double *dPCharge, double *dPPertCharge );
+#ifdef ENABLE_GUI
 extern void             ContainerDisplayerUpdate( CONTAINER cCont );
 extern void             ContainerTreeMakeInsensitive( CONTAINER cCont );
 extern void             ContainerTreeMakeSensitive( CONTAINER cCont );
+#endif
 extern void             ContainerResetAllCopyPointers( CONTAINER cTop );
 extern bool             bContainerSpaceConflict( CONTAINER cCont1, 
                                 CONTAINER cCont2 );

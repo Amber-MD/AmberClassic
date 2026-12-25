@@ -79,44 +79,55 @@
 
 #define BONDTEMPORARY   0x00000010
 
-
+// size 416 -> 392 with reordering
 typedef char            BONDt;
 typedef char            ATOMTYPEt[ATOMTYPELEN];
 typedef char            atomNameStr[ATOMNAMELEN];
 
+// Container namelen is 32. We can reduce to 4 letter atom name, 5 bytes,
+// giving us 27 bytes into which we can hoist data elements in order to
+// optimize ATOMSTRUCT truncation in large-structure mode, along
+// with ditching PERT, VELOCITY, GUI
 typedef struct  ATOMSTRUCT {
         CONTAINERt              cHeader;
-        int                     iUniqueId;
-        int                     iAtomicNumber;
-        int                     iAtomSerial;
-        double                  dBFactor, dOccupancy;
-        int                     iPertAtomicNumber;
-        CONTAINERNAMEt          sPertName;
-        ATOMTYPEt               sType;
-        ATOMTYPEt               sPertType;
-        double                  dCharge;
-        double                  dPertCharge;
-        double                  dPolar;
-        double                  dPertPolar;
-        double                  dScreenF;
-        int                     iIndex;
-        VECTOR                  vPosition;
-        VECTOR                  vVelocity;
-        FLAGS                   fFlags;         /* Atom flags */
-        int                     iCoordination;
-        struct ATOMSTRUCT       *aaBonds[MAXBONDS];
-        FLAGS                   faBondFlags[MAXBONDS];
-        double                  dTemp;
         GENP                    PTemp;
+        double                  dTemp;
+        double                  dCharge;
+        double                  dPolar;
+        double                  dScreenF;
+        VECTOR                  vPosition;
+        struct ATOMSTRUCT       *aaBonds[MAXBONDS];
+        uint8_t                 faBondFlags[MAXBONDS];
+        float                   dBFactor, dOccupancy;
+        uint32_t                iUniqueId;     // used as pro-chiral tag, geom loop de-dup,
+        uint32_t                iAtomSerial;   // From PDB file
+        uint32_t                iIndex;        // Expected output index within residue (used in atomMask)
+        FLAGS                   fFlags;        // Atom flags, uint32_t
+        int8_t                  iAtomicNumber;
+        uint8_t                 iCoordination; // num bonds
+        ATOMTYPEt               sType;         // char 5
 
         /* Spanning tree stuff */
         /* Used for LOOPing over SPANNINGTREE */
         struct ATOMSTRUCT       *aNextSpan;
         struct ATOMSTRUCT       *aBackSpan;
-        int                     iSeenId;
-        int                     iBackCount;
+        uint32_t                iSeenId;
+        uint16_t                iBackCount;
+
+#ifdef ENABLE_PERT
+        int8_t                  iPertAtomicNumber;
+        CONTAINERNAMEt          sPertName;
+        ATOMTYPEt               sPertType;
+        double                  dPertPolar;
+        double                  dPertCharge;
+#endif
+#ifdef ENABLE_VELOCITY
+        VECTOR                  vVelocity;
+#endif
+#ifdef ENABLE_GUI
                 /* Graphics stuff */
         GENP                    PGraphicsData;
+#endif
 } ATOMt;
 
 typedef ATOMt   *ATOM;

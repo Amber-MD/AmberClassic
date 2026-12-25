@@ -174,7 +174,7 @@ size_t      mylength;
  *	Author:	Christian Schafmeister (1991)
  *
  *      Perform a string copy, but if the source string is longer
- *      than iMax then only copy iMax-2 characters, and place a '\0' 
+ *      than iMax then only copy iMax-1 characters, and place a '\0' 
  *      at the iMax-1'th position in sDest.
  */
 void

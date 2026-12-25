@@ -46,6 +46,7 @@
 #include        "amber.h"
 #include        "mathop.h"
 #include        "avl.h"
+//#include        "parser.h" // GplAllParameters
 
 
 typedef struct  {
@@ -1086,111 +1087,49 @@ ParmSetSave( PARMSET psLib, DATABASE db )
      *  atoms
      */
     if ( iVarArrayElementCount( psLib->vaAtoms ) ) {
+        int iSize = iVarArrayElementSize(psLib->vaAtoms);
         DBPutTable( db, "parm.atoms", iVarArrayElementCount(psLib->vaAtoms),
-                5, "element", &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iElement),
-                    iVarArrayElementSize(psLib->vaAtoms),
-                6, "hybrid", &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iHybridization),
-                    iVarArrayElementSize(psLib->vaAtoms),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                2, "mass", &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dMass),
-                    iVarArrayElementSize(psLib->vaAtoms),
-                8, "polar",
-                    &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dPolar),
-                    iVarArrayElementSize(psLib->vaAtoms),
-                3, "e",
-                   &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dEpsilon),
-                   iVarArrayElementSize(psLib->vaAtoms),
-                4, "r",
-                    &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dR),
-                    iVarArrayElementSize(psLib->vaAtoms),
-                1, "type",
-                    PVAI(psLib->vaAtoms,ATOMPARMt,0)->sType,
-                    iVarArrayElementSize(psLib->vaAtoms),
-                7, "desc",
-                    PVAI(psLib->vaAtoms,ATOMPARMt,0)->sDesc,
-                    iVarArrayElementSize(psLib->vaAtoms),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0 );
+                (DB_ITEMt[]){
+                DB_ARG_NAME("type", PVAI(psLib->vaAtoms,ATOMPARMt,0)->sType, iSize),
+                DB_ARG_NAME("mass", &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dMass), iSize),
+                DB_ARG_NAME("e", &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dEpsilon), iSize),
+                DB_ARG_NAME("r", &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dR), iSize),
+                DB_ARG_NAME("element", &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iElement), iSize),
+                DB_ARG_NAME("hybrid", &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iHybridization), iSize),
+                DB_ARG_NAME("desc", PVAI(psLib->vaAtoms,ATOMPARMt,0)->sDesc, iSize),
+                DB_ARG_NAME("polar", &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dPolar), iSize),
+                DB_END()});
     }
 
     /*
      *  bonds
      */
     if ( iVarArrayElementCount( psLib->vaBonds ) ) {
+        int iSize = iVarArrayElementSize(psLib->vaBonds);
         DBPutTable( db, "parm.bonds", iVarArrayElementCount(psLib->vaBonds),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                3, "kb",
-                    &(PVAI(psLib->vaBonds,BONDPARMt,0)->dKb),
-                    iVarArrayElementSize(psLib->vaBonds),
-                4, "r0",
-                    &(PVAI(psLib->vaBonds,BONDPARMt,0)->dR0),
-                    iVarArrayElementSize(psLib->vaBonds),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                1, "type1",
-                    PVAI(psLib->vaBonds,BONDPARMt,0)->sType1,
-                    iVarArrayElementSize(psLib->vaBonds),
-                2, "type2",
-                    PVAI(psLib->vaBonds,BONDPARMt,0)->sType2,
-                    iVarArrayElementSize(psLib->vaBonds),
-                5, "desc",
-                    PVAI(psLib->vaBonds,BONDPARMt,0)->sDesc,
-                    iVarArrayElementSize(psLib->vaBonds),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0 );
+                (DB_ITEMt[]){
+                DB_ARG_NAME("type1", PVAI(psLib->vaBonds,BONDPARMt,0)->sType1, iSize),
+                DB_ARG_NAME("type2", PVAI(psLib->vaBonds,BONDPARMt,0)->sType2, iSize),
+                DB_ARG_NAME("kb", &(PVAI(psLib->vaBonds,BONDPARMt,0)->dKb), iSize),
+                DB_ARG_NAME("r0", &(PVAI(psLib->vaBonds,BONDPARMt,0)->dR0), iSize),
+                DB_ARG_NAME("desc", PVAI(psLib->vaBonds,BONDPARMt,0)->sDesc, iSize),
+                DB_END()});
     }
 
     /*
      *  angles
      */
     if ( iVarArrayElementCount( psLib->vaAngles ) ) {
+        int iSize = iVarArrayElementSize(psLib->vaAngles);
         DBPutTable( db, "parm.angles", iVarArrayElementCount(psLib->vaAngles),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                4, "kt",
-                    &(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dKt),
-                    iVarArrayElementSize(psLib->vaAngles),
-                5, "t0",
-                    &(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dT0),
-                    iVarArrayElementSize(psLib->vaAngles),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                1, "type1",
-                    PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType1,
-                    iVarArrayElementSize(psLib->vaAngles),
-                2, "type2",
-                    PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType2,
-                    iVarArrayElementSize(psLib->vaAngles),
-                3, "type3",
-                    PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType3,
-                    iVarArrayElementSize(psLib->vaAngles),
-                6, "desc",
-                    PVAI(psLib->vaAngles,ANGLEPARMt,0)->sDesc,
-                    iVarArrayElementSize(psLib->vaAngles),
-                0, NULL, NULL, 0 );
+                (DB_ITEMt[]){
+                DB_ARG_NAME("type1", PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType1, iSize),
+                DB_ARG_NAME("type2", PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType2, iSize),
+                DB_ARG_NAME("type3", PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType3, iSize),
+                DB_ARG_NAME("kt", &(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dKt), iSize),
+                DB_ARG_NAME("t0", &(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dT0), iSize),
+                DB_ARG_NAME("desc", PVAI(psLib->vaAngles,ANGLEPARMt,0)->sDesc, iSize),
+                DB_END()});
     }
 
     /*
@@ -1213,46 +1152,19 @@ ParmSetSave( PARMSET psLib, DATABASE db )
         for (i=0; i<iVarArrayElementCount(psLib->vaImpropers); i++, tP++)
                 tP->iType = IMPROPER;
 
-        DBPutTable( db, "parm.torsions",
-                iVarArrayElementCount(vaTorsTypes),
-                5, "type",
-                    &(PVAI(vaTorsTypes,TORSIONPARMt,0)->iType),
-                    iVarArrayElementSize(vaTorsTypes),
-                7, "n",
-                    &(PVAI(vaTorsTypes,TORSIONPARMt,0)->iN),
-                    iVarArrayElementSize(vaTorsTypes),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                6, "kp",
-                    &(PVAI(vaTorsTypes,TORSIONPARMt,0)->dKp),
-                    iVarArrayElementSize(vaTorsTypes),
-                8, "p0",
-                    &(PVAI(vaTorsTypes,TORSIONPARMt,0)->dP0),
-                    iVarArrayElementSize(vaTorsTypes),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                1, "type1",
-                    PVAI(vaTorsTypes,TORSIONPARMt,0)->sType1,
-                    iVarArrayElementSize(vaTorsTypes),
-                2, "type2",
-                    PVAI(vaTorsTypes,TORSIONPARMt,0)->sType2,
-                    iVarArrayElementSize(vaTorsTypes),
-                3, "type3",
-                    PVAI(vaTorsTypes,TORSIONPARMt,0)->sType3,
-                    iVarArrayElementSize(vaTorsTypes),
-                4, "type4",
-                    PVAI(vaTorsTypes,TORSIONPARMt,0)->sType4,
-                    iVarArrayElementSize(vaTorsTypes),
-                9, "desc",
-                    PVAI(vaTorsTypes,TORSIONPARMt,0)->sDesc,
-                    iVarArrayElementSize(vaTorsTypes)
-                );
+        int iSize = iVarArrayElementSize(vaTorsTypes);
+        DBPutTable( db, "parm.torsions", iVarArrayElementCount(vaTorsTypes),
+                (DB_ITEMt[]){
+                DB_ARG_NAME("type1", PVAI(vaTorsTypes,TORSIONPARMt,0)->sType1, iSize),
+                DB_ARG_NAME("type2", PVAI(vaTorsTypes,TORSIONPARMt,0)->sType2, iSize),
+                DB_ARG_NAME("type3", PVAI(vaTorsTypes,TORSIONPARMt,0)->sType3, iSize),
+                DB_ARG_NAME("type4", PVAI(vaTorsTypes,TORSIONPARMt,0)->sType4, iSize),
+                DB_ARG_NAME("type", &(PVAI(vaTorsTypes,TORSIONPARMt,0)->iType), iSize),
+                DB_ARG_NAME("kp", &(PVAI(vaTorsTypes,TORSIONPARMt,0)->dKp), iSize),
+                DB_ARG_NAME("n", &(PVAI(vaTorsTypes,TORSIONPARMt,0)->iN), iSize),
+                DB_ARG_NAME("p0", &(PVAI(vaTorsTypes,TORSIONPARMt,0)->dP0), iSize),
+                DB_ARG_NAME("desc", PVAI(vaTorsTypes,TORSIONPARMt,0)->sDesc, iSize),
+                DB_END()});
         DBPutValue( db, "parm.torsionOrders", ENTRYSTRING|ENTRYARRAY,
                         iVarArrayElementCount(vaTorsTypes),
                         PVAI(vaTorsTypes,TORSIONPARMt,0)->sOrder,
@@ -1264,34 +1176,15 @@ ParmSetSave( PARMSET psLib, DATABASE db )
      *  hbonds
      */
     if ( iVarArrayElementCount( psLib->vaHBonds ) ) {
-        DBPutTable( db, "parm.hbonds",
-                        iVarArrayElementCount(psLib->vaHBonds),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                3, "a",
-                    &(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dA),
-                    iVarArrayElementSize(psLib->vaHBonds),
-                4, "b",
-                    &(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dB),
-                    iVarArrayElementSize(psLib->vaHBonds),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0,
-
-                1, "type1", PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType1,
-                    iVarArrayElementSize(psLib->vaHBonds),
-                2, "type2", PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType2,
-                    iVarArrayElementSize(psLib->vaHBonds),
-                5, "desc",  PVAI(psLib->vaHBonds,HBONDPARMt,0)->sDesc,
-                    iVarArrayElementSize(psLib->vaHBonds),
-                0, NULL, NULL, 0,
-                0, NULL, NULL, 0 );
+        int iSize = iVarArrayElementSize(psLib->vaHBonds);
+        DBPutTable( db, "parm.hbonds", iVarArrayElementCount(psLib->vaHBonds),
+                (DB_ITEMt[]){
+                DB_ARG_NAME("type1", PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType1, iSize),
+                DB_ARG_NAME("type2", PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType2, iSize),
+                DB_ARG_NAME("a", &(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dA), iSize),
+                DB_ARG_NAME("b", &(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dB), iSize),
+                DB_ARG_NAME("desc",  PVAI(psLib->vaHBonds,HBONDPARMt,0)->sDesc, iSize),
+                DB_END()});
     }
 }
 
@@ -1330,35 +1223,20 @@ int                i;
      *  atoms
      */
     VarArraySetSize( (psLib->vaAtoms), iLines );
-    if ( iLines )
-            bDBGetTable( db, "parm.atoms", &iLines,
-                5, &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iElement),
-                    iVarArrayElementSize(psLib->vaAtoms),
-                6, &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iHybridization),
-                    iVarArrayElementSize(psLib->vaAtoms),
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-
-                2, &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dMass),
-                   iVarArrayElementSize(psLib->vaAtoms),
-                8, &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dPolar),
-                   iVarArrayElementSize(psLib->vaAtoms),
-                3, &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dEpsilon),
-                   iVarArrayElementSize(psLib->vaAtoms),
-                4, &(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dR),
-                   iVarArrayElementSize(psLib->vaAtoms),
-
-                1, PVAI(psLib->vaAtoms,ATOMPARMt,0)->sType,
-                   iVarArrayElementSize(psLib->vaAtoms),
-                7, PVAI(psLib->vaAtoms,ATOMPARMt,0)->sDesc,
-                   iVarArrayElementSize(psLib->vaAtoms),
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0 );
+    if ( iLines ) {
+        int iSize = iVarArrayElementSize(psLib->vaAtoms);
+        bDBGetTable( db, "parm.atoms", &iLines,
+                (DB_ITEMt[]){
+                DB_ARG(PVAI(psLib->vaAtoms,ATOMPARMt,0)->sType, iSize),
+                DB_ARG(&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dMass), iSize),
+                DB_ARG(&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dEpsilon), iSize),
+                DB_ARG(&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dR), iSize),
+                DB_ARG(&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iElement), iSize),
+                DB_ARG(&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->iHybridization), iSize),
+                DB_ARG(PVAI(psLib->vaAtoms,ATOMPARMt,0)->sDesc, iSize),
+                DB_ARG(&(PVAI(psLib->vaAtoms,ATOMPARMt,0)->dPolar), iSize),
+                DB_END()});
+    }
 
 
     /*
@@ -1366,32 +1244,17 @@ int                i;
      */
     bDBGetType( db, "parm.bonds", &iType, &iLines );
     VarArraySetSize( (psLib->vaBonds), iLines );
-    if ( iLines )
+    if ( iLines ) {
+        int iSize = iVarArrayElementSize(psLib->vaBonds);
         bDBGetTable( db, "parm.bonds", &iLines,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-
-                3, &(PVAI(psLib->vaBonds,BONDPARMt,0)->dKb),
-                   iVarArrayElementSize(psLib->vaBonds),
-                4, &(PVAI(psLib->vaBonds,BONDPARMt,0)->dR0),
-                   iVarArrayElementSize(psLib->vaBonds),
-                0, NULL, 0,
-                0, NULL, 0,
-
-                1, PVAI(psLib->vaBonds,BONDPARMt,0)->sType1,
-                   iVarArrayElementSize(psLib->vaBonds),
-                2, PVAI(psLib->vaBonds,BONDPARMt,0)->sType2,
-                   iVarArrayElementSize(psLib->vaBonds),
-                5, PVAI(psLib->vaBonds,BONDPARMt,0)->sDesc,
-                   iVarArrayElementSize(psLib->vaBonds),
-                0, NULL, 0,
-                0, NULL, 0 );
+                (DB_ITEMt[]){
+                DB_ARG(PVAI(psLib->vaBonds,BONDPARMt,0)->sType1, iSize),
+                DB_ARG(PVAI(psLib->vaBonds,BONDPARMt,0)->sType2, iSize),
+                DB_ARG(&(PVAI(psLib->vaBonds,BONDPARMt,0)->dKb), iSize),
+                DB_ARG(&(PVAI(psLib->vaBonds,BONDPARMt,0)->dR0), iSize),
+                DB_ARG(PVAI(psLib->vaBonds,BONDPARMt,0)->sDesc, iSize),
+                DB_END()});
+    }
 
 
     /*
@@ -1399,33 +1262,18 @@ int                i;
      */
     bDBGetType( db, "parm.angles", &iType, &iLines );
     VarArraySetSize( (psLib->vaAngles), iLines );
-    if ( iLines )
-            bDBGetTable( db, "parm.angles", &iLines,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-
-                4, &(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dKt),
-                   iVarArrayElementSize(psLib->vaAngles),
-                5, &(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dT0),
-                   iVarArrayElementSize(psLib->vaAngles),
-                0, NULL, 0,
-                0, NULL, 0,
-
-                1, PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType1,
-                   iVarArrayElementSize(psLib->vaAngles),
-                2, PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType2,
-                   iVarArrayElementSize(psLib->vaAngles),
-                3, PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType3,
-                   iVarArrayElementSize(psLib->vaAngles),
-                6, PVAI(psLib->vaAngles,ANGLEPARMt,0)->sDesc,
-                   iVarArrayElementSize(psLib->vaAngles),
-                0, NULL, 0 );
+    if ( iLines ) {
+        int iSize = iVarArrayElementSize(psLib->vaAngles);
+        bDBGetTable( db, "parm.angles", &iLines,
+                (DB_ITEMt[]){
+                DB_ARG(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType1, iSize),
+                DB_ARG(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType2, iSize),
+                DB_ARG(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sType3, iSize),
+                DB_ARG(&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dKt), iSize),
+                DB_ARG(&(PVAI(psLib->vaAngles,ANGLEPARMt,0)->dT0), iSize),
+                DB_ARG(PVAI(psLib->vaAngles,ANGLEPARMt,0)->sDesc, iSize),
+                DB_END()});
+    }
 
 
     /*
@@ -1440,37 +1288,20 @@ int                i;
         int                iCount = 0;
 
         vaTorsTypes = vaVarArrayCreate( sizeof(TORSIONPARMt) );
-            VarArraySetSize( vaTorsTypes, iLines );
-            bDBGetTable( db, "parm.torsions", &iLines,
-                5, &(PVAI(vaTorsTypes,TORSIONPARMt,0)->iType),
-                 iVarArrayElementSize(vaTorsTypes),
-                7, &(PVAI(vaTorsTypes,TORSIONPARMt,0)->iN),
-                   iVarArrayElementSize(vaTorsTypes),
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-
-                6, &(PVAI(vaTorsTypes,TORSIONPARMt,0)->dKp),
-                   iVarArrayElementSize(vaTorsTypes),
-                8, &(PVAI(vaTorsTypes,TORSIONPARMt,0)->dP0),
-                   iVarArrayElementSize(vaTorsTypes),
-                0, NULL, 0,
-                0, NULL, 0,
-
-                1, PVAI(vaTorsTypes,TORSIONPARMt,0)->sType1,
-                   iVarArrayElementSize(vaTorsTypes),
-                2, PVAI(vaTorsTypes,TORSIONPARMt,0)->sType2,
-                   iVarArrayElementSize(vaTorsTypes),
-                3, PVAI(vaTorsTypes,TORSIONPARMt,0)->sType3,
-                   iVarArrayElementSize(vaTorsTypes),
-                4, PVAI(vaTorsTypes,TORSIONPARMt,0)->sType4,
-                   iVarArrayElementSize(vaTorsTypes),
-                9, PVAI(vaTorsTypes,TORSIONPARMt,0)->sDesc,
-                   iVarArrayElementSize(vaTorsTypes)
-                );
+        VarArraySetSize( vaTorsTypes, iLines );
+        int iSize = iVarArrayElementSize(vaTorsTypes);
+        bDBGetTable( db, "parm.torsions", &iLines,
+                (DB_ITEMt[]){
+                DB_ARG(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType1, iSize),
+                DB_ARG(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType2, iSize),
+                DB_ARG(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType3, iSize),
+                DB_ARG(PVAI(vaTorsTypes,TORSIONPARMt,0)->sType4, iSize),
+                DB_ARG(&(PVAI(vaTorsTypes,TORSIONPARMt,0)->iType), iSize),
+                DB_ARG(&(PVAI(vaTorsTypes,TORSIONPARMt,0)->dKp), iSize),
+                DB_ARG(&(PVAI(vaTorsTypes,TORSIONPARMt,0)->iN), iSize),
+                DB_ARG(&(PVAI(vaTorsTypes,TORSIONPARMt,0)->dP0), iSize),
+                DB_ARG(PVAI(vaTorsTypes,TORSIONPARMt,0)->sDesc, iSize),
+                DB_END()});
         if ( bDBGetType( db, "parm.torsionOrders", &iType, &iLines ) ) {
             bDBGetValue( db, "parm.torsionOrders", &iLines,
                         PVAI(vaTorsTypes,TORSIONPARMt,0)->sOrder,
@@ -1520,35 +1351,22 @@ int                i;
      */
     bDBGetType( db, "parm.hbonds", &iType, &iLines );
     VarArraySetSize( (psLib->vaHBonds), iLines );
-    if ( iLines )
-            bDBGetTable( db, "parm.hbonds", &iLines,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
-                0, NULL, 0,
+    if ( iLines ) {
+        int iSize = iVarArrayElementSize(psLib->vaHBonds);
+        bDBGetTable( db, "parm.hbonds", &iLines,
+                (DB_ITEMt[]){
+                DB_ARG(PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType1, iSize),
+                DB_ARG(PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType2, iSize),
+                DB_ARG(&(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dA), iSize),
+                DB_ARG(&(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dB), iSize),
+                DB_ARG(PVAI(psLib->vaHBonds,HBONDPARMt,0)->sDesc, iSize),
+                DB_END()});
 
-                3, &(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dA),
-                   iVarArrayElementSize(psLib->vaHBonds),
-                4, &(PVAI(psLib->vaHBonds,HBONDPARMt,0)->dB),
-                   iVarArrayElementSize(psLib->vaHBonds),
-                0, NULL, 0,
-                0, NULL, 0,
+    }
 
-                1, PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType1,
-                   iVarArrayElementSize(psLib->vaHBonds),
-                2, PVAI(psLib->vaHBonds,HBONDPARMt,0)->sType2,
-                   iVarArrayElementSize(psLib->vaHBonds),
-                5, PVAI(psLib->vaHBonds,HBONDPARMt,0)->sDesc,
-                   iVarArrayElementSize(psLib->vaHBonds),
-                0, NULL, 0,
-                0, NULL, 0 );
-
-      return psLib;
+    return psLib;
 }
+
 
 
 #endif          /* ifndef LINT */
@@ -1743,6 +1561,16 @@ iParmSetAddAtom( PARMSET psLib, const typeStr sType, double dMass, double dPolar
         double dScreenF, int iElement, int iHybridization, const char *sDesc )
 {
 ATOMPARMt        apAtom;
+#if 0
+int              iTemp;
+PARMSET          psMatch;
+
+    PARMLIB_LOOP(GplAllParameters, psMatch, iTemp = iParmSetFindAtom(psMatch, sType));
+    if (iTemp != PARM_NOT_FOUND) {
+        VPWARN("Duplicate atom type '%s' already defined in:\n%s\nWhile loading:\n%s\n",
+            sType, psMatch->sFname, psLib->sFname);
+    }
+#endif
 
     memset ( &apAtom, 0, sizeof(apAtom) );        /* for Purify */
     strcpy( apAtom.sType, sType );

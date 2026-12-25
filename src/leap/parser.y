@@ -192,8 +192,8 @@ typedef struct  {
 static char * zsScanMaskLiteral(void);
 static  OBJEKT zoGetObject( char *sName );
 static  int    yyerror( const char *sStr );
-static  int    yylex();
-static  int    yyparse();
+static  int    yylex(void);
+static  int    yyparse(void);
 static ASSOC zaEvalBinary(char operator, ASSOC arg1, ASSOC arg2 );
 %}
 
@@ -521,7 +521,7 @@ yyerror( const char *sStr )
 }
 
 FILE *
-fINPUTFILE()            
+fINPUTFILE(void)
 {
 	if ( GiInputFileStackPos < 0 )
 		return(NULL);
@@ -1193,7 +1193,7 @@ notnum:
  *      Returns the mask text with the closing ')' already consumed.
  */
 static char *
-zsScanMaskLiteral()
+zsScanMaskLiteral(void)
 {
 static char sBuf[NOBODYSMASKWILLOVERRUNME];
 int     j = 0;
@@ -1854,7 +1854,7 @@ extern void CMAPDestroy(void);
  *	freed when process exits anyway.
  */
 void
-ParseShutdown()
+ParseShutdown(void)
 {
 	if ( !GiMemDebug )
 

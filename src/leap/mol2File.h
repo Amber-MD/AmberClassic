@@ -24,7 +24,7 @@
  *
 */
 
-extern void     Mol2Write(FILE *fOut, UNIT uUnit, int choice);
+extern void     Mol2Write(FILE *fOut, UNIT uUnit, bool bWriteElement);
 extern UNIT     uTriposReadUnit(FILE *fIn);
 
 

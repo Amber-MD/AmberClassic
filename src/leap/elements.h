@@ -157,19 +157,19 @@
 
 
 typedef struct  {
-	char    sName[4];
+	const char    sName[4];
 	int     iNumber;
 } ELEMENTt;
 
 
-extern  ELEMENTt        GeaElements[];
+extern  const ELEMENTt        GeaElements[];
 
 
-
-extern int	iElementNumber(char *sName);
+extern int	iElementNumber(const char *sName);
 extern int	iPdbElementNumber(const char *sName);
-extern char	*sElementName(int iNumber, char *sName);
-extern int	iElementNumberFromAmber(char *sName);
+extern const char *sElementName(int iNumber, char *sName);
+extern int	iElementNumberFromAmber(const char *sName);
+extern int      iElementNumberFromAmberType(const char *sTypeName);
 
 #define	bElementLegalNumber(n)	((n>=0) && (n<=MAXELEMENTS))
 

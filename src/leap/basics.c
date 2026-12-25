@@ -21,18 +21,17 @@
  */
 
 
+#include	<signal.h>
+#include	<stdarg.h>
 
 #include	"basics.h"
+#include	"varArray.h"
 #include	"defaults.h"
 #include	"zMatrix.h"
 #include        "cmap.h"
 
-#include	<signal.h>
-#include	<stdarg.h>
-#include	<stdlib.h>
-
-
 STRING	GsBasicsFullName;
+VARARRAY GvaFilesOpened;
 
 bool	GbInterrupt = false;
 
@@ -41,6 +40,8 @@ int	GiUnitEditors = 0;
 int     GiVPerrorCount = 0;   /* Count the number of Fatal errors */
 int     GiVPwarningCount = 0; /* Count the number of Warnings */
 int     GiVPnoteCount = 0;    /* Count the number of Notes */
+const char * GsAmberHome = NULL;
+static STRING  SsCWD;
 
 /*
  * ------------------------------------------------------------------
@@ -662,7 +663,8 @@ FILE *
 fBasicsMyFopen( char *sFilename, char *sAttributes, bool bComplain )
 {
 FILE		*fFile;
-int		i, iExistErr;
+int		i;
+bool            bExistErr=true;
 FILESTATUSt	fsStatus;
 STRING		sExpanded;
 int absolutePath;
@@ -687,7 +689,7 @@ int absolutePath;
     }
 
     #if (defined WIN32)
-    absolutePath = sExpanded[0] == 'C' && sExpanded[1] == ':' && sExpanded[2] == '\\';
+    absolutePath = !strncmp(sExpanded,"C:\\",3);
     #else
     absolutePath = sExpanded[0] == '/' || sExpanded[0] == '.';
     #endif
@@ -696,35 +698,37 @@ int absolutePath;
 	/* (this is where an sExpanded ~ dir would fall) */
         strcpy ( GsBasicsFullName, sExpanded );
         fFile = fopen( sExpanded, sAttributes );
-	if ( fFile == NULL  &&  bComplain ) {
-		VPFATALEXIT("Could not open file %s: %s\n", 
-						sExpanded, strerror(errno) );
-	}
-	return fFile;
+        goto DONE;
     }
-    int len = snprintf ( GsBasicsFullName, sizeof(GsBasicsFullName), "./%s", sExpanded );
-    if (len >= (int)sizeof(GsBasicsFullName) ) fFile = NULL;
-    else fFile = fopen( sExpanded, sAttributes );
-    if ( fFile != NULL ) 
-	return fFile;
-    iExistErr = 1;
+    int len = snprintf( GsBasicsFullName, sizeof(GsBasicsFullName), "%s/%s",
+            GDefaults.bTrackFiles ? SsCWD : ".", sExpanded );
+    if (len < (int)sizeof(GsBasicsFullName) ) {
+        fFile = fopen( sExpanded, sAttributes );
+        if ( fFile != NULL ) goto DONE;
+    }
     for ( i=0; i<SiCurDirectory; i++ ) {
 	strcpy( GsBasicsFullName, SsaDirectories[i] );
 	strcat( GsBasicsFullName, "/" );
 	strcat( GsBasicsFullName, sExpanded );
 	fFile = fopen( GsBasicsFullName, sAttributes );
-	if ( fFile != NULL ) 
-	    return fFile;
+	if ( fFile != NULL ) break;
 	if ( errno != ENOENT ) {
 	    VP0("Opening %s: %s\n", GsBasicsFullName, strerror(errno) );
-	    iExistErr = 0;
+	    bExistErr = false;
 	}
     }
-    if ( bComplain ) {
+DONE:
+    if (!fFile && bComplain ) {
 	VPFATALEXIT("Could not open file %s: %s\n", sExpanded,
-			( iExistErr ? "not found" : "system error" )  );
+			( bExistErr ? "not found" : "system error" )  );
     }
-    return NULL;
+    if (GDefaults.bTrackFiles && fFile &&
+             sAttributes[0] == 'r' &&
+             GsAmberHome &&
+             strncmp(GsBasicsFullName,GsAmberHome,strlen(GsAmberHome))) {
+         VarArrayAdd(GvaFilesOpened,&GsBasicsFullName);
+    }
+    return fFile;
 }
 
 
@@ -1081,12 +1085,22 @@ BasicsInitialize(void)
 #ifdef	DEBUG
     MessageInitialize();
 #endif
-
+    GvaFilesOpened = vaVarArrayCreate(sizeof(STRING));
+    GsAmberHome = getenv("AMBERHOME");
+    getcwd(SsCWD,sizeof(SsCWD));
 } 
 
 void	
 BasicsFinalize(void)
 {
+    if (iVerbosity()>1 && GDefaults.bTrackFiles) {
+        VP0("Files accessed outside of $AMBERHOME:\n");
+        for (int i=0;i<iVarArrayElementCount(GvaFilesOpened);i++) {
+            char *s = *PVAI(GvaFilesOpened, STRING, i);
+            VP0("FILE:%s\n",s);
+        }
+    }
+    VarArrayDestroy(&GvaFilesOpened);
     if (iVerbosity()>0) PrintMemoryStats();
     if (!GDefaults.bTiming) return;
     clock_t ctCPUEnd = clock();

@@ -47,6 +47,7 @@ typedef struct {
         int     iPdbConvertResName;
         bool    bPrmtopNetcdf;
         bool    bPdbAutoMatch;
+        bool    bPdbMatchUseResMap;
         bool    bPdbExactMatch;
         bool    bPdbAutoLink;
         bool    bPdbAutoLoadRes;
@@ -58,6 +59,7 @@ typedef struct {
         bool    bPdbExpandSymm;
         bool    bCIFReadAuth;
         bool    bTiming;
+        bool    bTrackFiles;
         char    cPdbAltLocSelect;
         STRING  sPdbPatchFilename;
 } defaultstruct ;

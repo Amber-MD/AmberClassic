@@ -1,13 +1,3 @@
-
-/*      Modifications induced by the implementation of the savemol2 command
-*        Christine Cezard (2007) 
-*       Universite de Picardie - Jules Verne, Amiens
-*        http://q4md-forcefieldtools.org
-*
-*       declaration of a MOL2_ATOM label line 
- */    
- 
-  
 /* LINTLIBRARY */
 
 
@@ -157,10 +147,7 @@ struct  pdb_format      pdb_record_format[PDB_NUM_R]    = {
                 "SPLIT   %2D %4.4s %4.4s %4.4s %4.4s %4.4s %4.4s %4.4s %4.4s %4.4s %4.4s %4.4s %4.4s %4.4s %4.4s" },
         {                                       /* 47 PDB_TITLE */
                 "%8 %2d%70s",
-                "TITLE   %2D%-70s" },
-        {                                       /* 48 MOL2_ATOM */
-                "%3d %6s   %12.6f%12.6f%12.6f %3s %3d %3s %12.4f", 
-                "%3d %-4s %11.6f %11.6f %11.6f %-4s %2d %-5s %8.4f ****" },
+                "TITLE   %2D%-70s" }
 
 };
 

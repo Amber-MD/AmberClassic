@@ -422,7 +422,9 @@ FLAGS fAtomFlagNameToBit(const char *name) {
         { "posblt", ATOMPOSITIONBUILT },
         { "posdrwn", ATOMPOSITIONDRAWN },
         { "selected", ATOMSELECTED },
+#ifdef ENABLE_PERT
         { "pert", ATOMPERTURB },
+#endif
         { "notdisp", ATOMNOTDISPLAYED },
         { "touched", ATOMTOUCHED },
         { "posknwn", ATOMPOSITIONKNOWN },
@@ -472,7 +474,9 @@ bool bAtomAttrNameToOffset(const char *name, size_t *offset, bool *is_real) {
         { "bfactor", offsetof(ATOMt, dBFactor), true },
         { "occupancy", offsetof(ATOMt, dOccupancy), true },
         { "charge", offsetof(ATOMt, dCharge), true },
+#ifdef ENABLE_PERT
         { "pertcharge", offsetof(ATOMt, dPertCharge), true },
+#endif
         { "position.x", offsetof(ATOMt, vPosition)+offsetof(VECTOR,dX), true },
         { "position.y", offsetof(ATOMt, vPosition)+offsetof(VECTOR,dY), true },
         { "position.z", offsetof(ATOMt, vPosition)+offsetof(VECTOR,dZ), true }

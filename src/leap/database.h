@@ -42,6 +42,33 @@ typedef struct  {
 
 typedef ENTRYt	*ENTRY;
 
+typedef struct DB_ITEMSTRUCT {
+        int      iType;
+        union {
+            int *integer;
+            double *real;
+            char *string;
+            const char *cstring;
+            unsigned char *uchar;
+        } ptr;
+        int iStride;
+        const char *sName;
+} DB_ITEMt;
+
+#define DB_ARG_NAME(name,p,size) _Generic((p), \
+    int *:       (DB_ITEMt){.iType=ENTRYINTEGER,.ptr.integer = (int*)p, .iStride=size, .sName = name }, \
+    double *:    (DB_ITEMt){.iType=ENTRYDOUBLE, .ptr.real = (double*)p, .iStride=size, .sName = name }, \
+    char *:      (DB_ITEMt){.iType=ENTRYSTRING, .ptr.string = (char*)p, .iStride=size, .sName = name }, \
+    const char *:(DB_ITEMt){.iType=ENTRYSTRING, .ptr.cstring = (const char *)p, .iStride=size, .sName = name } \
+)
+#define DB_ARG(p,size) _Generic((p), \
+    int *:       (DB_ITEMt){.iType=ENTRYINTEGER, .ptr.integer = (int*)p, .iStride=size }, \
+    double *:    (DB_ITEMt){.iType=ENTRYDOUBLE, .ptr.real = (double*)p, .iStride=size }, \
+    char *:      (DB_ITEMt){.iType=ENTRYSTRING, .ptr.string = (char*)p, .iStride=size }, \
+    const char *:(DB_ITEMt){.iType=ENTRYSTRING, .ptr.cstring = (const char *)p, .iStride=size } \
+)
+#define DB_END() (DB_ITEMt){.iType=0}
+
 #define	DB_READ		1
 #define	DB_WRITE	2
 
@@ -145,61 +172,10 @@ extern void		DBPutValue( DATABASE db, char *sOrgEntry, int iType,
 				int iCount, GENP PData, int iDataInc );
 extern bool		bDBGetTableType( DATABASE db, char *sOrgEntry, 
 				int *iPType, int *iPLength,
-				int *iPInt1Column, char *sInt1Name,
-				int *iPInt2Column, char *sInt2Name,
-				int *iPInt3Column, char *sInt3Name,
-				int *iPInt4Column, char *sInt4Name,
-				int *iPInt5Column, char *sInt5Name,
-				int *iPInt6Column, char *sInt6Name,
-				int *iPInt7Column, char *sInt7Name,
-				int *iPInt8Column, char *sInt8Name,
-				int *iPDouble1Column, char *sDouble1Name,
-				int *iPDouble2Column, char *sDouble2Name,
-				int *iPDouble3Column, char *sDouble3Name,
-				int *iPDouble4Column, char *sDouble4Name,
-				int *iPString1Column, char *sString1Name,
-				int *iPString2Column, char *sString2Name,
-				int *iPString3Column, char *sString3Name,
-				int *iPString4Column, char *sString4Name,
-				int *iPString5Column, char *sString5Name );
+                                DB_ITEMt *items, int iMaxItems, STRING sLine);
 
-extern bool	bDBGetTable( DATABASE db, char *sOrgEntry, int *iPLength,
-			int iInt1Column, int *PInt1, int iInt1Skip,
-			int iInt2Column, int *PInt2, int iInt2Skip,
-			int iInt3Column, int *PInt3, int iInt3Skip,
-			int iInt4Column, int *PInt4, int iInt4Skip,
-			int iInt5Column, int *PInt5, int iInt5Skip,
-			int iInt6Column, int *PInt6, int iInt6Skip,
-			int iInt7Column, int *PInt7, int iInt7Skip,
-			int iInt8Column, int *PInt8, int iInt8Skip,
-			int iDouble1Column, double *PDouble1, int iDouble1Skip,
-			int iDouble2Column, double *PDouble2, int iDouble2Skip,
-			int iDouble3Column, double *PDouble3, int iDouble3Skip,
-			int iDouble4Column, double *PDouble4, int iDouble4Skip,
-			int iString1Column, char *PString1, int iString1Skip,
-			int iString2Column, char *PString2, int iString2Skip,
-			int iString3Column, char *PString3, int iString3Skip,
-			int iString4Column, char *PString4, int iString4Skip,
-			int iString5Column, char *PString5, int iString5Skip );
-
-extern void	DBPutTable( DATABASE db, char *sOrgEntry, int iLines,
-	int iInt1Column, char *sInt1, int *PInt1, int iInt1Skip,
-	int iInt2Column, char *sInt2, int *PInt2, int iInt2Skip,
-	int iInt3Column, char *sInt3, int *PInt3, int iInt3Skip,
-	int iInt4Column, char *sInt4, int *PInt4, int iInt4Skip,
-	int iInt5Column, char *sInt5, int *PInt5, int iInt5Skip,
-	int iInt6Column, char *sInt6, int *PInt6, int iInt6Skip,
-	int iInt7Column, char *sInt7, int *PInt7, int iInt7Skip,
-	int iInt8Column, char *sInt8, int *PInt8, int iInt8Skip,
-	int iDouble1Column, char *sDouble1, double *PDouble1, int iDouble1Skip,
-	int iDouble2Column, char *sDouble2, double *PDouble2, int iDouble2Skip,
-	int iDouble3Column, char *sDouble3, double *PDouble3, int iDouble3Skip,
-	int iDouble4Column, char *sDouble4, double *PDouble4, int iDouble4Skip,
-	int iString1Column, char *sString1, char *PString1, int iString1Skip,
-	int iString2Column, char *sString2, char *PString2, int iString2Skip,
-	int iString3Column, char *sString3, char *PString3, int iString3Skip,
-	int iString4Column, char *sString4, char *PString4, int iString4Skip,
-	int iString5Column, char *sString5, char *PString5, int iString5Skip );
+extern bool	bDBGetTable( DATABASE db, char *sOrgEntry, int *iPLength, DB_ITEMt *items);
+extern void	DBPutTable( DATABASE db, char *sOrgEntry, int iLines, DB_ITEMt *items);
 
 extern void	DBClose( DATABASE *Pdb );
 extern void	DBPushPrefix( DATABASE db, char *sStr );

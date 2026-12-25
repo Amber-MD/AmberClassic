@@ -19,7 +19,7 @@
  *      Code to read TRIPOS files from SYBYL.
  */
 
-/*        Modifications 
+/*        Modifications
  *        Mason Louchart  (2011)
  *        Universite de Picardie - Jules Verne, Amiens
  *        http://q4md-forcefieldtools.org
@@ -45,13 +45,13 @@ UNIT uTriposReadUnit(FILE *fIn)
 {
     STRING sLine;
     int iAtoms;
-    VARARRAY vaAtoms;
-    VARARRAY vaResidues;
+    VARARRAY vaAtoms = NULL;
+    VARARRAY vaResidues = NULL;
     UNIT uUnit;
     STRING sUnitName;
     int iRet;
-    double dX, dY, dZ;//, dDummy;
-    STRING sType;
+    double dX, dY, dZ;
+    STRING sType, sMolType;
     int iResidue;
     STRING sTemp;
     VECTOR vPos;
@@ -62,24 +62,20 @@ UNIT uTriposReadUnit(FILE *fIn)
     int iFileAtoms = 0;
     int iFileBonds = 0;
     int iFileSubstructures = 0;
-    int iTemp, i;
+    int i;
     double dCharge;
-    STRING sName;
+    STRING sName, sFlags;
     STRING sOrder;
     int iRootAtom;
-    //STRING sSize;
-    //STRING sDescriptor, sDesc;
     STRING sCmd;
     int iElement;//, iTag, iDummy;
-    //PARMSET psSet;
     STRING sMol3="none";
-
 #define TRIPOS_MOLECULE     "@<TRIPOS>MOLECULE"
 #define TRIPOS_ATOM     "@<TRIPOS>ATOM"
 #define TRIPOS_BOND     "@<TRIPOS>BOND"
 #define TRIPOS_SUBSTRUCTURE "@<TRIPOS>SUBSTRUCTURE"
-#define TRIPOS_HEADTAIL  "@<TRIPOS>HEADTAIL\n"
-#define TRIPOS_RESIDUECONNECT  "@<TRIPOS>RESIDUECONNECT\n"
+#define TRIPOS_HEADTAIL  "@<TRIPOS>HEADTAIL"
+#define TRIPOS_RESIDUECONNECT  "@<TRIPOS>RESIDUECONNECT"
 
 /*
 fgets a line, skipping whitespace only lines and converting control
@@ -104,10 +100,6 @@ see below for usage examples.
                   if ( ! isallwhite ) break ;\
               } ;\
               iret=sscanf ss ; }
-
-
-    vaAtoms = NULL;
-    vaResidues = NULL;
 
     /* Search for the TRIPOS_MOLECULE string */
 
@@ -134,11 +126,18 @@ see below for usage examples.
     ContainerSetName(uUnit, sUnitName);
     MESSAGE("Reading unit: %s\n", sUnitName);
     T_FSCANF(iRet, fIn, sLine,
-             (sLine, "%d %d %d %d %d", &iFileAtoms, &iFileBonds,
-              &iFileSubstructures, &iTemp, &iTemp), goto READFAIL);
+             (sLine, "%d %d %d", &iFileAtoms, &iFileBonds,
+              &iFileSubstructures), goto READFAIL);
     MESSAGE("Number of atoms: %d\n", iFileAtoms);
     MESSAGE("Number of bonds: %d\n", iFileBonds);
     MESSAGE("Number of substructures: %d\n", iFileSubstructures);
+    if (!fgets(sLine,sizeof(sLine),fIn)) goto READFAIL;
+    sscanf(sLine, "%s", sMolType);
+    if (!fgets(sLine,sizeof(sLine),fIn)) goto READFAIL;
+    sscanf(sLine, "%s", sFlags);
+    if (!fgets(uUnit->sDescription,sizeof(uUnit->sDescription),fIn)) goto READFAIL;
+    bool bElements = strstr(sFlags,"element_types");
+    bool bAmberType = strstr(sFlags,"amber_types");
 
     /* Search for the TRIPOS_ATOM string */
 
@@ -160,12 +159,13 @@ see below for usage examples.
     /* Read in the ATOM records */
 
     vaAtoms = vaVarArrayCreate(sizeof(ATOM));
+
     for (i = 0; i < iFileAtoms; i++) {
         dCharge = 0.0;
         T_FSCANF(iRet, fIn, sLine,
                  (sLine, "%d %s %lf %lf %lf %s %d %s %lf", &iIndex, sName,
-                  &dX, &dY, &dZ, sType, &iResidue, sTemp, &dCharge), goto READFAIL);
-        if (iRet != 9) {
+                  &dX, &dY, &dZ, sType, &iResidue, sTemp, &dCharge), goto READFAIL); // optional comment
+        if (iRet != 9) {  // FIXME: actually 6 are valid
             VPFATAL("Invalid MOL2 format.\n"
                     "Incorrect number of items in atom record.\n" );
             goto FAIL;
@@ -183,13 +183,25 @@ see below for usage examples.
         VectorDef(&vPos, dX, dY, dZ);
         AtomSetPosition(aAtom, vPos);
 
-/*  iElement = iElementNumberFromAmber(sType);   */
-/*    dac change: just use the first letter: how else to easily tell
-      CA from calcium???                                              */
-
-        sTemp[0] = cUpper(sType[0]);
-        sTemp[1] = '\0';
-        iElement = iElementNumberFromAmber(sTemp);
+        if (bElements) { // Flag indicates Elements in type column
+            iElement = iElementNumber(sType);
+        } else if (bAmberType) { // Flag indicates AMBER types in type column
+            // First try to get element from type name, then by atom name
+            iElement = iElementNumberFromAmberType(sType);
+            if (iElement == NOELEMENT) iElement = iElementNumberFromAmber(sName);
+        } else { // Else this may have TRIPOS types or MCPB.py or other
+            if (!(sName[0] & 0x20) && (sName[1] & 0x20)) { // Upper+lower, assume full 2-letter element
+                iElement = iElementNumberFromAmber(sName);
+            } else {
+                char sName1[3];
+                // First try to get element from atom name 1st char only, then full name, then by type name
+                sName1[0]=sName[0]; sName1[1]=0;
+                iElement = iElementNumberFromAmberType(sName1);
+                if (iElement == NOELEMENT) iElement = iElementNumberFromAmber(sName);
+            }
+            // Lastly, try type name
+            if (iElement == NOELEMENT) iElement = iElementNumberFromAmber(sType);
+        }
         AtomSetElement(aAtom, iElement);
         AtomSetType(aAtom, sType);
         AtomSetCharge(aAtom, dCharge);
@@ -247,6 +259,7 @@ see below for usage examples.
     /* Read the RESIDUE stuff */
 
     if( iFileSubstructures ){
+        bool bWarnSubstType = false;
         T_FSCANF(iRet, fIn, sLine, (sLine, "%s", sCmd), goto READFAIL);
         if (strcmp(sCmd, TRIPOS_SUBSTRUCTURE) != 0) {
             VPFATAL("Invalid MOL2 format.\n"
@@ -257,25 +270,39 @@ see below for usage examples.
 
         vaResidues = vaVarArrayCreate(sizeof(RESIDUE));
         for (i = 0; i < iFileSubstructures; i++) {
+            char sSubstName[16], sSubstType[16], sChain[16], sResType[16];
+            int iDictType = 0, iInterBonds = 0;
+            const char cSybylLibType[4] = { RESTYPELIGAND, RESTYPEPROTEIN,
+                                          RESTYPENUCLEIC, RESTYPESACCHARIDE };
             T_FSCANF(iRet, fIn, sLine,
-                     (sLine, "%d %s %d %s", &iIndex, sName, &iRootAtom, sType),
+                     (sLine, "%d%s%d%s%d%s%s%d%s", &iIndex, sSubstName, &iRootAtom, sSubstType,
+                                &iDictType, sChain, sResType, &iInterBonds, sFlags),
+                      // and followed by optional Comment string
                      goto READFAIL);
-            if (iRet != 4) {
+            if (!bWarnSubstType && strcmp(sSubstType,"RESIDUE") && strcmp(sSubstType,"****")) {
+                VPWARN("Mol2 <TRIPOS>SUBSTRUCTURE:subst_type is %s, expected RESIDUE\n",sSubstType);
+                bWarnSubstType = true;
+            }
+            if (iRet < 8) {
                 VPFATAL("Invalid MOL2 format.\n"
                         "Incorrect number of items in substructure record.\n" );
                 goto FAIL;
             }
 
-            MESSAGE(" Substructure: %s\n", sName);
+            MESSAGE(" Substructure: %s\n", sSubstName);
             RESIDUE rRes = (RESIDUE) oCreate(RESIDUEid);
-            ContainerSetName(rRes, sName);
+            // If resType is defined and not "ROOT", use it for residue name
+            if (strcmp(sResType,"ROOT") && strcmp(sResType,"****")) ContainerSetName(rRes, sResType);
+            else ContainerSetName(rRes, sSubstName);
+
             ContainerSetSequence(rRes, iIndex);
-            ResidueSetType(rRes,RESTYPELIGAND);
+            if (iDictType >= 0 && iDictType<4) ResidueSetType(rRes,cSybylLibType[iDictType]);
+            else if (iDictType > ' ' && iDictType <= 'z') ResidueSetType(rRes, (char)iDictType);
+            else ResidueSetType(rRes,RESTYPELIGAND);
+            if (strcmp(sChain,"****")) ResidueSetChainId(rRes,sChain);
             VarArrayAdd(vaResidues, (GENP) & rRes);
         }
     } else {
-
-        /* create a single residue with the same name as the unit name:  */
 
         vaResidues = vaVarArrayCreate(sizeof(RESIDUE));
         RESIDUE rRes = (RESIDUE) oCreate(RESIDUEid);
@@ -309,16 +336,24 @@ see below for usage examples.
 |       If the TRIPOS_HEADTAIL tag is read, the rest of the information is     |
 |       read (mol3File: head and tail)                                         |
 |_____________________________________________________________________________*/
-
-    fgets(sMol3,25,fIn);
-    if ( strcmp(sMol3,TRIPOS_HEADTAIL) == 0 ){
-        int LineNumber,AtomNumber;
-        int HeadTailParentNumber,ResSequenceNumber;
-        STRING HeadTailName;
-
+// NOTE: HEAD,TAIL is only relevant to template residues, HEAD,TAIL us a
+// property of the parent UNIT and is lost upon polymer assembly
+    fgets(sMol3,sizeof(sMol3),fIn);
+    if ( strncmp(sMol3,TRIPOS_HEADTAIL,sizeof(TRIPOS_HEADTAIL)) == 0 ){
         /* Set the Head and Tail */
-        for (LineNumber=1; LineNumber<=2; LineNumber++){
-            fscanf(fIn, "%s %d", HeadTailName, &HeadTailParentNumber);
+        for (int iLineNumber=1; iLineNumber<=2; iLineNumber++){
+            int iHeadTailParentNumber;
+            STRING sHeadTailName;
+            fscanf(fIn, "%s %d", sHeadTailName, &iHeadTailParentNumber);
+            if (!iHeadTailParentNumber) continue;
+            if (!strcmp(sHeadTailName,"0")) continue;
+            RESIDUE rRes = *PVAI(vaResidues, RESIDUE, iHeadTailParentNumber - 1);
+            ATOM aAtom = ATOM_from(cContainerFindName(CONTAINER_from(rRes), ATOMid, sHeadTailName ));
+            if (!aAtom) continue; // warn if not found?
+            if (iLineNumber == 1) UnitSetHead(uUnit, aAtom);
+            else UnitSetTail(uUnit, aAtom);
+        }
+#if 0
             for (AtomNumber = 0; AtomNumber < iVarArrayElementCount(vaAtoms); AtomNumber++){
                 ATOM aShortLived = *PVAI(vaAtoms, ATOM, AtomNumber);
                 ResSequenceNumber = iContainerSequence(cContainerWithin(aShortLived));
@@ -334,8 +369,8 @@ see below for usage examples.
                 }
             }
         }
+#endif
         fseek(fIn, 1, SEEK_CUR);
-    }
 
 /*_____________________________________________________________________________
 |                                                                              |
@@ -350,21 +385,26 @@ see below for usage examples.
 |       is read (mol3File: residue connects)                                   |
 |_____________________________________________________________________________*/
 
-    if ( strcmp(sMol3,TRIPOS_HEADTAIL) == 0 ){
-        fgets(sMol3,25,fIn);
-        if ( strcmp(sMol3,TRIPOS_RESIDUECONNECT) == 0 ){
+        fgets(sMol3,sizeof(sMol3),fIn);
+        if ( strncmp(sMol3,TRIPOS_RESIDUECONNECT,sizeof(TRIPOS_RESIDUECONNECT)) == 0 ){
             STRING ConnectName[6];
-            int j,AtomNumber,ResNumber,ResSequenceNumber;
-            for (j=0;j<6;j++) ConnectName[j][0]=0;
+            for (int j=0;j<6;j++) ConnectName[j][0]=0;
 
             /* Set residues connects */
             for (i=0; i < iVarArrayElementCount(vaResidues); i++){
-                fscanf(fIn, "%d %s %s %s %s %s %s",&ResNumber, ConnectName[0], ConnectName[1],
+                int iResNumber;
+                fscanf(fIn, "%d %s %s %s %s %s %s",&iResNumber, ConnectName[0], ConnectName[1],
                     ConnectName[2], ConnectName[3], ConnectName[4], ConnectName[5]);
                 RESIDUE rRes = *PVAI(vaResidues, RESIDUE, i);
-                for (j=0; j<=5; j++){
-                    if(ConnectName[j][0]!=0){
-                        for (AtomNumber=0; AtomNumber < iVarArrayElementCount(vaAtoms); AtomNumber++){
+                for (int j=0; j<=5; j++){
+                    if (ConnectName[j][0]==0) continue;
+                    if (strcmp(ConnectName[j],"0")) continue;
+                    ATOM aAtom = ATOM_from(cContainerFindName(CONTAINER_from(rRes),
+                                 ATOMid, ConnectName[j] ));
+                    if (!aAtom) continue; // warn if not found?
+                    ResidueSetConnectAtom(rRes,j,aAtom);
+#if 0
+                    for (AtomNumber=0; AtomNumber < iVarArrayElementCount(vaAtoms); AtomNumber++){
                             ATOM aShortLived = *PVAI(vaAtoms, ATOM, AtomNumber);
                             ResSequenceNumber = iContainerSequence(cContainerWithin(aShortLived));
                             if ( ResSequenceNumber==ResNumber ){
@@ -374,6 +414,7 @@ see below for usage examples.
                             }
                         }
                     }
+#endif
                 }
             }
         }

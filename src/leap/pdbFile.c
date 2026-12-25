@@ -866,7 +866,8 @@ static void
 zPdbFileWriteAtomRecord( PDBWRITEt *pwPFile, ATOM aAtom, RESIDUE rRes)
 {
 pdb_record      p;
-char            *sElement="",*sPName;
+const char      *sElement="";
+char            *sPName;
 int             iElement;
 STRING          sTemp;
 
@@ -1115,8 +1116,8 @@ PdbWrite( FILE *fOut, UNIT uUnit )
                 if (cPHetID) {
                     strcpy(recHetID.key,cPHetID);
                     if (has_key(&recHetID, &ixResCount)) {
-                        VPFATAL("HetID=%s for CompID ResName=%s conflicts with other residue(s)\n",
-                                "Define PDB ResName with: addPdbResMap { 2 \"%s\" \"<resName>\" }\n",
+                        VPFATAL("HetID=%s for CompID=%s conflicts with other residue(s)\n",
+                                "Define PDB ResName with: addPdbResMap { 3 \"%s\" \"<resName>\" }\n",
                                 recHetID.key, recResCount.key, recHetID.key);
                     }
                 } else if (ilen>3) {
@@ -1124,7 +1125,7 @@ PdbWrite( FILE *fOut, UNIT uUnit )
                     strcpy(recHetID.key,recResCount.key+ilen-3);
                     if (has_key(&recHetID, &ixResCount)) {
                         VPFATAL("Default HetID=%s for CompID=%s conflicts with existing residue\n"
-                                "Define PDB ResName with: addPdbResMap { 2 \"%s\" \"<resName>\" }\n",
+                                "Define PDB ResName with: addPdbResMap { 3 \"%s\" \"<resName>\" }\n",
                                 recHetID.key, recResCount.key, recHetID.key);
                     }
                 }
@@ -1141,7 +1142,9 @@ PdbWrite( FILE *fOut, UNIT uUnit )
             while ( yPDictionaryNext( uUnit->dHeterogens, &dlHeterogens ) ) {
                 p.pdb.hetnam.serial_num=0;
                 STRING sDesc;
+                if (strlen((char*)PDictLoopData(dlHeterogens))==0) continue;
                 strcpy(sDesc, (char*)PDictLoopData(dlHeterogens));
+
                 char *cPHetID = sDictLoopKey(dlHeterogens);
                 char *cPCompID = zcPPdbMapName( SdResidueNameMap, HETID_COMPID, cPHetID, NULL );
                 //VP2("HETNAM: HETID=%s COMPID=%s\n",cPHetID,cPCompID); //FIXME verify that this is working as expected
@@ -1571,7 +1574,7 @@ int             iCurrentBioMT=0;
                 if (p.pdb.hetnam.extra[0] != 0 && p.pdb.hetnam.extra[0] != ' ') {
                     // COMP_ID stuck in the string overflow region of HETNAM
                     char sKey[32];
-                    // Long to short name mapping: addPdbResMap { 2 COMP_ID HetID }
+                    // Long to short name mapping: addPdbResMap { 3 COMP_ID HetID }
                     zPdbToNameMapKey(COMPID_HETID, p.pdb.hetnam.het_id, sKey, NULL);
                     zPdbNameMapAdd( &SdResidueNameMap, sKey, p.pdb.hetnam.extra);
                     zPdbToNameMapKey(HETID_COMPID, p.pdb.hetnam.het_id, sKey, NULL);
@@ -2086,7 +2089,7 @@ zLoadUnit(char *name) {
 //  key B, RESIDUE B
 //
 // ResMap does not modify residue, just add lookup key by renamed value
-// If we match, and key != RESIDUE name, this gets priority over head/tail match (mappng forced by ResMap)
+// If we match, and key != RESIDUE name, this gets priority over head/tail match (mapping forced by ResMap)
 //
 // ResMap { 0 LYS NLYS }
 // UNIT NLYS RESIDUE NLYS index=LYS   NLYS->NLYS  LYS=>NLYS if head/tail match
@@ -2831,8 +2834,8 @@ zPdbMatchResidueTemplate(PDBREADt *prPPdb, int iResIndex, MatchCandidate *cnPMat
         n=2;
     }
     cPResNames[n-1] = rnPName->sName;
-   
-    for (int i=0;i<n;i++) { 
+
+    for (int i=0;i<n;i++) {
         cPResName = cPResNames[i];
         strcpy(ix_record.key, cPResName);
         ix_record.recptr = NULL;
@@ -3076,7 +3079,7 @@ DICTIONARY      dVariables;
         }
     }
     // Insert PdbResMap match entries
-    if (SdResidueNameMap) {
+    if (SdResidueNameMap && GDefaults.bPdbMatchUseResMap) {
         dlLoop = ydlDictionaryLoop( SdResidueNameMap );
         while ( yPDictionaryNext( SdResidueNameMap, &dlLoop )) {
             char *cPData = (char*)PDictLoopData(dlLoop);
@@ -3150,7 +3153,6 @@ int             iChainCount=0;
     int iResidueCount = iVarArrayElementCount( prPPdb->vaResidues );
     //int iAtomCount = iVarArrayElementCount( prPPdb->vaAtomRecs );
     for (int iRes = 0; iRes < iResidueCount; iRes++) {
-        VP3("-----------------------------\n");
         RESIDUENAMEt *rnPName = PVAI( prPPdb->vaResidues, RESIDUENAMEt, iRes);
         int iFirstAtom = rnPName->iFirstAtom;
         int iLastAtom = (iRes < iResidueCount - 1) ? ((rnPName + 1)->iFirstAtom - 1)
@@ -3345,7 +3347,6 @@ int             iChainCount=0;
         BuildDestroyInternals( &lTemp );
 
     }
-    VP3("------------------------------\n");
 
     if (GDefaults.bPdbUseConect) {
         for (int i=0; i<iVarArrayElementCount(prPPdb->vaConectRecs); i++) {
@@ -3701,11 +3702,11 @@ int             i;
     if (prPdb.bBIOMT || prPdb.bNCS || prPdb.bSymmOps) {
         if (! iVarArrayElementCount( prPdb.vaMatrices )) {
             VP0("Not expanding %s symmetry, no symmetry operations defined.\n",
-                    prPdb.bSymmOps ? "Spacegroup" :
-                    prPdb.bBIOMT ? "Biomolecule" : "NCS MTRIXn");
+                    prPdb.bSymmOps ? "Spacegroup CRYST1" :
+                    prPdb.bBIOMT ? "Biomolecule BIOMT" : "NCS MTRIXn");
         } else {
-            VP0("Expanding %s symmetry\n", prPdb.bSymmOps ? "Spacegroup" :
-                        prPdb.bBIOMT ? "Biomolecule" : "NCS MTRIXn");
+            VP0("Expanding %s symmetry\n", prPdb.bSymmOps ? "Spacegroup CRYST1" :
+                        prPdb.bBIOMT ? "Biomolecule BIOMT" : "NCS MTRIXn");
             zPdbCreateSymmetryRelatedMonomers( &prPdb );
         }
     }

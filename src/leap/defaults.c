@@ -70,7 +70,6 @@ zSDefaultSettings[] = {
     { 'B', "hybrid36", "Hybrid36", &GDefaults.bPdbHybrid36, .defval.integer=1 },
     { 'B', "keep_input_solvent", "Keep_Input_Solvent", &GDefaults.bKeepInputSolvent, .defval.integer=0 },
     { 'B', "keep_chainid", "Keep_chainId", &GDefaults.bPdbKeepChainId },
-    { 'I', "pdb_expand_biomt", "Pdb_Expand_BioMT", &GDefaults.iPdbReadBioMT },
     { 'B', "charmm", "Charmm", &GDefaults.bCharmm },
     { 'B', "flexiblewater", "FlexibleWater", &GDefaults.bFlexibleWater },
     { 'B', "deleteextrapointangles", "DeleteExtraPointAngles", &GDefaults.bDeleteExtraPointAngles,
@@ -91,6 +90,7 @@ zSDefaultSettings[] = {
                .options = Dielectric_options, .optionDesc = Dielectric_optionDesc },
     { 'B', "residueimpropers", "ResidueImpropers", &GDefaults.bResidueImpropers },
     { 'B', "pdb_auto_match","PDB_Auto_Match", &GDefaults.bPdbAutoMatch },
+    { 'B', "pdb_match_resmap","PDB_Match_ResMap", &GDefaults.bPdbMatchUseResMap, .defval.integer=1 },
     { 'B', "pdb_auto_link","PDB_Auto_Link", &GDefaults.bPdbAutoLink },
     { 'B', "pdb_match_exact","PDB_Match_Exact", &GDefaults.bPdbExactMatch },
     { 'D', "pdb_link_cutoff","PDB_Link_Cutoff", &GDefaults.dPdbLinkCovalentCutoff, .defval.real=1.2 },
@@ -106,14 +106,16 @@ zSDefaultSettings[] = {
                .options = PdbConvertResname_options, .optionDesc = PdbConvertResname_optionDesc  },
     { 'I', "pdb_allow_nonconnect","PDB_Allow_NonConnect", &GDefaults.iPdbAllowNonConnect },
     { 'I', "pdb_read_model","PDB_read_Model", &GDefaults.iPdbReadModel, .defval.integer=-1 },
-    { 'B', "pdb_expand_ncs","PDB_Expand_NCS", &GDefaults.bPdbExpandNCSMt, .defval.integer=1 },
     { 'B', "pdb_expand_symmetry","PDB_Expand_Symmetry", &GDefaults.bPdbExpandSymm },
+    { 'B', "pdb_expand_ncs","PDB_Expand_NCS", &GDefaults.bPdbExpandNCSMt, .defval.integer=1 },
+    { 'I', "pdb_expand_biomt", "Pdb_Expand_BioMT", &GDefaults.iPdbReadBioMT },
     { 'd', "pdb_build_rotamers","PDB_Build_Rotamers", &GDefaults.dPdbBuildRotamers },
     { 'B', "cif_read_auth","CIF_Read_auth", &GDefaults.bCIFReadAuth, .defval.integer=1 },
     { 'S', "pdb_patch_file","PDB_Patch_File", &GDefaults.sPdbPatchFilename },
     { 'D', "pdb_bulk_q","PDB_Bulk_Q", &GDefaults.dPdbBulkQ, .defval.real=1.0 },
     { 'B', "prmtop_netcdf","PrmTop_NetCDF", &GDefaults.bPrmtopNetcdf },
     { 'B', "timing","Timing", &GDefaults.bTiming },
+    { 'B', "track_files","Track_Files", &GDefaults.bTrackFiles },
     { 0 }
 };
 

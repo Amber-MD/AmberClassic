@@ -150,11 +150,11 @@ void FortranIntFormat(int maxval) {
       width = 8;
     } else if (width == 8) {
       if (!bWarn8) {
-        VPWARN("Large integers eliminate spacing: will break fragile parsers\n");
+        VPWARN("PRMTOP: Large integers eliminate spacing: will break fragile parsers\n");
         bWarn8 = true;
       }
     } else if (!bWarned) { // width > 8
-      VPWARN("Integer format expanded to accomodate large structure\n");
+      VPWARN("PRMTOP: Integer format expanded to accomodate large structure\n");
       bWarned = true;
     }
   }

@@ -47,7 +47,7 @@ typedef struct  {
         FILE    *fPdbFile;
         int     iRecordNumber;
         int     iResidueSeq;
-        STRING  sResidueName;
+        char    sResidueName[5];
 } PDBWRITEt;
 
 typedef struct  {
