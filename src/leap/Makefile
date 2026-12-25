@@ -9,7 +9,7 @@ LOCALFLAGS=-Wno-unused-value
 #  Absolutely necessary routines
 # 
 
-OA1= basics.o sysdepend.o stringExtra.o varArray.o getline.o avl.o
+OA1= basics.o sysdepend.o stringExtra.o varArray.o getline.o avl.o defaults.o
 OA = $(OA1)
 
 # 
@@ -20,7 +20,7 @@ OG1= pdb_format.o pdb_read.o pdb_sprntf.o hybrid36.o
 OG2= pdb_sscanf.o pdb_write.o
 OG3= vector.o zMatrix.o sort.o bag.o hash.o 
 OG4= dictionary.o database.o nVector.o ring.o matrix.o
-OG5= fortran.o displayer.o
+OG5= fortran.o displayer.o neighbors.o
 OG = $(OG1) $(OG2) $(OG3) $(OG4) $(OG5)
 
 # 
@@ -32,7 +32,7 @@ OO2= collection.o container.o internal.o
 OO3= list.o loop.o molecule.o 
 OO4= oDouble.o oInteger.o oString.o
 OO5= objekt.o parmSet.o residue.o unit.o unitio.o tripos.o
-OO6= graphUtil.o select.o
+OO6= graphUtil.o select.o select_mask.o unitio_prmtop.o unitio_cmap.o unitio_netcdf.o
 OO = $(OO1) $(OO2) $(OO3) $(OO4) $(OO5) $(OO6)
 
 # 
@@ -40,7 +40,7 @@ OO = $(OO1) $(OO2) $(OO3) $(OO4) $(OO5) $(OO6)
 # 
 
 OL1= amber.o build.o elements.o library.o chirality.o
-OL2= minimizer.o model.o parmLib.o pdbFile.o mol2File.o mol3File.o tools.o
+OL2= minimizer.o model.o parmLib.o pdbFile.o cifFile.o mol2File.o mol3File.o tools.o
 OL3= variables.o parser.o help.o helptext.o octree.o
 OL4= commands.o mathop.o block.o restraint.o hybrid.o
 OL = $(OL1) $(OL2) $(OL3) $(OL4)
